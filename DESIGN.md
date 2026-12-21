@@ -60,7 +60,7 @@ Every part follows this path: theory values constrain which pitches are allowed,
 
 **Pitches and intervals** are types in the theory library (a step number in the tuning plus optional spelling, and a distance in steps), not port types: a single note is a one-note Chord, and an interval is a node setting such as Transpose's amount.
 
-**Spelling.** Pitches carry an optional spelling (C# vs. Db) supplied by the scale or chord symbol they came from. Arithmetic ignores it; the staff view and theory displays use it.
+**Spelling.** Pitches carry an optional spelling (C# vs. Db) supplied by the scale or chord symbol they came from (seven-note scales use one letter per degree; smaller scales spell each note by its interval from the root, so D Hirajoshi has Bb, not A#). Arithmetic ignores it; the staff view and theory displays use it.
 
 **Tuning.** The theory library stores pitches as integer steps in an equal division of the octave (EDO), and its scales, chords and intervals work in any EDO. The app runs in 12-EDO; a project tuning setting (19, 22, 24, 31…) is after v1, since counterpoint, the synths and MIDI out (pitch bend) would all need to follow it.
 

@@ -17,7 +17,8 @@ ahead of the playhead, so you can rewire and retune while the music plays.
 
 **Highlights**
 
-- **Theory you can see and hear.** Keys, modes and custom scales; progressions in Roman
+- **Theory you can see and hear.** Keys, modes, scales from several traditions (Phrygian
+  dominant, Double harmonic, Hirajoshi, Pelog…) and custom scales; progressions in Roman
   numerals, scale degrees or chord symbols; voicings and voice leading; extensions,
   substitutions, modal borrowing and secondary dominants. Click any preview to hear it.
 - **One harmony, many parts.** A Harmonic context node carries the song's key and chords

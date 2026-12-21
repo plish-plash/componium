@@ -24,6 +24,14 @@ pub enum ScaleKind {
     MajorPentatonic,
     MinorPentatonic,
     Blues,
+    PhrygianDominant,
+    DoubleHarmonic,
+    HungarianMinor,
+    UkrainianDorian,
+    Hirajoshi,
+    In,
+    Yo,
+    Pelog,
     WholeTone,
     OctatonicHalfWhole,
     OctatonicWholeHalf,
@@ -37,7 +45,7 @@ struct KindInfo {
     aliases: &'static [&'static str],
 }
 
-const KINDS: [KindInfo; 16] = [
+const KINDS: [KindInfo; 24] = [
     KindInfo {
         kind: ScaleKind::Major,
         name: "Major",
@@ -109,6 +117,55 @@ const KINDS: [KindInfo; 16] = [
         name: "Blues",
         steps: &[3, 2, 1, 1, 3, 2],
         aliases: &["blues"],
+    },
+    KindInfo {
+        kind: ScaleKind::PhrygianDominant,
+        name: "Phrygian dominant",
+        steps: &[1, 3, 1, 2, 1, 2, 2],
+        aliases: &["phrygian dominant", "hijaz", "freygish", "spanish phrygian"],
+    },
+    KindInfo {
+        kind: ScaleKind::DoubleHarmonic,
+        name: "Double harmonic",
+        steps: &[1, 3, 1, 2, 1, 3, 1],
+        aliases: &["double harmonic", "double harmonic major", "byzantine", "bhairav"],
+    },
+    KindInfo {
+        kind: ScaleKind::HungarianMinor,
+        name: "Hungarian minor",
+        steps: &[2, 1, 3, 1, 1, 3, 1],
+        aliases: &["hungarian minor", "gypsy minor"],
+    },
+    KindInfo {
+        kind: ScaleKind::UkrainianDorian,
+        name: "Ukrainian Dorian",
+        steps: &[2, 1, 3, 1, 2, 1, 2],
+        aliases: &["ukrainian dorian", "romanian minor", "misheberakh"],
+    },
+    KindInfo {
+        kind: ScaleKind::Hirajoshi,
+        name: "Hirajoshi",
+        steps: &[2, 1, 4, 1, 4],
+        aliases: &["hirajoshi"],
+    },
+    KindInfo {
+        kind: ScaleKind::In,
+        name: "In",
+        steps: &[1, 4, 2, 1, 4],
+        aliases: &["in", "miyako-bushi", "miyakobushi"],
+    },
+    KindInfo {
+        kind: ScaleKind::Yo,
+        name: "Yo",
+        steps: &[2, 3, 2, 2, 3],
+        aliases: &["yo"],
+    },
+    KindInfo {
+        // A 12-EDO approximation of pelog selisir; real pelog tunings vary by gamelan.
+        kind: ScaleKind::Pelog,
+        name: "Pelog",
+        steps: &[1, 2, 4, 1, 4],
+        aliases: &["pelog"],
     },
     KindInfo {
         kind: ScaleKind::WholeTone,
@@ -427,6 +484,10 @@ impl Scale {
             if let Some(idx) = self.degree_offsets().iter().position(|&o| o == offset) {
                 return Spelling::with_letter(root.letter.up(idx as i32), pc);
             }
+        } else if self.len() < 7 {
+            if let Some(sp) = self.spell_tone(root, pc) {
+                return Some(sp);
+            }
         }
         let flat_side = root.accidental < 0 || (root.letter == Letter::F && root.accidental == 0);
         Some(if flat_side {
@@ -436,13 +497,44 @@ impl Scale {
         })
     }
 
+    /// Spells a tone of a scale with fewer than seven notes by its interval above the
+    /// root (a minor third on the third letter, a minor sixth on the sixth), so D
+    /// Hirajoshi has Bb, not A#. When two tones would share a letter, one moves to its
+    /// other spelling if that letter is free (C blues has F and F#, as no other letter
+    /// fits). `None` if `pc` is not in the scale.
+    fn spell_tone(&self, root: Spelling, pc: u8) -> Option<Spelling> {
+        // Letters above the root for each semitone offset: b2, 2, b3, 3, 4, #4, 5, b6, 6, b7, 7.
+        const LETTER: [i32; 12] = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];
+        let offset = (pc + 12 - self.root) % 12;
+        let offsets = self.degree_offsets();
+        if !offsets.contains(&offset) {
+            return None;
+        }
+        let primary = LETTER[offset as usize];
+        let taken = |letter: i32| {
+            offsets
+                .iter()
+                .any(|&o| o != offset && LETTER[o as usize] == letter)
+        };
+        if offset != 0 && taken(primary) {
+            for alt in [primary - 1, primary + 1] {
+                if (1..7).contains(&alt) && !taken(alt) {
+                    if let Some(sp) = Spelling::with_letter(root.letter.up(alt), pc) {
+                        return Some(sp);
+                    }
+                }
+            }
+        }
+        Spelling::with_letter(root.letter.up(primary), pc)
+    }
+
     /// Picks the root spelling that gives the fewest accidentals (Db major, not C# major).
     fn best_root_spelling(&self) -> Option<Spelling> {
         if !self.tuning().is_twelve() {
             return None;
         }
         let default = Spelling::key_default(self.root);
-        if self.len() != 7 {
+        if self.len() > 7 {
             return Some(default);
         }
         let mut best = default;
@@ -529,6 +621,67 @@ mod tests {
             names(&Scale::parse("D harmonic minor").unwrap(), 4),
             "D4 E4 F4 G4 A4 Bb4 C#5"
         );
+    }
+
+    /// "E phrygian dominant" -> "Phrygian dominant" (the preset's display name).
+    fn scale_name(parsed: &str) -> &'static str {
+        let (_, rest) = Spelling::parse_prefix(parsed).unwrap();
+        ScaleKind::from_name(rest).unwrap().name()
+    }
+
+    #[test]
+    fn world_scales() {
+        let cases = [
+            ("E phrygian dominant", "E4 F4 G#4 A4 B4 C5 D5"),
+            ("C double harmonic", "C4 Db4 E4 F4 G4 Ab4 B4"),
+            ("A hungarian minor", "A4 B4 C5 D#5 E5 F5 G#5"),
+            ("D ukrainian dorian", "D4 E4 F4 G#4 A4 B4 C5"),
+            ("D hirajoshi", "D4 E4 F4 A4 Bb4"),
+            ("E in", "E4 F4 A4 B4 C5"),
+            ("D yo", "D4 E4 G4 A4 B4"),
+            ("E pelog", "E4 F4 G4 B4 C5"),
+        ];
+        for (name, expected) in cases {
+            let scale = Scale::parse(name).unwrap();
+            assert_eq!(names(&scale, 4), expected, "{name}");
+            assert_eq!(scale.kind().map(|k| k.name()), Some(scale_name(name)), "{name}");
+        }
+        // Aliases, and kind recognition from a bare pitch set.
+        assert_eq!(ScaleKind::from_name("Hijaz"), Some(ScaleKind::PhrygianDominant));
+        assert_eq!(ScaleKind::from_name("gypsy minor"), Some(ScaleKind::HungarianMinor));
+        assert_eq!(ScaleKind::from_name("miyako-bushi"), Some(ScaleKind::In));
+        let in_scale = Scale::from_steps(Tuning::TWELVE, 4, &[1, 4, 2, 1, 4]).unwrap();
+        assert_eq!(in_scale.kind(), Some(ScaleKind::In));
+        // Every preset's steps make an octave.
+        for kind in ScaleKind::all() {
+            assert_eq!(kind.steps().iter().map(|&s| s as u32).sum::<u32>(), 12, "{}", kind.name());
+        }
+    }
+
+    #[test]
+    fn small_scales_spell_by_interval() {
+        let cases = [
+            ("C minor pentatonic", "C4 Eb4 F4 G4 Bb4"),
+            ("C blues", "C4 Eb4 F4 F#4 G4 Bb4"),
+            ("C whole tone", "C4 D4 E4 F#4 Ab4 Bb4"),
+            ("Db major pentatonic", "Db4 Eb4 F4 Ab4 Bb4"),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(names(&Scale::parse(name).unwrap(), 4), expected, "{name}");
+        }
+        // An unspelled root takes the spelling with fewer accidentals.
+        let hirajoshi = Scale::from_steps(Tuning::TWELVE, 1, &[2, 1, 4, 1, 4]).unwrap();
+        assert_eq!(names(&hirajoshi, 4), "C#4 D#4 E4 G#4 A4");
+    }
+
+    #[test]
+    fn chords_on_world_scales() {
+        let e = Scale::parse("E phrygian dominant").unwrap();
+        assert_eq!(e.chord_on_degree(0, 3, 3).to_string(), "E");
+        assert_eq!(e.chord_on_degree(1, 3, 3).to_string(), "F");
+        let a = Scale::parse("A hirajoshi").unwrap();
+        // Stacking every other note of a pentatonic scale still makes a chord.
+        assert_eq!(a.chord_on_degree(0, 3, 3).len(), 3);
     }
 
     #[test]

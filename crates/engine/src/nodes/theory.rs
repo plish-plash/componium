@@ -28,6 +28,14 @@ const SCALE_NAMES: &[&str] = &[
     "Major pentatonic",
     "Minor pentatonic",
     "Blues",
+    "Phrygian dominant",
+    "Double harmonic",
+    "Hungarian minor",
+    "Ukrainian Dorian",
+    "Hirajoshi",
+    "In",
+    "Yo",
+    "Pelog",
     "Whole tone",
     "Octatonic (half-whole)",
     "Octatonic (whole-half)",
@@ -1033,6 +1041,13 @@ pub fn build_close_open(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scale_menu_lists_every_preset() {
+        let presets: Vec<&str> = ScaleKind::all().map(|k| k.name()).collect();
+        assert_eq!(&SCALE_NAMES[..SCALE_NAMES.len() - 1], &presets[..]);
+        assert_eq!(SCALE_NAMES.last(), Some(&"Custom"));
+    }
 
     #[test]
     fn voice_picks_root_first() {
