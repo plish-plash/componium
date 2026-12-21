@@ -77,7 +77,10 @@ pub enum Control {
         looped: bool,
     },
     /// Values in turn, moving to the next one on each hit of `clock` (and looping).
-    Steps { values: Vec<f64>, clock: Box<Rhythm> },
+    Steps {
+        values: Vec<f64>,
+        clock: Box<Rhythm>,
+    },
     /// A new random value between `min` and `max` on each hit of `clock`, drawn from `seed`.
     Random {
         min: f64,
@@ -233,7 +236,10 @@ mod tests {
     #[test]
     fn steps_hold_their_values() {
         let clock = || Box::new(Rhythm::from_grid("x", 100).unwrap());
-        let s = Control::Steps { values: vec![0.0, 5.0], clock: clock() };
+        let s = Control::Steps {
+            values: vec![0.0, 5.0],
+            clock: clock(),
+        };
         assert_eq!(s.at(99), 0.0);
         assert_eq!(s.at(100), 5.0);
         assert_eq!(s.at(250), 0.0);
@@ -243,10 +249,18 @@ mod tests {
             values: vec![1.0, 2.0, 3.0],
             clock: Box::new(Rhythm::from_grid(".x.x", 100).unwrap()),
         };
-        let at: Vec<f64> = [0, 100, 250, 300, 500, 700].iter().map(|&t| uneven.at(t)).collect();
+        let at: Vec<f64> = [0, 100, 250, 300, 500, 700]
+            .iter()
+            .map(|&t| uneven.at(t))
+            .collect();
         assert_eq!(at, [1.0, 1.0, 1.0, 2.0, 3.0, 1.0]);
 
-        let random = Control::Random { min: 2.0, max: 4.0, seed: 7, clock: clock() };
+        let random = Control::Random {
+            min: 2.0,
+            max: 4.0,
+            seed: 7,
+            clock: clock(),
+        };
         let values: Vec<f64> = (0..50).map(|k| random.at(k * 100 + 50)).collect();
         assert!(values.iter().all(|v| (2.0..4.0).contains(v)), "{values:?}");
         assert_eq!(random.at(120), random.at(199), "held between hits");

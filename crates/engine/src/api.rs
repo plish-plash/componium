@@ -125,28 +125,52 @@ pub fn handle(
             Ok(Reply::json(status_json(engine, now)))
         }
         "audition" => {
-            let node = args.get("node").and_then(Json::as_str).ok_or("missing node")?;
+            let node = args
+                .get("node")
+                .and_then(Json::as_str)
+                .ok_or("missing node")?;
             let port = args.get("port").and_then(Json::as_str);
             let seconds = engine.audition(now, node, port)?;
-            Ok(Reply::json(Json::obj(vec![("seconds", Json::Num(seconds))])))
+            Ok(Reply::json(Json::obj(vec![(
+                "seconds",
+                Json::Num(seconds),
+            )])))
         }
         "set_random" => {
             let lock = args.get("lock") == Some(&Json::Bool(true));
-            let seed = args.get("seed").and_then(Json::as_f64).map(|s| s.max(0.0) as u64);
+            let seed = args
+                .get("seed")
+                .and_then(Json::as_f64)
+                .map(|s| s.max(0.0) as u64);
             let seed = engine.set_random(lock, seed);
-            Ok(Reply::json(Json::obj(vec![("seed", Json::Num(seed as f64))])))
+            Ok(Reply::json(Json::obj(vec![(
+                "seed",
+                Json::Num(seed as f64),
+            )])))
         }
         "reroll" => {
             let seed = engine.reroll(salt);
-            Ok(Reply::json(Json::obj(vec![("seed", Json::Num(seed as f64))])))
+            Ok(Reply::json(Json::obj(vec![(
+                "seed",
+                Json::Num(seed as f64),
+            )])))
         }
         "capture_seed" => {
-            let node = args.get("node").and_then(Json::as_str).ok_or("missing node")?;
+            let node = args
+                .get("node")
+                .and_then(Json::as_str)
+                .ok_or("missing node")?;
             let seed = engine.capture_seed(node)?;
-            Ok(Reply::json(Json::obj(vec![("seed", Json::Num(seed as f64))])))
+            Ok(Reply::json(Json::obj(vec![(
+                "seed",
+                Json::Num(seed as f64),
+            )])))
         }
         "probe" => {
-            let node = args.get("node").and_then(Json::as_str).ok_or("missing node")?;
+            let node = args
+                .get("node")
+                .and_then(Json::as_str)
+                .ok_or("missing node")?;
             let port = args.get("port").and_then(Json::as_str);
             let (text, view) = engine.probe(node, port)?;
             Ok(Reply::json(Json::obj(vec![
@@ -188,8 +212,14 @@ pub fn handle(
             Ok(Reply::json(Json::Null))
         }
         "arm_capture" => {
-            let node = args.get("node").and_then(Json::as_str).ok_or("missing node")?;
-            let param = args.get("param").and_then(Json::as_str).ok_or("missing param")?;
+            let node = args
+                .get("node")
+                .and_then(Json::as_str)
+                .ok_or("missing node")?;
+            let param = args
+                .get("param")
+                .and_then(Json::as_str)
+                .ok_or("missing param")?;
             engine.arm_capture(node, param)?;
             Ok(Reply::json(status_json(engine, now)))
         }
@@ -206,7 +236,12 @@ pub fn handle(
                         ("node", Json::str(c.node)),
                         (
                             "params",
-                            Json::Obj(c.params.into_iter().map(|(k, v)| (k, param_json(v))).collect()),
+                            Json::Obj(
+                                c.params
+                                    .into_iter()
+                                    .map(|(k, v)| (k, param_json(v)))
+                                    .collect(),
+                            ),
                         ),
                     ])
                 })
@@ -251,17 +286,22 @@ pub fn status_json(engine: &Engine, now: f64) -> Json {
         ("randomLocked", Json::Bool(engine.random_locked())),
         ("clockIn", Json::Bool(engine.following_clock())),
         ("perform", Json::Bool(engine.performing())),
-        ("liveDelay", Json::Num((engine.live_delay() * 1000.0).round())),
+        (
+            "liveDelay",
+            Json::Num((engine.live_delay() * 1000.0).round()),
+        ),
         (
             "capture",
-            engine.capture_status().map_or(Json::Null, |(node, param, state, message)| {
-                Json::obj(vec![
-                    ("node", Json::str(node)),
-                    ("param", Json::str(param)),
-                    ("state", Json::str(state)),
-                    ("message", message.map_or(Json::Null, Json::str)),
-                ])
-            }),
+            engine
+                .capture_status()
+                .map_or(Json::Null, |(node, param, state, message)| {
+                    Json::obj(vec![
+                        ("node", Json::str(node)),
+                        ("param", Json::str(param)),
+                        ("state", Json::str(state)),
+                        ("message", message.map_or(Json::Null, Json::str)),
+                    ])
+                }),
         ),
         ("captureReady", Json::Num(engine.captured_ready() as f64)),
         ("clockBpm", engine.clock_bpm().map_or(Json::Null, Json::Num)),
@@ -370,7 +410,10 @@ pub fn specs_json() -> Json {
                             "when",
                             Json::obj(vec![
                                 ("param", Json::str(on)),
-                                ("values", Json::Arr(values.iter().map(|v| Json::str(*v)).collect())),
+                                (
+                                    "values",
+                                    Json::Arr(values.iter().map(|v| Json::str(*v)).collect()),
+                                ),
                             ]),
                         ));
                     }

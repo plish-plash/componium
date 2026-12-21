@@ -137,7 +137,11 @@ impl Rhythm {
                             offset: pos,
                             duration: step,
                             velocity,
-                            chance: if c == 'o' { Chance::NEVER } else { Chance::ALWAYS },
+                            chance: if c == 'o' {
+                                Chance::NEVER
+                            } else {
+                                Chance::ALWAYS
+                            },
                         })
                         .ok()?;
                 }
@@ -277,7 +281,14 @@ impl Rhythm {
                     Ok(i) => {
                         let have = out.onsets[i];
                         let chance = have.chance.or(o.chance);
-                        out.onsets[i] = Onset { chance, ..if o.velocity > have.velocity { new } else { have } };
+                        out.onsets[i] = Onset {
+                            chance,
+                            ..if o.velocity > have.velocity {
+                                new
+                            } else {
+                                have
+                            }
+                        };
                     }
                     Err(i) => fits = out.onsets.insert(i, new).is_ok(),
                 }
@@ -319,13 +330,27 @@ impl Rhythm {
 
     /// `self`'s onsets, looped to the common length, with chances from `f(own chance, the
     /// chance of other's onset there)`; `None` from `f` leaves the onset out.
-    fn filter_by(&self, other: &Rhythm, f: impl Fn(Chance, Option<Chance>) -> Option<Chance>) -> Option<Rhythm> {
+    fn filter_by(
+        &self,
+        other: &Rhythm,
+        f: impl Fn(Chance, Option<Chance>) -> Option<Chance>,
+    ) -> Option<Rhythm> {
         let length = self.common_length(other)?;
         let mut out = self.combined(other, length);
         let mut fits = true;
         self.each_looped(length, |offset, o| {
-            if let Some(chance) = f(o.chance, other.onset_at(offset % other.length).map(|b| b.chance)) {
-                fits = out.onsets.push(Onset { offset, chance, ..*o }).is_ok();
+            if let Some(chance) = f(
+                o.chance,
+                other.onset_at(offset % other.length).map(|b| b.chance),
+            ) {
+                fits = out
+                    .onsets
+                    .push(Onset {
+                        offset,
+                        chance,
+                        ..*o
+                    })
+                    .is_ok();
             }
             fits
         });
@@ -334,7 +359,10 @@ impl Rhythm {
 
     /// The onset starting exactly at `offset`, if any.
     pub fn onset_at(&self, offset: Ticks) -> Option<&Onset> {
-        let i = self.onsets.binary_search_by_key(&offset, |o| o.offset).ok()?;
+        let i = self
+            .onsets
+            .binary_search_by_key(&offset, |o| o.offset)
+            .ok()?;
         Some(&self.onsets[i])
     }
 
@@ -504,12 +532,18 @@ mod tests {
             v
         };
         let all = Rhythm::from_grid("xxxx", SIXTEENTH).unwrap();
-        let a = Rhythm::from_grid("xx.x", SIXTEENTH).unwrap().with_chance(50, false, 3);
-        let b = Rhythm::from_grid("x.x.", SIXTEENTH).unwrap().with_chance(50, false, 9);
+        let a = Rhythm::from_grid("xx.x", SIXTEENTH)
+            .unwrap()
+            .with_chance(50, false, 3);
+        let b = Rhythm::from_grid("x.x.", SIXTEENTH)
+            .unwrap()
+            .with_chance(50, false, 9);
         let (pa, pb) = (played(&a), played(&b));
         for t in (0..span).step_by(SIXTEENTH as usize) {
             let (ia, ib) = (pa.contains(&t), pb.contains(&t));
-            let check = |r: Rhythm, expect: bool, what: &str| assert_eq!(played(&r).contains(&t), expect, "{what} at {t}");
+            let check = |r: Rhythm, expect: bool, what: &str| {
+                assert_eq!(played(&r).contains(&t), expect, "{what} at {t}")
+            };
             check(a.union(&b).unwrap(), ia || ib, "or");
             check(a.intersection(&b).unwrap(), ia && ib, "and");
             check(a.difference(&b).unwrap(), ia && !ib, "a not b");
@@ -526,7 +560,11 @@ mod tests {
         assert_eq!(format!("{dropped}"), "xo..");
         assert_eq!(dropped.onsets()[1].probability(), 0);
         assert_eq!(format!("{}", dropped.intersection(&all).unwrap()), "xo..");
-        assert_eq!(format!("{}", dropped.xor(&all).unwrap()), ".xxx", "a dropped hit doesn't cancel a played one");
+        assert_eq!(
+            format!("{}", dropped.xor(&all).unwrap()),
+            ".xxx",
+            "a dropped hit doesn't cancel a played one"
+        );
     }
 
     #[test]
@@ -537,9 +575,15 @@ mod tests {
         let or = three.union(&four).unwrap();
         assert_eq!(or.length(), 12 * SIXTEENTH);
         assert_eq!(format!("{or}"), "X..xX.x.Xx..");
-        assert_eq!(format!("{}", three.intersection(&four).unwrap()), "x...........");
+        assert_eq!(
+            format!("{}", three.intersection(&four).unwrap()),
+            "x..........."
+        );
         assert_eq!(format!("{}", three.xor(&four).unwrap()), "...xX.x.Xx..");
-        assert_eq!(format!("{}", three.difference(&four).unwrap()), "...x..x..x..");
+        assert_eq!(
+            format!("{}", three.difference(&four).unwrap()),
+            "...x..x..x.."
+        );
         // A shorter rhythm that divides the longer one keeps the longer length.
         let eighths = Rhythm::from_grid("x.", SIXTEENTH).unwrap();
         let a = Rhythm::from_grid("xx..xx..", SIXTEENTH).unwrap();
@@ -552,7 +596,10 @@ mod tests {
         let busy = Rhythm::from_grid("xxxxxxxxxxxxxxxxx", SIXTEENTH).unwrap(); // 17 steps
         let sixteen = Rhythm::from_grid("xxxxxxxxxxxxxxxx", SIXTEENTH).unwrap();
         assert!(busy.union(&sixteen).is_none());
-        assert!(busy.intersection(&Rhythm::new(SIXTEENTH * 16)).is_some(), "an empty result fits");
+        assert!(
+            busy.intersection(&Rhythm::new(SIXTEENTH * 16)).is_some(),
+            "an empty result fits"
+        );
     }
 
     #[test]
@@ -580,11 +627,16 @@ mod tests {
         assert_eq!(half, count(&r.with_chance(50, false, 7)));
         let mut a = std::vec::Vec::new();
         let mut b = std::vec::Vec::new();
-        r.with_chance(50, false, 7).for_each_in(0, 3840, |t, _| a.push(t));
-        r.with_chance(50, false, 8).for_each_in(0, 3840, |t, _| b.push(t));
+        r.with_chance(50, false, 7)
+            .for_each_in(0, 3840, |t, _| a.push(t));
+        r.with_chance(50, false, 8)
+            .for_each_in(0, 3840, |t, _| b.push(t));
         assert_ne!(a, b);
 
-        let s = Rhythm::from_grid("x_..x...", SIXTEENTH).unwrap().subdivide(2).unwrap();
+        let s = Rhythm::from_grid("x_..x...", SIXTEENTH)
+            .unwrap()
+            .subdivide(2)
+            .unwrap();
         assert_eq!(format!("{s}"), "x_x_....xx......");
     }
 

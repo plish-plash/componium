@@ -184,7 +184,8 @@ pub fn close_over_bass(chord: &Chord) -> Chord {
     let _ = out.add(bass);
     for pc in chord.pitch_classes().iter() {
         if pc != bass.pitch_class() {
-            let _ = out.add(first_at_or_above(bass.offset(1), pc).with_spelling(spelling_for(chord, pc)));
+            let _ = out
+                .add(first_at_or_above(bass.offset(1), pc).with_spelling(spelling_for(chord, pc)));
         }
     }
     with_root_of(out, chord)
@@ -197,7 +198,11 @@ pub fn open(chord: &Chord) -> Chord {
     let octave = chord.tuning().steps_per_octave();
     let mut out = Chord::empty(chord.tuning());
     for (i, &p) in closed.notes().iter().enumerate() {
-        let _ = out.add(if i % 2 == 1 { p.offset(octave).with_spelling(p.spelling()) } else { p });
+        let _ = out.add(if i % 2 == 1 {
+            p.offset(octave).with_spelling(p.spelling())
+        } else {
+            p
+        });
     }
     with_root_of(out, chord)
 }

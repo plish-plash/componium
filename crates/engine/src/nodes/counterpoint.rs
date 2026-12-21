@@ -570,7 +570,8 @@ impl NodeImpl for PianoRoll {
 
     fn eval(&self, ins: &Inputs, ctx: &EvalContext) -> Result<Vec<Option<Value>>, String> {
         let (start, _) = self.block(ctx);
-        *self.shown.lock().unwrap() = Some((ins.notes(0).to_vec(), ctx.meter.ticks_per_bar(), start));
+        *self.shown.lock().unwrap() =
+            Some((ins.notes(0).to_vec(), ctx.meter.ticks_per_bar(), start));
         Ok(Vec::new())
     }
 

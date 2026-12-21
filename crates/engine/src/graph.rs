@@ -441,7 +441,12 @@ impl Graph {
     pub fn param_number(&self, node: &str, name: &str) -> Option<f64> {
         let n = self.nodes.iter().find(|n| n.id == node)?;
         let spec = n.spec.params.iter().find(|p| p.name == name)?;
-        match n.params.get(name).cloned().unwrap_or_else(|| spec.default_value()) {
+        match n
+            .params
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| spec.default_value())
+        {
             ParamValue::Number(v) => Some(v),
             _ => None,
         }
@@ -607,9 +612,11 @@ impl Graph {
             .controls
             .iter()
             .enumerate()
-            .map(|(k, param)| match node.inputs[first + k].and_then(|(s, o)| source[s][o].as_ref()) {
-                Some(Value::Control(c)) => Some(param.snap(c.at(t)).to_bits()),
-                _ => None,
+            .map(|(k, param)| {
+                match node.inputs[first + k].and_then(|(s, o)| source[s][o].as_ref()) {
+                    Some(Value::Control(c)) => Some(param.snap(c.at(t)).to_bits()),
+                    _ => None,
+                }
             })
             .collect();
         if key.iter().all(Option::is_none) {
@@ -622,7 +629,10 @@ impl Graph {
         let mut params = node.params.clone();
         for (param, value) in node.controls.iter().zip(&key) {
             if let Some(bits) = value {
-                params.insert(param.name.to_string(), ParamValue::Number(f64::from_bits(*bits)));
+                params.insert(
+                    param.name.to_string(),
+                    ParamValue::Number(f64::from_bits(*bits)),
+                );
             }
         }
         let built: Arc<dyn NodeImpl> = Arc::from(nodes::build(node.spec, &params)?);
@@ -648,7 +658,11 @@ impl Graph {
         let mut t = ctx.start;
         while t < ctx.end {
             let end = (t + slice.max(1)).min(ctx.end);
-            for sink in self.evaluate(&EvalContext { start: t, end, ..*ctx }) {
+            for sink in self.evaluate(&EvalContext {
+                start: t,
+                end,
+                ..*ctx
+            }) {
                 merge_sink(&mut out, sink);
             }
             t = end;
@@ -664,7 +678,9 @@ impl Graph {
         if !self.automated {
             return self.run(ctx);
         }
-        let mut starts: Vec<Ticks> = (ctx.start..ctx.end).step_by(PREVIEW_SLICE as usize).collect();
+        let mut starts: Vec<Ticks> = (ctx.start..ctx.end)
+            .step_by(PREVIEW_SLICE as usize)
+            .collect();
         if let Some(i) = starts.iter().rposition(|&t| t <= focus) {
             let here = starts.remove(i);
             starts.push(here);
@@ -672,7 +688,11 @@ impl Graph {
         let mut merged: Option<Evaluation> = None;
         for t in starts {
             let end = (t + PREVIEW_SLICE).min(ctx.end);
-            let e = self.run(&EvalContext { start: t, end, ..*ctx });
+            let e = self.run(&EvalContext {
+                start: t,
+                end,
+                ..*ctx
+            });
             let in_slice = |n: &Note| n.start >= t && n.start < end;
             let here = (t..end).contains(&focus);
             let m = merged.get_or_insert_with(|| Evaluation {
@@ -792,7 +812,10 @@ impl Graph {
 
     /// A node's kind, if there is such a node.
     pub fn node_kind(&self, node: &str) -> Option<&'static str> {
-        self.nodes.iter().find(|n| n.id == node).map(|n| n.spec.kind)
+        self.nodes
+            .iter()
+            .find(|n| n.id == node)
+            .map(|n| n.spec.kind)
     }
 
     /// Issues plus a short text preview of every node's output, evaluated over the
@@ -826,14 +849,24 @@ impl Graph {
                         )
                     }
                     Sink::Instrument => describe_notes(&out.notes, meter),
-                    Sink::Control { port, channel, message } => {
-                        let port = if port.is_empty() { "Default port" } else { port };
+                    Sink::Control {
+                        port,
+                        channel,
+                        message,
+                    } => {
+                        let port = if port.is_empty() {
+                            "Default port"
+                        } else {
+                            port
+                        };
                         let what = match message {
                             nodes::ControlMessage::Cc(cc) => format!("CC {cc}"),
                             nodes::ControlMessage::PitchBend => "pitch bend".into(),
                             nodes::ControlMessage::Pressure => "channel pressure".into(),
                         };
-                        let value = out.control.map_or(String::new(), |v| format!(" = {}", (v * 100.0).round() / 100.0));
+                        let value = out.control.map_or(String::new(), |v| {
+                            format!(" = {}", (v * 100.0).round() / 100.0)
+                        });
                         format!("{port} · ch {} · {what}{value}", channel + 1)
                     }
                 }
@@ -870,7 +903,12 @@ impl Graph {
         let context = self
             .implicit
             .iter()
-            .map(|&(i, k)| (self.nodes[i].id.clone(), self.nodes[i].spec.inputs[k].name.to_string()))
+            .map(|&(i, k)| {
+                (
+                    self.nodes[i].id.clone(),
+                    self.nodes[i].spec.inputs[k].name.to_string(),
+                )
+            })
             .collect();
         CompileReport {
             issues,
@@ -975,7 +1013,11 @@ pub(crate) fn value_view(v: &Value, meter: Meter, start: Ticks, window: Ticks) -
             }
             Some(keys_view(tl, bar, "scale", |s: &Scale| {
                 let pcs = (0..s.len() as i32).map(|d| s.pitch(d, 4).pitch_class());
-                (s.to_string(), pcs.map(|pc| pc as i32).collect(), Some(s.root()))
+                (
+                    s.to_string(),
+                    pcs.map(|pc| pc as i32).collect(),
+                    Some(s.root()),
+                )
             }))
         }
         Value::Chord(tl) => {
@@ -983,7 +1025,11 @@ pub(crate) fn value_view(v: &Value, meter: Meter, start: Ticks, window: Ticks) -
                 return None;
             }
             Some(keys_view(tl, bar, "chord", |c: &Chord| {
-                (c.to_string(), c.notes().iter().map(|p| p.step()).collect(), c.root())
+                (
+                    c.to_string(),
+                    c.notes().iter().map(|p| p.step()).collect(),
+                    c.root(),
+                )
             }))
         }
         Value::Rhythm(r) => {
@@ -1044,7 +1090,9 @@ pub(crate) fn value_view(v: &Value, meter: Meter, start: Ticks, window: Ticks) -
                 .collect();
             let (lo, hi) = points
                 .iter()
-                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                    (lo.min(p.1), hi.max(p.1))
+                });
             Some(Json::obj(vec![
                 ("kind", Json::str("curve")),
                 ("length", Json::Num(window as f64)),
@@ -1081,7 +1129,10 @@ fn keys_view<T>(
             ("t", Json::Num(start as f64)),
             ("d", Json::Num(*duration as f64)),
             ("label", Json::str(label)),
-            ("keys", Json::Arr(notes.into_iter().map(|k| Json::Num(k as f64)).collect())),
+            (
+                "keys",
+                Json::Arr(notes.into_iter().map(|k| Json::Num(k as f64)).collect()),
+            ),
             ("root", root.map_or(Json::Null, |r| Json::Num(r as f64))),
         ]));
         start += duration;
@@ -1334,14 +1385,32 @@ pub(crate) mod tests {
         let g = Graph::compile(&doc);
         assert!(g.issues().is_empty(), "{:?}", g.issues());
         let r = g.report(Meter::COMMON, 2, true);
-        let fed: Vec<(&str, &str)> = r.context.iter().map(|(n, p)| (n.as_str(), p.as_str())).collect();
+        let fed: Vec<(&str, &str)> = r
+            .context
+            .iter()
+            .map(|(n, p)| (n.as_str(), p.as_str()))
+            .collect();
         // Unwired chord and scale inputs read it; a wire wins; selects don't.
         assert_eq!(fed, [("root", "chords"), ("seq", "scale")]);
-        let preview = |id: &str| r.previews.iter().find(|p| p.0 == id).map(|p| p.1.clone()).unwrap_or_default();
+        let preview = |id: &str| {
+            r.previews
+                .iter()
+                .find(|p| p.0 == id)
+                .map(|p| p.1.clone())
+                .unwrap_or_default()
+        };
         // One held root per chord (no rhythm wired): C, then F.
-        assert!(preview("root").starts_with("2 notes in bars 1–2\nC2"), "{}", preview("root"));
+        assert!(
+            preview("root").starts_with("2 notes in bars 1–2\nC2"),
+            "{}",
+            preview("root")
+        );
         assert!(preview("pc").contains("D4"), "{}", preview("pc"));
-        assert!(preview("seq").contains("C4 D4 E4"), "the key, not the chord: {}", preview("seq"));
+        assert!(
+            preview("seq").contains("C4 D4 E4"),
+            "the key, not the chord: {}",
+            preview("seq")
+        );
 
         // A node that feeds the context doesn't read it (no loop), and a second context is ignored.
         let doc = GraphDoc {
@@ -1355,8 +1424,18 @@ pub(crate) mod tests {
         };
         let g = Graph::compile(&doc);
         assert!(g.report(Meter::COMMON, 1, true).context.is_empty());
-        let issues: Vec<_> = g.issues().iter().map(|i| (i.node.as_str(), i.message.as_str())).collect();
-        assert_eq!(issues, [("ctx2", "only one Harmonic context is used; this one is ignored")]);
+        let issues: Vec<_> = g
+            .issues()
+            .iter()
+            .map(|i| (i.node.as_str(), i.message.as_str()))
+            .collect();
+        assert_eq!(
+            issues,
+            [(
+                "ctx2",
+                "only one Harmonic context is used; this one is ignored"
+            )]
+        );
     }
 
     #[test]
@@ -1384,7 +1463,10 @@ pub(crate) mod tests {
                 v => panic!("{v:?}"),
             }
         };
-        assert_eq!([lowest(0), lowest(1), lowest(2), lowest(3)], [60, 65, 67, 60]);
+        assert_eq!(
+            [lowest(0), lowest(1), lowest(2), lowest(3)],
+            [60, 65, 67, 60]
+        );
 
         // Only automatable parameters have a port; a control can't feed other inputs.
         let mut bad = doc.clone();
@@ -1393,10 +1475,23 @@ pub(crate) mod tests {
         bad.nodes.push(node("w", "random_walk", &[]));
         bad.wires.push(wire("k", "control", "w", "param.seed"));
         let issues = Graph::compile(&bad).issues().to_vec();
-        assert!(issues.iter().any(|i| i.message == "no port 'param.nope'"), "{issues:?}");
-        assert!(issues.iter().any(|i| i.message == "a control can't feed a chord input"), "{issues:?}");
+        assert!(
+            issues.iter().any(|i| i.message == "no port 'param.nope'"),
+            "{issues:?}"
+        );
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.message == "a control can't feed a chord input"),
+            "{issues:?}"
+        );
         // Seeds pick a stream rather than an amount, so they aren't automated.
-        assert!(issues.iter().any(|i| i.node == "w" && i.message == "no port 'param.seed'"), "{issues:?}");
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.node == "w" && i.message == "no port 'param.seed'"),
+            "{issues:?}"
+        );
 
         // The control's own view is a curve over the preview window.
         let r = g.report(Meter::COMMON, 4, true);
@@ -1411,7 +1506,10 @@ pub(crate) mod tests {
 
     #[test]
     fn polyrhythm_previews_both() {
-        let doc = GraphDoc { nodes: vec![node("p", "polyrhythm", &[])], ..Default::default() };
+        let doc = GraphDoc {
+            nodes: vec![node("p", "polyrhythm", &[])],
+            ..Default::default()
+        };
         let g = Graph::compile(&doc);
         let r = g.report(Meter::COMMON, 1, true);
         // 3 against 4 together: 6 hits (sharing the downbeat), not A's 3.
@@ -1449,7 +1547,10 @@ pub(crate) mod tests {
         let ctx = EvalContext::preview(Meter::COMMON, 4, true, 0, 0);
         let r = g.report_window(&ctx, bar + PPQ);
         let circle = view(&r, "circle").to_string();
-        assert!(circle.contains("\"G\"") && !circle.contains("Am"), "{circle}");
+        assert!(
+            circle.contains("\"G\"") && !circle.contains("Am"),
+            "{circle}"
+        );
         let cc = &r.previews.iter().find(|p| p.0 == "cc").unwrap().1;
         assert!(cc.ends_with("= 5"), "{cc}");
     }
@@ -1491,11 +1592,18 @@ pub(crate) mod tests {
             nodes: vec![node("s", "poly_synth", &[])],
             ..Default::default()
         });
-        assert!(plain.evaluate_window(&EvalContext::new(0, 240, Meter::COMMON, 0)).1.is_empty());
+        assert!(plain
+            .evaluate_window(&EvalContext::new(0, 240, Meter::COMMON, 0))
+            .1
+            .is_empty());
     }
 
     fn view<'a>(r: &'a CompileReport, id: &str) -> &'a Json {
-        &r.views.iter().find(|v| v.0 == id).unwrap_or_else(|| panic!("no view for {id}")).1
+        &r.views
+            .iter()
+            .find(|v| v.0 == id)
+            .unwrap_or_else(|| panic!("no view for {id}"))
+            .1
     }
 
     fn nums(j: &Json) -> Vec<f64> {
@@ -1519,7 +1627,10 @@ pub(crate) mod tests {
         assert_eq!(s.get("of").unwrap().as_str(), Some("scale"));
         let segs = s.get("segs").unwrap().as_array();
         assert_eq!(segs.len(), 1);
-        assert_eq!(nums(segs[0].get("keys").unwrap()), [2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 0.0]);
+        assert_eq!(
+            nums(segs[0].get("keys").unwrap()),
+            [2.0, 4.0, 5.0, 7.0, 9.0, 11.0, 0.0]
+        );
         assert_eq!(segs[0].get("root").unwrap().as_f64(), Some(2.0));
 
         // A progression: one segment per chord, with absolute notes.
@@ -1528,7 +1639,10 @@ pub(crate) mod tests {
         let segs = p.get("segs").unwrap().as_array();
         assert_eq!(segs.len(), 4);
         assert_eq!(nums(segs[0].get("keys").unwrap()), [60.0, 64.0, 67.0]);
-        assert_eq!(segs[1].get("t").unwrap().as_f64(), segs[0].get("d").unwrap().as_f64());
+        assert_eq!(
+            segs[1].get("t").unwrap().as_f64(),
+            segs[0].get("d").unwrap().as_f64()
+        );
 
         // A rhythm: its onsets on a grid.
         let e = view(&r, "e");

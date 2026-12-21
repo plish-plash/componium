@@ -20,7 +20,10 @@ struct Roll {
 }
 
 impl Roll {
-    const NONE: Roll = Roll { seed: 0, percent: 0 };
+    const NONE: Roll = Roll {
+        seed: 0,
+        percent: 0,
+    };
 
     fn passes(self, t: Ticks) -> bool {
         (chance_roll(self.seed, t) % 100) < self.percent as u64
@@ -38,9 +41,17 @@ pub struct Chance {
 
 impl Chance {
     /// Always plays.
-    pub const ALWAYS: Chance = Chance { rolls: [Roll::NONE; MAX_ROLLS], n: 0, table: 1 };
+    pub const ALWAYS: Chance = Chance {
+        rolls: [Roll::NONE; MAX_ROLLS],
+        n: 0,
+        table: 1,
+    };
     /// Never plays: a dropped hit.
-    pub const NEVER: Chance = Chance { rolls: [Roll::NONE; MAX_ROLLS], n: 0, table: 0 };
+    pub const NEVER: Chance = Chance {
+        rolls: [Roll::NONE; MAX_ROLLS],
+        n: 0,
+        table: 0,
+    };
 
     /// Plays `percent` of the time, rolled from `seed`.
     pub fn percent(seed: u64, percent: u8) -> Chance {
@@ -50,14 +61,19 @@ impl Chance {
             _ => {
                 let mut rolls = [Roll::NONE; MAX_ROLLS];
                 rolls[0] = Roll { seed, percent };
-                Chance { rolls, n: 1, table: 0b10 }
+                Chance {
+                    rolls,
+                    n: 1,
+                    table: 0b10,
+                }
             }
         }
     }
 
     /// Whether the hit plays at absolute time `t`.
     pub fn plays(&self, t: Ticks) -> bool {
-        let row = (0..self.n as usize).fold(0, |row, i| row | (self.rolls[i].passes(t) as usize) << i);
+        let row =
+            (0..self.n as usize).fold(0, |row, i| row | (self.rolls[i].passes(t) as usize) << i);
         self.table >> row & 1 == 1
     }
 
@@ -71,7 +87,9 @@ impl Chance {
 
     /// How often it plays, 0 to 100.
     pub fn percent_of_time(&self) -> u8 {
-        odds(&self.rolls[..self.n as usize], |row| self.table >> row & 1 == 1)
+        odds(&self.rolls[..self.n as usize], |row| {
+            self.table >> row & 1 == 1
+        })
     }
 
     pub fn and(self, other: Chance) -> Chance {
@@ -101,8 +119,20 @@ impl Chance {
                 n - 1
             }
         };
-        let pa: [usize; MAX_ROLLS] = core::array::from_fn(|i| if i < self.n as usize { position(self.rolls[i]) } else { 0 });
-        let pb: [usize; MAX_ROLLS] = core::array::from_fn(|i| if i < other.n as usize { position(other.rolls[i]) } else { 0 });
+        let pa: [usize; MAX_ROLLS] = core::array::from_fn(|i| {
+            if i < self.n as usize {
+                position(self.rolls[i])
+            } else {
+                0
+            }
+        });
+        let pb: [usize; MAX_ROLLS] = core::array::from_fn(|i| {
+            if i < other.n as usize {
+                position(other.rolls[i])
+            } else {
+                0
+            }
+        });
         let pick = |c: &Chance, pos: &[usize; MAX_ROLLS], row: usize| {
             let own = (0..c.n as usize).fold(0, |r, i| r | (row >> pos[i] & 1) << i);
             c.table >> own & 1 == 1
@@ -110,10 +140,16 @@ impl Chance {
         let plays = |row: usize| op(pick(&self, &pa, row), pick(&other, &pb, row));
         if n > MAX_ROLLS {
             let percent = odds(&rolls[..n], &plays);
-            let seed = rolls[..n].iter().fold(0x2545_f491_4f6c_dd1d, |h, r| chance_roll(h ^ r.seed, r.percent as Ticks));
+            let seed = rolls[..n].iter().fold(0x2545_f491_4f6c_dd1d, |h, r| {
+                chance_roll(h ^ r.seed, r.percent as Ticks)
+            });
             return Chance::percent(seed, percent);
         }
-        let mut out = Chance { rolls: [Roll::NONE; MAX_ROLLS], n: n as u8, table: 0 };
+        let mut out = Chance {
+            rolls: [Roll::NONE; MAX_ROLLS],
+            n: n as u8,
+            table: 0,
+        };
         out.rolls[..n].copy_from_slice(&rolls[..n]);
         for row in 0..1usize << n {
             out.table |= (plays(row) as u8) << row;
@@ -159,7 +195,11 @@ fn odds(rolls: &[Roll], plays: impl Fn(usize) -> bool) -> u8 {
         .filter(|&row| plays(row))
         .map(|row| {
             rolls.iter().enumerate().fold(1u64, |w, (i, r)| {
-                w * if row >> i & 1 == 1 { r.percent as u64 } else { 100 - r.percent as u64 }
+                w * if row >> i & 1 == 1 {
+                    r.percent as u64
+                } else {
+                    100 - r.percent as u64
+                }
             })
         })
         .sum();
@@ -216,7 +256,9 @@ mod tests {
 
     #[test]
     fn too_many_rolls_keep_their_odds() {
-        let abc = Chance::percent(1, 50).and(Chance::percent(2, 50)).and(Chance::percent(3, 50));
+        let abc = Chance::percent(1, 50)
+            .and(Chance::percent(2, 50))
+            .and(Chance::percent(3, 50));
         let d = Chance::percent(4, 50);
         let all = abc.and(d);
         assert_eq!(all.n, 1, "one roll with the same odds");

@@ -77,7 +77,10 @@ pub fn notes(value: &Value, meter: Meter) -> Result<Vec<(u64, Note)>, String> {
             let top = scale.len() as i32;
             for d in 0..=top {
                 let duration = if d == top { 2 * PPQ } else { step * 9 / 10 };
-                out.push((SYNTH, note(d as Ticks * step, duration, scale.pitch(d, 4), 90)));
+                out.push((
+                    SYNTH,
+                    note(d as Ticks * step, duration, scale.pitch(d, 4), 90),
+                ));
             }
         }
         Value::Chord(tl) => {
@@ -101,7 +104,10 @@ pub fn notes(value: &Value, meter: Meter) -> Result<Vec<(u64, Note)>, String> {
             for k in 0..loops {
                 for o in r.onsets() {
                     let start = k * length + o.offset;
-                    out.push((DRUMS, note(start, o.duration.max(PPQ / 8), Pitch::midi(RIM), o.velocity)));
+                    out.push((
+                        DRUMS,
+                        note(start, o.duration.max(PPQ / 8), Pitch::midi(RIM), o.velocity),
+                    ));
                 }
             }
         }
@@ -141,7 +147,9 @@ mod tests {
         assert_eq!(starts, [0, 0, 0, bar, bar, bar]);
         // A single chord sounds for a bar.
         let one = notes(&Value::Chord(Timeline::constant(c)), Meter::COMMON).unwrap();
-        assert!(one.iter().all(|(_, n)| n.start == 0 && n.duration < bar && n.duration > bar / 2));
+        assert!(one
+            .iter()
+            .all(|(_, n)| n.start == 0 && n.duration < bar && n.duration > bar / 2));
     }
 
     #[test]

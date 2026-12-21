@@ -20,7 +20,10 @@ pub static CIRCLE: NodeSpec = NodeSpec {
     category: "Analysis",
     help: "Shows the key and the chords on the circle of fifths: the key's notes around the rim, \
            the sounding chord's notes joined inside, and the path of the chord roots.",
-    inputs: &[optional("key", PortType::Scale), optional("chords", PortType::Chord)],
+    inputs: &[
+        optional("key", PortType::Scale),
+        optional("chords", PortType::Chord),
+    ],
     outputs: &[],
     params: &[],
 };
@@ -121,7 +124,11 @@ mod tests {
         let doc = GraphDoc {
             nodes: vec![
                 node("k", "scale", &[]),
-                node("p", "progression", &[("chords", ParamValue::Text("ii V I".into()))]),
+                node(
+                    "p",
+                    "progression",
+                    &[("chords", ParamValue::Text("ii V I".into()))],
+                ),
                 node("circle", "circle_of_fifths", &[]),
                 node("net", "tonnetz", &[]),
                 node("ctx", "context", &[]),
@@ -141,12 +148,29 @@ mod tests {
         let view = |id: &str| r.views.iter().find(|v| v.0 == id).unwrap().1.clone();
         let circle = view("circle");
         assert_eq!(circle.get("kind").unwrap().as_str(), Some("circle"));
-        let segs = circle.get("chords").unwrap().get("segs").unwrap().as_array().len();
+        let segs = circle
+            .get("chords")
+            .unwrap()
+            .get("segs")
+            .unwrap()
+            .as_array()
+            .len();
         assert_eq!(segs, 3);
-        assert_eq!(circle.get("key").unwrap().get("of").unwrap().as_str(), Some("scale"));
+        assert_eq!(
+            circle.get("key").unwrap().get("of").unwrap().as_str(),
+            Some("scale")
+        );
         assert_eq!(view("net").get("key"), Some(&crate::json::Json::Null));
         // Unwired, the interval matrix reads the context.
         let iv = view("iv");
-        assert_eq!(iv.get("chords").unwrap().get("segs").unwrap().as_array().len(), 3);
+        assert_eq!(
+            iv.get("chords")
+                .unwrap()
+                .get("segs")
+                .unwrap()
+                .as_array()
+                .len(),
+            3
+        );
     }
 }

@@ -536,7 +536,8 @@ impl Engine {
                 .push(AudioMsg::Events(std::mem::take(&mut self.audio_events)));
         }
         if !self.audio_sets.is_empty() {
-            self.audio.push(AudioMsg::Set(std::mem::take(&mut self.audio_sets)));
+            self.audio
+                .push(AudioMsg::Set(std::mem::take(&mut self.audio_sets)));
         }
     }
 
@@ -553,9 +554,15 @@ impl Engine {
     /// its section and lap), or when stopped, where Play will start, with the salt last
     /// played (or rerolled since).
     fn preview_target(&self, song: &Song) -> PreviewTarget<'_> {
-        let p = if self.playing { self.playhead(self.now) as Ticks } else { 0 };
+        let p = if self.playing {
+            self.playhead(self.now) as Ticks
+        } else {
+            0
+        };
         let (tick, lap) = if self.playing {
-            self.transport.map(p).unwrap_or((self.song.length.saturating_sub(1), 0))
+            self.transport
+                .map(p)
+                .unwrap_or((self.song.length.saturating_sub(1), 0))
         } else {
             (self.cursor, 0)
         };
@@ -579,14 +586,22 @@ impl Engine {
                 section: key,
                 repeat,
                 live: self.live_ctx(p as i64 - local as i64),
-                ..EvalContext::new(start, start + window, self.meter, self.section_salt(section, lap))
+                ..EvalContext::new(
+                    start,
+                    start + window,
+                    self.meter,
+                    self.section_salt(section, lap),
+                )
             },
         }
     }
 
     /// The live input for an evaluation whose tick 0 is play tick `offset`, while performing.
     fn live_ctx(&self, offset: i64) -> Option<LiveCtx<'_>> {
-        self.perform.then_some(LiveCtx { input: &self.live, offset })
+        self.perform.then_some(LiveCtx {
+            input: &self.live,
+            offset,
+        })
     }
 
     /// Identifies what the previews show: it changes when the playhead enters another
@@ -601,9 +616,20 @@ impl Engine {
         } else {
             0
         };
-        let live = if graph.is_live() && self.perform { self.live.generation } else { 0 };
-        rng::hash(&[t.graph as u64, t.ctx.section, t.ctx.repeat as u64, t.ctx.start as u64, t.ctx.salt, beat as u64, live])
-            & 0xffff_ffff
+        let live = if graph.is_live() && self.perform {
+            self.live.generation
+        } else {
+            0
+        };
+        rng::hash(&[
+            t.graph as u64,
+            t.ctx.section,
+            t.ctx.repeat as u64,
+            t.ctx.start as u64,
+            t.ctx.salt,
+            beat as u64,
+            live,
+        ]) & 0xffff_ffff
     }
 
     fn report_for(&self, song: &Song) -> CompileReport {
@@ -615,7 +641,10 @@ impl Engine {
     fn focused_value(&self, node: &str, port: Option<&str>) -> Result<(Value, f64), String> {
         let song = self.pending_song.as_ref().unwrap_or(&self.song);
         let t = self.preview_target(song);
-        Ok((song.graphs[t.graph].output_value(node, port, &t.ctx, t.focus)?, t.bpm))
+        Ok((
+            song.graphs[t.graph].output_value(node, port, &t.ctx, t.focus)?,
+            t.bpm,
+        ))
     }
 
     /// What is on one of a node's outputs: a text description and, where one can be
@@ -824,7 +853,11 @@ impl Engine {
         let bpm = bpm.unwrap_or(current);
         let tick = (pulse / 24) as f64 * PPQ as f64;
         self.tempo.retain(|t| t.tick < tick);
-        self.tempo.push(TempoPoint { tick, time: now + START_DELAY, bpm });
+        self.tempo.push(TempoPoint {
+            tick,
+            time: now + START_DELAY,
+            bpm,
+        });
         if (bpm - current).abs() > 0.5 {
             self.audio.push(AudioMsg::Tempo(bpm));
         }
@@ -886,7 +919,11 @@ impl Engine {
             return;
         };
         match message {
-            Message::NoteOn { channel, key, velocity } => {
+            Message::NoteOn {
+                channel,
+                key,
+                velocity,
+            } => {
                 self.live.press(channel, key, velocity);
                 if self.playing && self.perform {
                     let tick = self.live_tick(now);
@@ -921,7 +958,10 @@ impl Engine {
     // ---- Capture -------------------------------------------------------------------
 
     /// A node's settings as the editor shows them (with the focused section's overrides).
-    fn node_params(&self, node: &str) -> Option<(&'static crate::NodeSpec, HashMap<String, ParamValue>)> {
+    fn node_params(
+        &self,
+        node: &str,
+    ) -> Option<(&'static crate::NodeSpec, HashMap<String, ParamValue>)> {
         let n = self.doc.nodes.iter().find(|n| n.id == node)?;
         let spec = crate::nodes::spec_for(&n.kind)?;
         let mut params = n.params.clone();
@@ -938,7 +978,9 @@ impl Engine {
     /// Starts setting `param` of `node` from what is played on the MIDI input (see
     /// [`Capture`]). Replaces any capture in progress.
     pub fn arm_capture(&mut self, node: &str, param: &str) -> Result<(), String> {
-        let (spec, values) = self.node_params(node).ok_or_else(|| format!("no node '{node}'"))?;
+        let (spec, values) = self
+            .node_params(node)
+            .ok_or_else(|| format!("no node '{node}'"))?;
         let kind = crate::spec::capture(spec.kind, param)
             .ok_or_else(|| format!("{} can't be played in", param))?;
         let p = Params::new(spec, &values);
@@ -995,7 +1037,9 @@ impl Engine {
     pub fn capture_status(&self) -> Option<(&str, &str, &'static str, Option<&str>)> {
         let c = self.capture.as_ref()?;
         let state = match (c.kind, c.start) {
-            (Capture::Record, Some(s)) if self.playing && self.playhead(self.now) >= s as f64 => "recording",
+            (Capture::Record, Some(s)) if self.playing && self.playhead(self.now) >= s as f64 => {
+                "recording"
+            }
             (Capture::Record, _) => "waiting",
             _ => "armed",
         };
@@ -1041,7 +1085,12 @@ impl Engine {
             Capture::Chord | Capture::Chords if idle && !c.keys.is_empty() => self.finish_chord(),
             Capture::Record => {
                 let start = c.start.map_or(0, |s| s as i64);
-                if let Some(n) = c.notes.iter_mut().rev().find(|n| n.0 == key && n.3.is_none()) {
+                if let Some(n) = c
+                    .notes
+                    .iter_mut()
+                    .rev()
+                    .find(|n| n.0 == key && n.3.is_none())
+                {
                     n.3 = Some(((playhead - start) as Ticks).saturating_sub(n.2).max(1));
                 }
             }
@@ -1065,7 +1114,9 @@ impl Engine {
             return;
         };
         match c.kind {
-            Capture::Scale | Capture::Degrees if !c.keys.is_empty() && now - c.last > CAPTURE_PAUSE => {
+            Capture::Scale | Capture::Degrees
+                if !c.keys.is_empty() && now - c.last > CAPTURE_PAUSE =>
+            {
                 let c = self.capture.take().expect("checked");
                 self.finish_notes(c);
             }
@@ -1105,14 +1156,21 @@ impl Engine {
         c.message = None;
         let symbol = name.to_string();
         let params = if c.kind == Capture::Chord {
-            let root = keys.iter().find(|&&k| k % 12 == name.root.pc()).copied().unwrap_or(keys[0]);
+            let root = keys
+                .iter()
+                .find(|&&k| k % 12 == name.root.pc())
+                .copied()
+                .unwrap_or(keys[0]);
             let node = c.node.clone();
             self.capture = None;
             Captured {
                 node,
                 params: vec![
                     ("symbol".into(), ParamValue::Text(symbol)),
-                    ("octave".into(), ParamValue::Number((root / 12) as f64 - 1.0)),
+                    (
+                        "octave".into(),
+                        ParamValue::Number((root / 12) as f64 - 1.0),
+                    ),
                 ],
             }
         } else {
@@ -1139,10 +1197,15 @@ impl Engine {
                 let mut pcs: Vec<u8> = c.keys.iter().map(|k| (k % 12 + 12 - root) % 12).collect();
                 pcs.sort_unstable();
                 pcs.dedup();
-                let names: Vec<String> =
-                    pcs.iter().map(|pc| Spelling::key_default((pc + root) % 12).to_string()).collect();
+                let names: Vec<String> = pcs
+                    .iter()
+                    .map(|pc| Spelling::key_default((pc + root) % 12).to_string())
+                    .collect();
                 vec![
-                    ("root".into(), ParamValue::Text(Spelling::key_default(root).to_string())),
+                    (
+                        "root".into(),
+                        ParamValue::Text(Spelling::key_default(root).to_string()),
+                    ),
                     ("scale".into(), ParamValue::Text("Custom".into())),
                     ("notes".into(), ParamValue::Text(names.join(" "))),
                 ]
@@ -1150,12 +1213,19 @@ impl Engine {
             _ => match self.degrees_of(&c.node, &c.keys) {
                 Ok(text) => vec![(c.param.clone(), ParamValue::Text(text))],
                 Err(message) => {
-                    self.capture = Some(CaptureState { message: Some(message), keys: Vec::new(), ..c });
+                    self.capture = Some(CaptureState {
+                        message: Some(message),
+                        keys: Vec::new(),
+                        ..c
+                    });
                     return;
                 }
             },
         };
-        self.captured.push(Captured { node: c.node, params });
+        self.captured.push(Captured {
+            node: c.node,
+            params,
+        });
     }
 
     /// Keys as scale degrees ("1 3 -2") in the scale reaching the node's Scale input,
@@ -1167,7 +1237,9 @@ impl Engine {
             Value::Scale(s) => *s.at(t.focus).value,
             _ => return Err("no scale".into()),
         };
-        let octave = song.graphs[t.graph].param_number(node, "octave").unwrap_or(4.0) as i32;
+        let octave = song.graphs[t.graph]
+            .param_number(node, "octave")
+            .unwrap_or(4.0) as i32;
         let degrees: Vec<String> = keys
             .iter()
             .filter_map(|&k| degree_in(&scale, Pitch::midi(k as i32), octave))
@@ -1422,7 +1494,11 @@ impl Engine {
             self.install(song);
         }
         // A recording in progress keeps what was played.
-        if self.capture.as_ref().is_some_and(|c| c.kind == Capture::Record && c.start.is_some()) {
+        if self
+            .capture
+            .as_ref()
+            .is_some_and(|c| c.kind == Capture::Record && c.start.is_some())
+        {
             self.finish_capture();
         }
         self.live.clear_notes();
@@ -1544,7 +1620,13 @@ impl Engine {
         let (graph, local, key, repeat, bpm) = match section {
             Some(i) => {
                 let sec = &self.song.sections[i];
-                (sec.graph, s - sec.start, sec.key, sec.repeat, sec.bpm.unwrap_or(self.bpm))
+                (
+                    sec.graph,
+                    s - sec.start,
+                    sec.key,
+                    sec.repeat,
+                    sec.bpm.unwrap_or(self.bpm),
+                )
             }
             None => (0, s, 0, 0, self.bpm),
         };
@@ -1602,7 +1684,13 @@ impl Engine {
     }
 
     /// A built-in instrument's note-on and note-off for `note`, at times in seconds.
-    fn instrument_events(&mut self, module: u64, note: &Note, on: f64, off: f64) -> [TimedEvent; 2] {
+    fn instrument_events(
+        &mut self,
+        module: u64,
+        note: &Note,
+        on: f64,
+        off: f64,
+    ) -> [TimedEvent; 2] {
         let id = self.next_note_id;
         self.next_note_id += 1;
         let (key, _) = note.pitch.tuning().to_midi(note.pitch.step());
@@ -1652,7 +1740,11 @@ impl Engine {
     fn queue_sink(&mut self, sink: SinkOutput, at: f64) {
         let (port, channel) = match sink.sink {
             Sink::Midi { port, channel } => (port, channel & 0x0f),
-            Sink::Control { port, channel, message } => {
+            Sink::Control {
+                port,
+                channel,
+                message,
+            } => {
                 // Sent when the value changes.
                 if let Some(value) = sink.control {
                     let bytes = message.bytes(channel, value);
@@ -1677,7 +1769,10 @@ impl Engine {
                         self.sounding
                             .entry(note.held)
                             .or_default()
-                            .push(Sounding::Instrument { module: sink.module, id });
+                            .push(Sounding::Instrument {
+                                module: sink.module,
+                                id,
+                            });
                     }
                 }
                 return;
@@ -1719,7 +1814,9 @@ impl Engine {
         let at = self.time_of(off);
         for s in sounding {
             match s {
-                Sounding::Midi { port, channel, key } => self.push(at, Event::Off { port, channel, key }),
+                Sounding::Midi { port, channel, key } => {
+                    self.push(at, Event::Off { port, channel, key })
+                }
                 Sounding::Instrument { module, id } => self.audio_events.push(TimedEvent {
                     at,
                     module,
@@ -1741,7 +1838,14 @@ impl Engine {
             spans.push((0, 0, length, 0, 0, self.section_salt(None, 0)));
         } else {
             for (i, s) in song.sections.iter().enumerate() {
-                spans.push((s.graph, s.start, s.length, s.key, s.repeat, self.section_salt(Some(i), 0)));
+                spans.push((
+                    s.graph,
+                    s.start,
+                    s.length,
+                    s.key,
+                    s.repeat,
+                    self.section_salt(Some(i), 0),
+                ));
             }
         }
         let slice = if sync { self.slice } else { PPQ };
@@ -1898,7 +2002,10 @@ mod tests {
         let seconds = e.audition(10.0, "p", None).unwrap();
         assert!(seconds > 1.5 && seconds < 2.0, "{seconds}");
         let msgs = e.take_audio();
-        assert_eq!(msgs[0], AudioMsg::Silence(vec![audition::SYNTH, audition::DRUMS]));
+        assert_eq!(
+            msgs[0],
+            AudioMsg::Silence(vec![audition::SYNTH, audition::DRUMS])
+        );
         let AudioMsg::Events(events) = &msgs[1] else {
             panic!("{msgs:?}")
         };
@@ -1920,7 +2027,11 @@ mod tests {
             AudioMsg::Rack(r) => Some(r),
             _ => None,
         });
-        assert!(rack.unwrap().modules.iter().any(|m| m.id == audition::SYNTH));
+        assert!(rack
+            .unwrap()
+            .modules
+            .iter()
+            .any(|m| m.id == audition::SYNTH));
     }
 
     #[test]
@@ -1936,7 +2047,11 @@ mod tests {
         let doc = GraphDoc {
             nodes: vec![
                 n("s", "poly_synth", &[]),
-                n("l", "lfo", &[("min", 200.0), ("max", 4000.0), ("cycle", 1.0)]),
+                n(
+                    "l",
+                    "lfo",
+                    &[("min", 200.0), ("max", 4000.0), ("cycle", 1.0)],
+                ),
             ],
             wires: vec![WireDoc {
                 from_node: "l".into(),
@@ -1964,7 +2079,9 @@ mod tests {
             .collect();
         assert!(sets.len() > 8, "{sets:?}");
         assert!(sets.windows(2).all(|w| w[0].0 < w[1].0 && w[0].1 != w[1].1));
-        let (lo, hi) = sets.iter().fold((f32::MAX, 0f32), |(lo, hi), s| (lo.min(s.1), hi.max(s.1)));
+        let (lo, hi) = sets
+            .iter()
+            .fold((f32::MAX, 0f32), |(lo, hi), s| (lo.min(s.1), hi.max(s.1)));
         assert!(lo < 400.0 && hi > 3500.0, "{lo} {hi}");
         // After a stop, playing again sends the settings again.
         e.stop();
@@ -2117,7 +2234,11 @@ mod tests {
             e.set_midi_latency(vec![(DEFAULT_PORT.into(), latency)]);
             e.set_bpm(0.0, 120.0);
             e.play(0.0, 1);
-            run(&mut e, 0.3).into_iter().find(|(_, b)| b[0] & 0xf0 == 0x90).expect("a note").0
+            run(&mut e, 0.3)
+                .into_iter()
+                .find(|(_, b)| b[0] & 0xf0 == 0x90)
+                .expect("a note")
+                .0
         };
         let plain = first_note(0.0);
         assert!((first_note(100.0) - plain - 0.1).abs() < 0.002);
@@ -2129,18 +2250,49 @@ mod tests {
         let n = |id: &str, kind: &str, params: &[(&str, ParamValue)]| NodeDoc {
             id: id.into(),
             kind: kind.into(),
-            params: params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
         };
         let doc = GraphDoc {
             nodes: vec![
                 // 0 to 127 and back over a bar, as steps of 0, 64 and 127 a beat each.
-                n("s", "steps", &[("values", ParamValue::Text("0 64 127 127".into()))]),
-                n("beats", "pattern", &[("pattern", ParamValue::Text("x".into())), ("step", ParamValue::Text("1/4".into()))]),
-                n("cc", "midi_cc", &[("cc", ParamValue::Number(1.0)), ("channel", ParamValue::Number(2.0))]),
+                n(
+                    "s",
+                    "steps",
+                    &[("values", ParamValue::Text("0 64 127 127".into()))],
+                ),
+                n(
+                    "beats",
+                    "pattern",
+                    &[
+                        ("pattern", ParamValue::Text("x".into())),
+                        ("step", ParamValue::Text("1/4".into())),
+                    ],
+                ),
+                n(
+                    "cc",
+                    "midi_cc",
+                    &[
+                        ("cc", ParamValue::Number(1.0)),
+                        ("channel", ParamValue::Number(2.0)),
+                    ],
+                ),
             ],
             wires: vec![
-                WireDoc { from_node: "beats".into(), from_port: "rhythm".into(), to_node: "s".into(), to_port: "rhythm".into() },
-                WireDoc { from_node: "s".into(), from_port: "control".into(), to_node: "cc".into(), to_port: "value".into() },
+                WireDoc {
+                    from_node: "beats".into(),
+                    from_port: "rhythm".into(),
+                    to_node: "s".into(),
+                    to_port: "rhythm".into(),
+                },
+                WireDoc {
+                    from_node: "s".into(),
+                    from_port: "control".into(),
+                    to_node: "cc".into(),
+                    to_port: "value".into(),
+                },
             ],
             ..Default::default()
         };
@@ -2149,8 +2301,20 @@ mod tests {
         assert!(report.issues.is_empty(), "{:?}", report.issues);
         e.set_bpm(0.0, 120.0);
         e.play(0.0, 1);
-        let sent: Vec<Vec<u8>> = run(&mut e, 2.2).into_iter().map(|(_, b)| b).filter(|b| b[0] == 0xb1).collect();
-        assert_eq!(sent, [vec![0xb1, 1, 0], vec![0xb1, 1, 64], vec![0xb1, 1, 127], vec![0xb1, 1, 0]]);
+        let sent: Vec<Vec<u8>> = run(&mut e, 2.2)
+            .into_iter()
+            .map(|(_, b)| b)
+            .filter(|b| b[0] == 0xb1)
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                vec![0xb1, 1, 0],
+                vec![0xb1, 1, 64],
+                vec![0xb1, 1, 127],
+                vec![0xb1, 1, 0]
+            ]
+        );
     }
 
     #[test]
@@ -2348,7 +2512,10 @@ mod tests {
         let n = |id: &str, kind: &str, params: &[(&str, ParamValue)]| NodeDoc {
             id: id.into(),
             kind: kind.into(),
-            params: params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
         };
         GraphDoc {
             nodes: vec![n("s", "scale", &[]), n("w", "random_walk", walk)],
@@ -2396,11 +2563,20 @@ mod tests {
         e.play(0.0, 1);
         run(&mut e, 0.5);
         let playing = e.preview_key();
-        assert_eq!(playing, first, "the previews already showed what Play plays");
+        assert_eq!(
+            playing, first,
+            "the previews already showed what Play plays"
+        );
         // 4 bars at 120 bpm is 8 s: the previews move on to the next block.
         run(&mut e, 8.2);
         assert_ne!(e.preview_key(), playing);
-        let text = e.report().previews.into_iter().find(|p| p.0 == "w").unwrap().1;
+        let text = e
+            .report()
+            .previews
+            .into_iter()
+            .find(|p| p.0 == "w")
+            .unwrap()
+            .1;
         assert!(text.contains("bars 5–8"), "{text}");
     }
 
@@ -2410,12 +2586,20 @@ mod tests {
         NodeDoc {
             id: id.into(),
             kind: kind.into(),
-            params: params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect(),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
         }
     }
 
     fn wire(from: &str, out: &str, to: &str, input: &str) -> WireDoc {
-        WireDoc { from_node: from.into(), from_port: out.into(), to_node: to.into(), to_port: input.into() }
+        WireDoc {
+            from_node: from.into(),
+            from_port: out.into(),
+            to_node: to.into(),
+            to_port: input.into(),
+        }
     }
 
     fn text(s: &str) -> ParamValue {
@@ -2457,13 +2641,24 @@ mod tests {
         run_from(&mut e, 0.0, 1.0);
         e.midi_in(1.0, &[0x90, 60, 100]);
         let sent = run_from(&mut e, 1.0, 1.5);
-        let on: Vec<f64> = sent.iter().filter(|(_, b)| b == &[0x90, 60, 100]).map(|(t, _)| *t).collect();
+        let on: Vec<f64> = sent
+            .iter()
+            .filter(|(_, b)| b == &[0x90, 60, 100])
+            .map(|(t, _)| *t)
+            .collect();
         assert_eq!(on.len(), 1, "{sent:?}");
         assert!((on[0] - (1.0 + delay)).abs() < 0.003, "{on:?}");
-        assert!(!sent.iter().any(|(_, b)| b[0] == 0x80), "held: no note-off yet");
+        assert!(
+            !sent.iter().any(|(_, b)| b[0] == 0x80),
+            "held: no note-off yet"
+        );
         e.midi_in(1.5, &[0x80, 60, 0]);
         let sent = run_from(&mut e, 1.5, 2.0);
-        let off: Vec<f64> = sent.iter().filter(|(_, b)| b[0] == 0x80).map(|(t, _)| *t).collect();
+        let off: Vec<f64> = sent
+            .iter()
+            .filter(|(_, b)| b[0] == 0x80)
+            .map(|(t, _)| *t)
+            .collect();
         assert_eq!(off.len(), 1, "{sent:?}");
         assert!((off[0] - (1.5 + delay)).abs() < 0.003, "{off:?}");
         // A longer lookahead hears the input later.
@@ -2480,14 +2675,21 @@ mod tests {
         e.midi_in(0.5, &[0x90, 64, 100]);
         run_from(&mut e, 0.0, 1.0);
         let offs = e.stop();
-        assert_eq!(offs.iter().filter(|m| m.bytes == [0x80, 64, 0]).count(), 1, "{offs:?}");
+        assert_eq!(
+            offs.iter().filter(|m| m.bytes == [0x80, 64, 0]).count(),
+            1,
+            "{offs:?}"
+        );
     }
 
     #[test]
     fn live_nodes_are_silent_in_compose_mode() {
         let mut e = Engine::new();
         let report = e.set_graph(&live_doc());
-        assert!(report.issues.iter().any(|i| i.node == "m" && i.message.contains("Perform")));
+        assert!(report
+            .issues
+            .iter()
+            .any(|i| i.node == "m" && i.message.contains("Perform")));
         e.play(0.0, 1);
         e.midi_in(0.5, &[0x90, 60, 100]);
         let sent = run_from(&mut e, 0.0, 1.0);
@@ -2503,21 +2705,46 @@ mod tests {
     fn live_cc_drives_a_parameter_while_performing() {
         let doc = GraphDoc {
             nodes: vec![
-                node("k", "midi_in_cc", &[("cc", ParamValue::Number(74.0)), ("max", ParamValue::Number(12.0))]),
+                node(
+                    "k",
+                    "midi_in_cc",
+                    &[
+                        ("cc", ParamValue::Number(74.0)),
+                        ("max", ParamValue::Number(12.0)),
+                    ],
+                ),
                 node("t", "transpose", &[]),
                 node("c", "chord", &[("symbol", text("C"))]),
             ],
-            wires: vec![wire("c", "chord", "t", "chords"), wire("k", "control", "t", "param.semitones")],
+            wires: vec![
+                wire("c", "chord", "t", "chords"),
+                wire("k", "control", "t", "param.semitones"),
+            ],
             ..Default::default()
         };
         let mut e = Engine::new();
         e.set_graph(&doc);
         e.set_perform(true);
         e.midi_in(0.0, &[0xb0, 74, 127]);
-        let preview = e.report().previews.into_iter().find(|p| p.0 == "t").unwrap().1;
-        assert!(preview.starts_with('C'), "a 12-semitone shift is C again: {preview}");
+        let preview = e
+            .report()
+            .previews
+            .into_iter()
+            .find(|p| p.0 == "t")
+            .unwrap()
+            .1;
+        assert!(
+            preview.starts_with('C'),
+            "a 12-semitone shift is C again: {preview}"
+        );
         e.midi_in(0.0, &[0xb0, 74, 21]);
-        let preview = e.report().previews.into_iter().find(|p| p.0 == "t").unwrap().1;
+        let preview = e
+            .report()
+            .previews
+            .into_iter()
+            .find(|p| p.0 == "t")
+            .unwrap()
+            .1;
         assert!(preview.starts_with('D'), "{preview}");
     }
 
@@ -2555,7 +2782,10 @@ mod tests {
         release(&mut e, 0.1, &[57, 67]);
         assert_eq!(
             take_params(&mut e),
-            [("symbol".to_string(), text("Am7")), ("octave".to_string(), ParamValue::Number(3.0))]
+            [
+                ("symbol".to_string(), text("Am7")),
+                ("octave".to_string(), ParamValue::Number(3.0))
+            ]
         );
         assert!(e.capture_status().is_none(), "a chord is captured once");
 
@@ -2567,13 +2797,21 @@ mod tests {
         release(&mut e, 1.3, &[55, 59, 62, 65]);
         let captured = e.take_captured();
         assert_eq!(captured[1].params[0], ("chords".to_string(), text("Dm G7")));
-        assert_eq!(captured[1].params[1], ("notation".to_string(), text("Chord symbols")));
+        assert_eq!(
+            captured[1].params[1],
+            ("notation".to_string(), text("Chord symbols"))
+        );
         assert_eq!(e.capture_status().unwrap().2, "armed");
         // Something that isn't a chord says so and keeps waiting.
         press(&mut e, 1.4, &[60, 61, 62]);
         release(&mut e, 1.5, &[60, 61, 62]);
         assert!(e.take_captured().is_empty());
-        assert!(e.capture_status().unwrap().3.unwrap().contains("isn't a chord"));
+        assert!(e
+            .capture_status()
+            .unwrap()
+            .3
+            .unwrap()
+            .contains("isn't a chord"));
         e.finish_capture();
         assert!(e.capture_status().is_none());
     }
@@ -2582,7 +2820,11 @@ mod tests {
     fn notes_played_in_turn_become_degrees_or_a_scale() {
         let doc = GraphDoc {
             nodes: vec![
-                node("s", "scale", &[("root", text("D")), ("scale", text("Dorian"))]),
+                node(
+                    "s",
+                    "scale",
+                    &[("root", text("D")), ("scale", text("Dorian"))],
+                ),
                 node("q", "sequencer", &[]),
                 node("k", "scale", &[]),
             ],
@@ -2602,7 +2844,10 @@ mod tests {
         e.poll(2.0);
         assert!(e.take_captured().is_empty(), "still listening");
         e.poll(3.1);
-        assert_eq!(take_params(&mut e), [("degrees".to_string(), text("1 3 5 -1 4"))]);
+        assert_eq!(
+            take_params(&mut e),
+            [("degrees".to_string(), text("1 3 5 -1 4"))]
+        );
 
         e.arm_capture("k", "scale").unwrap();
         press(&mut e, 4.0, &[69, 71, 72, 74, 76, 77, 79, 81]);
@@ -2641,11 +2886,19 @@ mod tests {
         run_from(&mut e, 2.8, 4.2);
         assert!(e.capture_status().is_none());
         let params = take_params(&mut e);
-        let ParamValue::Text(notes) = &params[0].1 else { panic!() };
+        let ParamValue::Text(notes) = &params[0].1 else {
+            panic!()
+        };
         let notes = crate::nodes::input::decode_recorded(notes).unwrap();
         assert_eq!(notes.len(), 2, "{notes:?}");
         let near = |a: Ticks, b: Ticks| a.abs_diff(b) <= 4;
-        assert!(near(notes[0].0, 480) && near(notes[0].1, 960) && notes[0].2 == 60, "{notes:?}");
-        assert!(near(notes[1].0, 2880) && near(notes[1].1, 960) && notes[1].2 == 67, "{notes:?}");
+        assert!(
+            near(notes[0].0, 480) && near(notes[0].1, 960) && notes[0].2 == 60,
+            "{notes:?}"
+        );
+        assert!(
+            near(notes[1].0, 2880) && near(notes[1].1, 960) && notes[1].2 == 67,
+            "{notes:?}"
+        );
     }
 }

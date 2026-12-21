@@ -247,7 +247,12 @@ impl Rack {
             }
             AudioMsg::Set(sets) => {
                 self.sets.extend(sets);
-                if !self.sets.iter().zip(self.sets.iter().skip(1)).all(|(a, b)| a.at <= b.at) {
+                if !self
+                    .sets
+                    .iter()
+                    .zip(self.sets.iter().skip(1))
+                    .all(|(a, b)| a.at <= b.at)
+                {
                     self.sets
                         .make_contiguous()
                         .sort_by(|a, b| a.at.total_cmp(&b.at));
@@ -339,7 +344,11 @@ impl Rack {
             while self.sets.front().is_some_and(|s| s.at < block_end) {
                 let s = self.sets.pop_front().expect("peeked");
                 let d = discriminant(&s.kind);
-                if let Some(slot) = self.slots.iter_mut().find(|x| x.id == s.module && x.kind == d) {
+                if let Some(slot) = self
+                    .slots
+                    .iter_mut()
+                    .find(|x| x.id == s.module && x.kind == d)
+                {
                     slot.proc.update(&s.kind);
                 }
             }
@@ -558,7 +567,14 @@ mod tests {
         assert!(out[..2 * 4000].iter().any(|x| x.abs() > 1e-3));
         assert!(out[2 * 4900..].iter().all(|x| *x == 0.0));
         // A set for a module of another kind is ignored; Stop drops pending sets.
-        rack.handle(AudioMsg::Set(vec![TimedSet { at: 1.0, module: 1, kind: ModuleKind::Output { level: 1.0 } }, quiet(5.0)]));
+        rack.handle(AudioMsg::Set(vec![
+            TimedSet {
+                at: 1.0,
+                module: 1,
+                kind: ModuleKind::Output { level: 1.0 },
+            },
+            quiet(5.0),
+        ]));
         rack.handle(AudioMsg::Stop);
         assert!(rack.sets.is_empty());
     }

@@ -102,7 +102,9 @@ impl ControlMessage {
             ControlMessage::Cc(cc) => vec![0xb0 | ch, cc & 0x7f, seven(value)],
             ControlMessage::Pressure => vec![0xd0 | ch, seven(value)],
             ControlMessage::PitchBend => {
-                let v = ((value.clamp(-1.0, 1.0) + 1.0) * 8192.0).round().clamp(0.0, 16383.0) as u16;
+                let v = ((value.clamp(-1.0, 1.0) + 1.0) * 8192.0)
+                    .round()
+                    .clamp(0.0, 16383.0) as u16;
                 vec![0xe0 | ch, (v & 0x7f) as u8, (v >> 7) as u8]
             }
         }
@@ -325,8 +327,10 @@ pub fn build(
         "midi_in_cc" => input::build_midi_in_cc(&p),
         "midi_out" => output::build_midi_out(&p),
         "midi_cc" => output::build_midi_cc(&p),
-        "poly_synth" | "mono_synth" | "string_synth" | "drum_synth" | "mixer" | "fx_filter" | "fx_drive"
-        | "fx_chorus" | "fx_delay" | "fx_reverb" | "audio_out" => sound::build(spec.kind, &p),
+        "poly_synth" | "mono_synth" | "string_synth" | "drum_synth" | "mixer" | "fx_filter"
+        | "fx_drive" | "fx_chorus" | "fx_delay" | "fx_reverb" | "audio_out" => {
+            sound::build(spec.kind, &p)
+        }
         other => Err(format!("unknown node kind '{other}'")),
     }
 }

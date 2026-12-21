@@ -62,20 +62,57 @@ pub static ARP: NodeSpec = NodeSpec {
     help: "Plays each chord's tones one per rhythm hit, from its root in the chosen octave and up \
            through Octaves. The pattern restarts whenever the chord changes. To run up and down a \
            scale, use the Degree sequencer.",
-    inputs: &[port("chords", PortType::Chord), optional("rhythm", PortType::Rhythm)],
+    inputs: &[
+        port("chords", PortType::Chord),
+        optional("rhythm", PortType::Rhythm),
+    ],
     outputs: &[port("notes", PortType::Notes)],
     params: &[
         ParamSpec {
             name: "pattern",
             label: "Pattern",
-            kind: ParamKind::Choice { options: &["Up", "Down", "Up-down", "Random"], default: "Up" },
+            kind: ParamKind::Choice {
+                options: &["Up", "Down", "Up-down", "Random"],
+                default: "Up",
+            },
         },
-        ParamSpec { name: "octave", label: "Octave", kind: ParamKind::Number { min: 0.0, max: 8.0, step: 1.0, default: 4.0 } },
-        ParamSpec { name: "range", label: "Octaves", kind: ParamKind::Number { min: 1.0, max: 4.0, step: 1.0, default: 1.0 } },
+        ParamSpec {
+            name: "octave",
+            label: "Octave",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 8.0,
+                step: 1.0,
+                default: 4.0,
+            },
+        },
+        ParamSpec {
+            name: "range",
+            label: "Octaves",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 4.0,
+                step: 1.0,
+                default: 1.0,
+            },
+        },
         GATE,
         VELOCITY,
-        ParamSpec { name: "lock", label: "Lock", kind: ParamKind::Bool { default: false } },
-        ParamSpec { name: "seed", label: "Seed", kind: ParamKind::Number { min: 0.0, max: 9999.0, step: 1.0, default: 1.0 } },
+        ParamSpec {
+            name: "lock",
+            label: "Lock",
+            kind: ParamKind::Bool { default: false },
+        },
+        ParamSpec {
+            name: "seed",
+            label: "Seed",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 9999.0,
+                step: 1.0,
+                default: 1.0,
+            },
+        },
     ],
 };
 
@@ -275,7 +312,9 @@ fn parse_degrees(text: &str) -> Result<Vec<i32>, String> {
         if token == "-" || token == "|" {
             continue;
         }
-        let d: i32 = token.parse().map_err(|_| format!("'{token}' is not a degree number"))?;
+        let d: i32 = token
+            .parse()
+            .map_err(|_| format!("'{token}' is not a degree number"))?;
         if d == 0 {
             return Err("degrees count from 1; there is no degree 0".into());
         }
@@ -334,14 +373,19 @@ impl Chain {
         if n == 0 {
             return None;
         }
-        let mut next: std::collections::HashMap<Vec<i32>, Vec<i32>> = std::collections::HashMap::new();
+        let mut next: std::collections::HashMap<Vec<i32>, Vec<i32>> =
+            std::collections::HashMap::new();
         for i in 0..n {
             for k in 1..=order.min(n) {
                 let context: Vec<i32> = (0..k).map(|j| seq[(i + n - k + j) % n]).collect();
                 next.entry(context).or_default().push(seq[i]);
             }
         }
-        Some(Chain { start: seq[0], order, next })
+        Some(Chain {
+            start: seq[0],
+            order,
+            next,
+        })
     }
 
     /// The `k`-th note of a phrase (0 is the start), walking the chain with `seed`.
@@ -352,7 +396,9 @@ impl Chain {
                 .rev()
                 .find_map(|len| self.next.get(&history[history.len() - len..]));
             let d = match follow {
-                Some(options) => options[rng::below(rng::hash(&[seed, i]), options.len() as u64) as usize],
+                Some(options) => {
+                    options[rng::below(rng::hash(&[seed, i]), options.len() as u64) as usize]
+                }
                 None => self.start,
             };
             history.push(d);
@@ -390,10 +436,18 @@ impl NodeImpl for MarkovNode {
             let mut train = ins.notes(2).to_vec();
             train.sort_by_key(|n| (n.start, std::cmp::Reverse(n.pitch)));
             train.dedup_by_key(|n| n.start); // the top note of a chord
-            train.iter().filter_map(|n| degree_in(scales.at(n.start).value, n.pitch, self.octave)).collect()
+            train
+                .iter()
+                .filter_map(|n| degree_in(scales.at(n.start).value, n.pitch, self.octave))
+                .collect()
         };
-        let seq = if wired.is_empty() { &self.typed } else { &wired };
-        let chain = Chain::learn(seq, self.order).ok_or("enter some training degrees, like 1 2 3 1")?;
+        let seq = if wired.is_empty() {
+            &self.typed
+        } else {
+            &wired
+        };
+        let chain =
+            Chain::learn(seq, self.order).ok_or("enter some training degrees, like 1 2 3 1")?;
         let phrase = ctx.meter.ticks_per_bar() * self.phrase_bars;
         let stream = rng::stream(self.lock, self.seed, ctx.salt);
         let mut out = Vec::new();
@@ -439,19 +493,53 @@ pub static CONTOUR: NodeSpec = NodeSpec {
     kind: "contour",
     title: "Contour",
     category: "Melody",
-    help: "A melody that follows a shape over each phrase (rising, falling, an arch…), one note per \
+    help:
+        "A melody that follows a shape over each phrase (rising, falling, an arch…), one note per \
            rhythm hit, spanning Range scale degrees up from the root.",
-    inputs: &[port("scale", PortType::Scale), optional("rhythm", PortType::Rhythm)],
+    inputs: &[
+        port("scale", PortType::Scale),
+        optional("rhythm", PortType::Rhythm),
+    ],
     outputs: &[port("notes", PortType::Notes)],
     params: &[
         ParamSpec {
             name: "shape",
             label: "Shape",
-            kind: ParamKind::Choice { options: &["Arch", "Rise", "Fall", "Valley", "Wave"], default: "Arch" },
+            kind: ParamKind::Choice {
+                options: &["Arch", "Rise", "Fall", "Valley", "Wave"],
+                default: "Arch",
+            },
         },
-        ParamSpec { name: "range", label: "Range", kind: ParamKind::Number { min: 1.0, max: 21.0, step: 1.0, default: 7.0 } },
-        ParamSpec { name: "phrase", label: "Phrase bars", kind: ParamKind::Number { min: 1.0, max: 16.0, step: 1.0, default: 2.0 } },
-        ParamSpec { name: "octave", label: "Octave", kind: ParamKind::Number { min: 0.0, max: 8.0, step: 1.0, default: 4.0 } },
+        ParamSpec {
+            name: "range",
+            label: "Range",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 21.0,
+                step: 1.0,
+                default: 7.0,
+            },
+        },
+        ParamSpec {
+            name: "phrase",
+            label: "Phrase bars",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 16.0,
+                step: 1.0,
+                default: 2.0,
+            },
+        },
+        ParamSpec {
+            name: "octave",
+            label: "Octave",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 8.0,
+                step: 1.0,
+                default: 4.0,
+            },
+        },
         GATE,
         VELOCITY,
     ],
@@ -524,10 +612,19 @@ pub static MOTIF: NodeSpec = NodeSpec {
 };
 
 /// Each phrase's notes transformed by `op`; `key` (when there is one) keeps inversions diatonic.
-fn transform_motif(op: &str, input: &[Note], key: Option<&Timeline<Scale>>, phrase: Ticks) -> Vec<Note> {
-    let mut by_phrase: std::collections::BTreeMap<Ticks, Vec<Note>> = std::collections::BTreeMap::new();
+fn transform_motif(
+    op: &str,
+    input: &[Note],
+    key: Option<&Timeline<Scale>>,
+    phrase: Ticks,
+) -> Vec<Note> {
+    let mut by_phrase: std::collections::BTreeMap<Ticks, Vec<Note>> =
+        std::collections::BTreeMap::new();
     for n in input {
-        by_phrase.entry(n.start / phrase * phrase).or_default().push(*n);
+        by_phrase
+            .entry(n.start / phrase * phrase)
+            .or_default()
+            .push(*n);
     }
     let mut out = Vec::new();
     for (b, mut notes) in by_phrase {
@@ -538,7 +635,10 @@ fn transform_motif(op: &str, input: &[Note], key: Option<&Timeline<Scale>>, phra
                 for n in &notes {
                     let pitch = match key.map(|k| k.at(n.start).value) {
                         Some(k) if k.tuning() == n.pitch.tuning() && !k.is_empty() => {
-                            let (d0, d) = (degree_in(k, first, 0).unwrap_or(0), degree_in(k, n.pitch, 0).unwrap_or(0));
+                            let (d0, d) = (
+                                degree_in(k, first, 0).unwrap_or(0),
+                                degree_in(k, n.pitch, 0).unwrap_or(0),
+                            );
                             k.pitch(2 * d0 - d, 0)
                         }
                         _ => first.offset(first.step() - n.pitch.step()),
@@ -548,20 +648,31 @@ fn transform_motif(op: &str, input: &[Note], key: Option<&Timeline<Scale>>, phra
             }
             "Augmentation" => {
                 for n in notes.iter().filter(|n| n.start - b < phrase / 2) {
-                    out.push(Note { start: b + 2 * (n.start - b), duration: n.duration * 2, ..*n });
+                    out.push(Note {
+                        start: b + 2 * (n.start - b),
+                        duration: n.duration * 2,
+                        ..*n
+                    });
                 }
             }
             "Diminution" => {
                 for half in [0, phrase / 2] {
                     for n in &notes {
-                        out.push(Note { start: b + half + (n.start - b) / 2, duration: (n.duration / 2).max(1), ..*n });
+                        out.push(Note {
+                            start: b + half + (n.start - b) / 2,
+                            duration: (n.duration / 2).max(1),
+                            ..*n
+                        });
                     }
                 }
             }
             _ => {
                 for n in &notes {
                     let end = (n.start + n.duration).min(b + phrase);
-                    out.push(Note { start: b + (b + phrase - end), ..*n });
+                    out.push(Note {
+                        start: b + (b + phrase - end),
+                        ..*n
+                    });
                 }
             }
         }
@@ -575,9 +686,19 @@ pub fn build_motif(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     super::note_ops::windowed(
         move |ctx| {
             let phrase = bars * ctx.meter.ticks_per_bar();
-            (ctx.start / phrase * phrase, ctx.end.saturating_sub(1) / phrase * phrase + phrase)
+            (
+                ctx.start / phrase * phrase,
+                ctx.end.saturating_sub(1) / phrase * phrase + phrase,
+            )
         },
-        move |ins, ctx| Ok(transform_motif(&op, ins.notes(0), ins.scale(1), bars * ctx.meter.ticks_per_bar())),
+        move |ins, ctx| {
+            Ok(transform_motif(
+                &op,
+                ins.notes(0),
+                ins.scale(1),
+                bars * ctx.meter.ticks_per_bar(),
+            ))
+        },
     )
 }
 
@@ -841,7 +962,14 @@ mod tests {
             pitches
                 .iter()
                 .enumerate()
-                .map(|(i, p)| Note { start: i as Ticks * step, duration: step, pitch: Pitch::parse(p).unwrap(), velocity: 90, voice: 0, held: 0 })
+                .map(|(i, p)| Note {
+                    start: i as Ticks * step,
+                    duration: step,
+                    pitch: Pitch::parse(p).unwrap(),
+                    velocity: 90,
+                    voice: 0,
+                    held: 0,
+                })
                 .collect(),
         ))
     }
@@ -849,23 +977,57 @@ mod tests {
     #[test]
     fn markov_follows_its_training() {
         // A strict alternation can only ever alternate.
-        let p = [("degrees", ParamValue::Text("1 5 1 5".into())), ("lock", ParamValue::Bool(true))];
-        let v = run("markov", &p, vec![c_major(), None, None], &ctx(0, 4 * PPQ, 0));
+        let p = [
+            ("degrees", ParamValue::Text("1 5 1 5".into())),
+            ("lock", ParamValue::Bool(true)),
+        ];
+        let v = run(
+            "markov",
+            &p,
+            vec![c_major(), None, None],
+            &ctx(0, 4 * PPQ, 0),
+        );
         assert_eq!(names(&v)[..4], ["C4", "G4", "C4", "G4"]);
         // Wired training wins over the typed degrees.
-        let v = run("markov", &p, vec![c_major(), None, line(&["E4", "F4", "E4", "F4"], PPQ)], &ctx(0, PPQ, 0));
+        let v = run(
+            "markov",
+            &p,
+            vec![c_major(), None, line(&["E4", "F4", "E4", "F4"], PPQ)],
+            &ctx(0, PPQ, 0),
+        );
         assert_eq!(names(&v)[..2], ["E4", "F4"]);
         // Unlocked, passes differ; locked, they repeat.
-        let free = [("degrees", ParamValue::Text("1 2 3 4 5 4 3 2 1 3 5 2 4".into()))];
-        let a = run("markov", &free, vec![c_major(), None, None], &ctx(0, 4 * PPQ, 1));
-        let b = run("markov", &free, vec![c_major(), None, None], &ctx(0, 4 * PPQ, 2));
+        let free = [(
+            "degrees",
+            ParamValue::Text("1 2 3 4 5 4 3 2 1 3 5 2 4".into()),
+        )];
+        let a = run(
+            "markov",
+            &free,
+            vec![c_major(), None, None],
+            &ctx(0, 4 * PPQ, 1),
+        );
+        let b = run(
+            "markov",
+            &free,
+            vec![c_major(), None, None],
+            &ctx(0, 4 * PPQ, 2),
+        );
         assert_ne!(names(&a), names(&b));
     }
 
     #[test]
     fn contour_rises() {
-        let v = run("contour", &[("shape", ParamValue::Text("Rise".into()))], vec![c_major(), None], &ctx(0, 8 * PPQ, 0));
-        assert_eq!(v.first().map(|n| n.pitch.to_string()).as_deref(), Some("C4"));
+        let v = run(
+            "contour",
+            &[("shape", ParamValue::Text("Rise".into()))],
+            vec![c_major(), None],
+            &ctx(0, 8 * PPQ, 0),
+        );
+        assert_eq!(
+            v.first().map(|n| n.pitch.to_string()).as_deref(),
+            Some("C4")
+        );
         assert!(v.windows(2).all(|w| w[0].pitch <= w[1].pitch));
         assert!(v.last().unwrap().pitch >= Pitch::parse("A4").unwrap());
     }
@@ -874,13 +1036,38 @@ mod tests {
     fn motif_transforms() {
         let motif = line(&["C4", "D4", "E4", "G4"], PPQ);
         let bar = 4 * PPQ;
-        let retro = run("motif", &[], vec![motif.clone(), c_major()], &ctx(0, bar, 0));
+        let retro = run(
+            "motif",
+            &[],
+            vec![motif.clone(), c_major()],
+            &ctx(0, bar, 0),
+        );
         assert_eq!(names(&retro), ["G4", "E4", "D4", "C4"]);
-        let inv = run("motif", &[("op", ParamValue::Text("Inversion".into()))], vec![motif.clone(), c_major()], &ctx(0, bar, 0));
+        let inv = run(
+            "motif",
+            &[("op", ParamValue::Text("Inversion".into()))],
+            vec![motif.clone(), c_major()],
+            &ctx(0, bar, 0),
+        );
         assert_eq!(names(&inv), ["C4", "B3", "A3", "F3"]);
-        let aug = run("motif", &[("op", ParamValue::Text("Augmentation".into()))], vec![motif.clone(), c_major()], &ctx(0, bar, 0));
-        assert_eq!(aug.iter().map(|n| (n.start, n.duration)).collect::<Vec<_>>(), [(0, 2 * PPQ), (2 * PPQ, 2 * PPQ)]);
-        let dim = run("motif", &[("op", ParamValue::Text("Diminution".into()))], vec![motif, c_major()], &ctx(0, bar, 0));
+        let aug = run(
+            "motif",
+            &[("op", ParamValue::Text("Augmentation".into()))],
+            vec![motif.clone(), c_major()],
+            &ctx(0, bar, 0),
+        );
+        assert_eq!(
+            aug.iter()
+                .map(|n| (n.start, n.duration))
+                .collect::<Vec<_>>(),
+            [(0, 2 * PPQ), (2 * PPQ, 2 * PPQ)]
+        );
+        let dim = run(
+            "motif",
+            &[("op", ParamValue::Text("Diminution".into()))],
+            vec![motif, c_major()],
+            &ctx(0, bar, 0),
+        );
         assert_eq!(dim.len(), 8);
         assert_eq!(dim[4].start, 2 * PPQ);
     }
@@ -890,7 +1077,12 @@ mod tests {
         let v = run(
             "arp",
             &[("pattern", ParamValue::Text("Up-down".into()))],
-            vec![Some(Value::Chord(Timeline::constant(Chord::from_symbol("C", 4).unwrap()))), None],
+            vec![
+                Some(Value::Chord(Timeline::constant(
+                    Chord::from_symbol("C", 4).unwrap(),
+                ))),
+                None,
+            ],
             &ctx(0, PPQ * 2, 0),
         );
         assert_eq!(names(&v), ["C4", "E4", "G4", "C5", "G4", "E4", "C4", "E4"]);
@@ -919,7 +1111,9 @@ mod tests {
         let arp = |params: &[(&str, ParamValue)], salt| {
             let mut all = vec![("pattern", ParamValue::Text("Random".into()))];
             all.extend(params.iter().cloned());
-            let cmaj9 = Some(Value::Chord(Timeline::constant(Chord::from_symbol("Cmaj9", 4).unwrap())));
+            let cmaj9 = Some(Value::Chord(Timeline::constant(
+                Chord::from_symbol("Cmaj9", 4).unwrap(),
+            )));
             names(&run("arp", &all, vec![cmaj9, None], &ctx(0, bar, salt)))
         };
         assert_ne!(arp(&[], 1), arp(&[], 2), "fresh on each pass");
@@ -937,7 +1131,12 @@ mod tests {
         let phrase = Meter::COMMON.ticks_per_bar() * 2;
         let locked = [("lock", ParamValue::Bool(true))];
         let walk = |params: &[(&str, ParamValue)], start, salt| {
-            names(&run("random_walk", params, vec![c_major(), None], &ctx(start, start + phrase, salt)))
+            names(&run(
+                "random_walk",
+                params,
+                vec![c_major(), None],
+                &ctx(start, start + phrase, salt),
+            ))
         };
         // Locked: the same on every pass (whatever the salt), different from phrase to phrase.
         assert_eq!(walk(&locked, 0, 1), walk(&locked, 0, 2));

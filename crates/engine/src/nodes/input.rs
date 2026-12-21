@@ -19,18 +19,27 @@ const QUANTIZE: &[&str] = &["Off", "1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T"
 const CHANNEL: ParamSpec = ParamSpec {
     name: "channel",
     label: "Channel",
-    kind: ParamKind::Choice { options: CHANNELS, default: "Omni" },
+    kind: ParamKind::Choice {
+        options: CHANNELS,
+        default: "Omni",
+    },
 };
 
 const QUANTIZE_PARAM: ParamSpec = ParamSpec {
     name: "quantize",
     label: "Quantize",
-    kind: ParamKind::Choice { options: QUANTIZE, default: "Off" },
+    kind: ParamKind::Choice {
+        options: QUANTIZE,
+        default: "Off",
+    },
 };
 
 /// Zero-based channel, or `None` for any.
 fn channel(p: &Params) -> Option<u8> {
-    p.text("channel").parse::<u8>().ok().map(|c| c.clamp(1, 16) - 1)
+    p.text("channel")
+        .parse::<u8>()
+        .ok()
+        .map(|c| c.clamp(1, 16) - 1)
 }
 
 fn grid(p: &Params) -> Option<Ticks> {
@@ -67,7 +76,10 @@ pub type Recorded = (Ticks, Ticks, u8, u8);
 
 /// Recorded notes as saved: "start:duration:key:velocity" for each, separated by spaces.
 pub fn encode_recorded(notes: &[Recorded]) -> String {
-    let parts: Vec<String> = notes.iter().map(|(s, d, k, v)| format!("{s}:{d}:{k}:{v}")).collect();
+    let parts: Vec<String> = notes
+        .iter()
+        .map(|(s, d, k, v)| format!("{s}:{d}:{k}:{v}"))
+        .collect();
     parts.join(" ")
 }
 
@@ -110,7 +122,14 @@ pub fn build_recorded(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
             let mut t = first * length + at;
             while t < ctx.end {
                 if t >= ctx.start {
-                    out.push(Note { start: t, duration, pitch: Pitch::midi(key), velocity, voice: 0, held: 0 });
+                    out.push(Note {
+                        start: t,
+                        duration,
+                        pitch: Pitch::midi(key),
+                        velocity,
+                        voice: 0,
+                        held: 0,
+                    });
                 }
                 t += length;
             }
@@ -126,16 +145,33 @@ pub static MIDI_IN: NodeSpec = NodeSpec {
     kind: "midi_in",
     title: "MIDI in",
     category: "Input",
-    help: "Notes played on the MIDI input, in Perform mode. They sound a little late (Live lookahead \
+    help:
+        "Notes played on the MIDI input, in Perform mode. They sound a little late (Live lookahead \
            in the MIDI menu sets how much), or on the next Quantize step. Chord is the keys held \
            now; with Latch, the last chord played. Nothing exports: record a part to keep it.",
     inputs: &[],
-    outputs: &[port("notes", PortType::Notes), port("chord", PortType::Chord)],
+    outputs: &[
+        port("notes", PortType::Notes),
+        port("chord", PortType::Chord),
+    ],
     params: &[
         CHANNEL,
         QUANTIZE_PARAM,
-        ParamSpec { name: "transpose", label: "Transpose", kind: ParamKind::Number { min: -24.0, max: 24.0, step: 1.0, default: 0.0 } },
-        ParamSpec { name: "latch", label: "Latch", kind: ParamKind::Bool { default: false } },
+        ParamSpec {
+            name: "transpose",
+            label: "Transpose",
+            kind: ParamKind::Number {
+                min: -24.0,
+                max: 24.0,
+                step: 1.0,
+                default: 0.0,
+            },
+        },
+        ParamSpec {
+            name: "latch",
+            label: "Latch",
+            kind: ParamKind::Bool { default: false },
+        },
     ],
 };
 
@@ -159,7 +195,9 @@ impl NodeImpl for MidiIn {
                 continue;
             }
             let Some(pitch) = key(n.key) else { continue };
-            let Ok(on) = Ticks::try_from(n.on as i64 - live.offset) else { continue };
+            let Ok(on) = Ticks::try_from(n.on as i64 - live.offset) else {
+                continue;
+            };
             let start = self.grid.map_or(on, |g| on.div_ceil(g) * g);
             if start < ctx.start || start >= ctx.end {
                 continue;
@@ -172,7 +210,14 @@ impl NodeImpl for MidiIn {
                 // Still held: it ends on release.
                 None => (ctx.meter.ticks_per_bar(), n.tag),
             };
-            out.push(Note { start, duration, pitch, velocity: n.velocity, voice: 0, held });
+            out.push(Note {
+                start,
+                duration,
+                pitch,
+                velocity: n.velocity,
+                voice: 0,
+                held,
+            });
         }
         out.sort_by_key(|n| (n.start, n.pitch));
         let pitches: Vec<Pitch> = live
@@ -210,9 +255,36 @@ pub static MIDI_IN_CC: NodeSpec = NodeSpec {
     outputs: &[port("control", PortType::Control)],
     params: &[
         CHANNEL,
-        ParamSpec { name: "cc", label: "CC number", kind: ParamKind::Number { min: 0.0, max: 127.0, step: 1.0, default: 1.0 } },
-        ParamSpec { name: "min", label: "Min", kind: ParamKind::Number { min: -20_000.0, max: 20_000.0, step: 0.01, default: 0.0 } },
-        ParamSpec { name: "max", label: "Max", kind: ParamKind::Number { min: -20_000.0, max: 20_000.0, step: 0.01, default: 127.0 } },
+        ParamSpec {
+            name: "cc",
+            label: "CC number",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 127.0,
+                step: 1.0,
+                default: 1.0,
+            },
+        },
+        ParamSpec {
+            name: "min",
+            label: "Min",
+            kind: ParamKind::Number {
+                min: -20_000.0,
+                max: 20_000.0,
+                step: 0.01,
+                default: 0.0,
+            },
+        },
+        ParamSpec {
+            name: "max",
+            label: "Max",
+            kind: ParamKind::Number {
+                min: -20_000.0,
+                max: 20_000.0,
+                step: 0.01,
+                default: 127.0,
+            },
+        },
     ],
 };
 
@@ -223,7 +295,9 @@ pub fn build_midi_in_cc(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     super::theory::node(move |_, ctx| {
         let live = ctx.live.ok_or(PERFORM_ONLY)?;
         let v = live.input.cc(channel, cc).unwrap_or(0) as f64 / 127.0;
-        Ok(vec![Some(Value::Control(Control::Constant(min + (max - min) * v)))])
+        Ok(vec![Some(Value::Control(Control::Constant(
+            min + (max - min) * v,
+        )))])
     })
 }
 
@@ -236,7 +310,10 @@ mod tests {
     use std::collections::HashMap;
 
     fn build(spec: &'static NodeSpec, params: &[(&str, ParamValue)]) -> Box<dyn NodeImpl> {
-        let values: HashMap<String, ParamValue> = params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+        let values: HashMap<String, ParamValue> = params
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect();
         crate::nodes::build(spec, &values).unwrap()
     }
 
@@ -253,15 +330,25 @@ mod tests {
         let notes = encode_recorded(&[(10, 200, 60, 100), (1000, 100, 64, 80)]);
         assert_eq!(decode_recorded(&notes).unwrap()[1], (1000, 100, 64, 80));
         assert!(decode_recorded("1:2:3").is_err());
-        let n = build(&RECORDED, &[("notes", text(&notes)), ("bars", ParamValue::Number(1.0))]);
+        let n = build(
+            &RECORDED,
+            &[("notes", text(&notes)), ("bars", ParamValue::Number(1.0))],
+        );
         let bar = Meter::COMMON.ticks_per_bar();
-        let Some(Value::Notes(out)) = eval(n.as_ref(), &EvalContext::new(0, 2 * bar, Meter::COMMON, 0)).remove(0) else {
+        let Some(Value::Notes(out)) =
+            eval(n.as_ref(), &EvalContext::new(0, 2 * bar, Meter::COMMON, 0)).remove(0)
+        else {
             panic!()
         };
         let starts: Vec<Ticks> = out.iter().map(|n| n.start).collect();
         assert_eq!(starts, [10, 1000, bar + 10, bar + 1000]);
-        let q = build(&RECORDED, &[("notes", text(&notes)), ("quantize", text("1/4"))]);
-        let Some(Value::Notes(out)) = eval(q.as_ref(), &EvalContext::new(0, bar, Meter::COMMON, 0)).remove(0) else {
+        let q = build(
+            &RECORDED,
+            &[("notes", text(&notes)), ("quantize", text("1/4"))],
+        );
+        let Some(Value::Notes(out)) =
+            eval(q.as_ref(), &EvalContext::new(0, bar, Meter::COMMON, 0)).remove(0)
+        else {
             panic!()
         };
         let starts: Vec<Ticks> = out.iter().map(|n| n.start).collect();
@@ -271,7 +358,12 @@ mod tests {
     #[test]
     fn live_nodes_need_perform_mode() {
         let n = build(&MIDI_IN, &[]);
-        assert!(n.eval(&Inputs { values: vec![] }, &EvalContext::new(0, 240, Meter::COMMON, 0)).is_err());
+        assert!(n
+            .eval(
+                &Inputs { values: vec![] },
+                &EvalContext::new(0, 240, Meter::COMMON, 0)
+            )
+            .is_err());
     }
 
     #[test]
@@ -283,31 +375,67 @@ mod tests {
         live.press(0, 60, 100);
         live.press(0, 67, 100);
         let ctx = |start, end| EvalContext {
-            live: Some(LiveCtx { input: &live, offset: 500 }),
+            live: Some(LiveCtx {
+                input: &live,
+                offset: 500,
+            }),
             ..EvalContext::new(start, end, Meter::COMMON, 0)
         };
         let n = build(&MIDI_IN, &[("transpose", ParamValue::Number(12.0))]);
         let out = eval(n.as_ref(), &ctx(480, 720));
-        let Some(Value::Notes(notes)) = &out[0] else { panic!() };
+        let Some(Value::Notes(notes)) = &out[0] else {
+            panic!()
+        };
         // Play ticks 1000 and 1010 are local 500 and 510.
         assert_eq!(notes.len(), 2);
-        assert_eq!((notes[0].start, notes[0].held, notes[0].pitch), (500, tag, Pitch::midi(72)));
-        assert_eq!((notes[1].start, notes[1].duration, notes[1].held), (510, 490, 0));
-        let Some(Value::Chord(chord)) = &out[1] else { panic!() };
-        assert_eq!(chord.at(0).value.notes(), [Pitch::midi(72), Pitch::midi(79)]);
+        assert_eq!(
+            (notes[0].start, notes[0].held, notes[0].pitch),
+            (500, tag, Pitch::midi(72))
+        );
+        assert_eq!(
+            (notes[1].start, notes[1].duration, notes[1].held),
+            (510, 490, 0)
+        );
+        let Some(Value::Chord(chord)) = &out[1] else {
+            panic!()
+        };
+        assert_eq!(
+            chord.at(0).value.notes(),
+            [Pitch::midi(72), Pitch::midi(79)]
+        );
         // Quantized to the next eighth: local 960, in a later window.
         let q = build(&MIDI_IN, &[("quantize", text("1/8"))]);
-        let Some(Value::Notes(notes)) = &eval(q.as_ref(), &ctx(960, 1200))[0] else { panic!() };
-        assert_eq!(notes.iter().map(|n| n.start).collect::<Vec<_>>(), [960, 960]);
+        let Some(Value::Notes(notes)) = &eval(q.as_ref(), &ctx(960, 1200))[0] else {
+            panic!()
+        };
+        assert_eq!(
+            notes.iter().map(|n| n.start).collect::<Vec<_>>(),
+            [960, 960]
+        );
     }
 
     #[test]
     fn cc_in_scales_the_value() {
         let mut live = LiveInput::default();
         live.set_cc(3, 74, 127);
-        let n = build(&MIDI_IN_CC, &[("cc", ParamValue::Number(74.0)), ("min", ParamValue::Number(200.0)), ("max", ParamValue::Number(800.0))]);
-        let ctx = EvalContext { live: Some(LiveCtx { input: &live, offset: 0 }), ..EvalContext::new(0, 240, Meter::COMMON, 0) };
-        let Some(Value::Control(c)) = &eval(n.as_ref(), &ctx)[0] else { panic!() };
+        let n = build(
+            &MIDI_IN_CC,
+            &[
+                ("cc", ParamValue::Number(74.0)),
+                ("min", ParamValue::Number(200.0)),
+                ("max", ParamValue::Number(800.0)),
+            ],
+        );
+        let ctx = EvalContext {
+            live: Some(LiveCtx {
+                input: &live,
+                offset: 0,
+            }),
+            ..EvalContext::new(0, 240, Meter::COMMON, 0)
+        };
+        let Some(Value::Control(c)) = &eval(n.as_ref(), &ctx)[0] else {
+            panic!()
+        };
         assert_eq!(c.at(0), 800.0);
     }
 }

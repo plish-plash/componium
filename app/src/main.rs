@@ -90,7 +90,11 @@ impl Shared {
             wanted
         };
         let mut inputs = self.inputs.lock().unwrap();
-        let stale: Vec<String> = inputs.keys().filter(|k| !wanted.contains(k)).cloned().collect();
+        let stale: Vec<String> = inputs
+            .keys()
+            .filter(|k| !wanted.contains(k))
+            .cloned()
+            .collect();
         for name in stale {
             if let Some(c) = inputs.remove(&name) {
                 c.close();
@@ -151,13 +155,24 @@ impl Shared {
 }
 
 fn salt() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(1)
 }
 
 /// Runs a UI command (see `pm_engine::api`). Arguments and reply are JSON text.
 #[tauri::command]
-fn engine(state: tauri::State<'_, Arc<Shared>>, command: String, args: String) -> Result<String, String> {
-    let args = if args.trim().is_empty() { Json::Null } else { Json::parse(&args)? };
+fn engine(
+    state: tauri::State<'_, Arc<Shared>>,
+    command: String,
+    args: String,
+) -> Result<String, String> {
+    let args = if args.trim().is_empty() {
+        Json::Null
+    } else {
+        Json::parse(&args)?
+    };
     let now = state.now();
     let reply = {
         let mut engine = state.engine.lock().unwrap();
@@ -204,7 +219,11 @@ fn set_clock_in(state: tauri::State<'_, Arc<Shared>>, port: Option<String>) -> R
     let follow = port.is_some();
     state.routes.lock().unwrap().clock = port;
     let result = state.inner().connect_inputs();
-    state.engine.lock().unwrap().set_clock_follow(follow && result.is_ok());
+    state
+        .engine
+        .lock()
+        .unwrap()
+        .set_clock_follow(follow && result.is_ok());
     result
 }
 
@@ -241,7 +260,8 @@ async fn save_project(contents: String, path: Option<String>) -> Result<Option<S
             None => return Ok(None),
         },
     };
-    std::fs::write(&path, contents).map_err(|e| format!("couldn't save {}: {e}", path.display()))?;
+    std::fs::write(&path, contents)
+        .map_err(|e| format!("couldn't save {}: {e}", path.display()))?;
     Ok(Some(path.display().to_string()))
 }
 
@@ -255,14 +275,18 @@ async fn open_project() -> Result<Option<(String, String)>, String> {
     else {
         return Ok(None);
     };
-    let contents = std::fs::read_to_string(&path).map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
+    let contents = std::fs::read_to_string(&path)
+        .map_err(|e| format!("couldn't open {}: {e}", path.display()))?;
     Ok(Some((path.display().to_string(), contents)))
 }
 
 /// Renders the arrangement (or `bars` bars without one) through the built-in instruments (faster
 /// than real time) and saves a WAV file. Returns the path, or None if cancelled.
 #[tauri::command]
-async fn export_wav(state: tauri::State<'_, Arc<Shared>>, bars: u32) -> Result<Option<String>, String> {
+async fn export_wav(
+    state: tauri::State<'_, Arc<Shared>>,
+    bars: u32,
+) -> Result<Option<String>, String> {
     // The salt of what was heard, so unlocked random parts render as they played.
     let (doc, bpm, salt) = {
         let engine = state.engine.lock().unwrap();
@@ -286,7 +310,10 @@ async fn export_wav(state: tauri::State<'_, Arc<Shared>>, bars: u32) -> Result<O
 /// Exports the arrangement (or `bars` bars without one) as a standard MIDI file, one
 /// track per part. Returns the path, or None if cancelled.
 #[tauri::command]
-async fn export_midi(state: tauri::State<'_, Arc<Shared>>, bars: u32) -> Result<Option<String>, String> {
+async fn export_midi(
+    state: tauri::State<'_, Arc<Shared>>,
+    bars: u32,
+) -> Result<Option<String>, String> {
     let Some(path) = rfd::FileDialog::new()
         .set_title("Export MIDI file")
         .add_filter("Standard MIDI file", &["mid"])
@@ -305,7 +332,11 @@ async fn export_midi(state: tauri::State<'_, Arc<Shared>>, bars: u32) -> Result<
 
 /// The folder holding saved groups (the subgraph library).
 fn library_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("library");
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("library");
     std::fs::create_dir_all(&dir).map_err(|e| format!("couldn't create {}: {e}", dir.display()))?;
     Ok(dir)
 }
@@ -329,12 +360,18 @@ fn library_file(name: &str) -> Result<String, String> {
 fn library_list(app: tauri::AppHandle) -> Result<Vec<(String, String)>, String> {
     let dir = library_dir(&app)?;
     let mut out = Vec::new();
-    for entry in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+    for entry in std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+    {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) != Some("pmgroup") {
             continue;
         }
-        if let (Some(stem), Ok(text)) = (path.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&path)) {
+        if let (Some(stem), Ok(text)) = (
+            path.file_stem().and_then(|s| s.to_str()),
+            std::fs::read_to_string(&path),
+        ) {
             out.push((stem.to_string(), text));
         }
     }

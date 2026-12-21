@@ -125,7 +125,9 @@ fn custom_scale(root: Spelling, notes: &str) -> Result<Scale, String> {
         let sp = Spelling::parse(name).ok_or_else(|| format!("'{name}' is not a note name"))?;
         set.insert(sp.pc() as i32);
     }
-    Ok(Scale::new(root.pc(), set).expect("root is in the set").with_root_spelling(root))
+    Ok(Scale::new(root.pc(), set)
+        .expect("root is in the set")
+        .with_root_spelling(root))
 }
 
 // ---- Chord ---------------------------------------------------------------
@@ -176,28 +178,55 @@ pub static PROGRESSION: NodeSpec = NodeSpec {
     inputs: &[optional("key", PortType::Scale)],
     outputs: &[port("chords", PortType::Chord)],
     params: &[
-        ParamSpec { name: "chords", label: "Chords", kind: ParamKind::Text { default: "I vi IV V" } },
+        ParamSpec {
+            name: "chords",
+            label: "Chords",
+            kind: ParamKind::Text {
+                default: "I vi IV V",
+            },
+        },
         ParamSpec {
             name: "notation",
             label: "Notation",
-            kind: ParamKind::Choice { options: &["Roman numerals", "Degrees", "Chord symbols"], default: "Roman numerals" },
+            kind: ParamKind::Choice {
+                options: &["Roman numerals", "Degrees", "Chord symbols"],
+                default: "Roman numerals",
+            },
         },
         ParamSpec {
             name: "size",
             label: "Size",
-            kind: ParamKind::Choice { options: &["Triad", "7th", "9th"], default: "Triad" },
+            kind: ParamKind::Choice {
+                options: &["Triad", "7th", "9th"],
+                default: "Triad",
+            },
         },
         ParamSpec {
             name: "bars",
             label: "Bars each",
-            kind: ParamKind::Number { min: 0.25, max: 8.0, step: 0.25, default: 1.0 },
+            kind: ParamKind::Number {
+                min: 0.25,
+                max: 8.0,
+                step: 0.25,
+                default: 1.0,
+            },
         },
-        ParamSpec { name: "octave", label: "Octave", kind: ParamKind::Number { min: 1.0, max: 7.0, step: 1.0, default: 4.0 } },
+        ParamSpec {
+            name: "octave",
+            label: "Octave",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 7.0,
+                step: 1.0,
+                default: 4.0,
+            },
+        },
     ],
 };
 
 fn chord_timeline(prog: &Progression) -> Timeline<Chord> {
-    Timeline::from_steps(prog.steps().iter().map(|s| (s.duration, s.chord)).collect()).expect("non-empty")
+    Timeline::from_steps(prog.steps().iter().map(|s| (s.duration, s.chord)).collect())
+        .expect("non-empty")
 }
 
 pub fn build_progression(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
@@ -213,7 +242,9 @@ pub fn build_progression(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
             let keys = ins
                 .scale(0)
                 .ok_or("degrees need a key: wire a Scale into Key (or add a Harmonic context)")?;
-            Ok(vec![Some(Value::Chord(degrees_in_keys(&steps, keys, size, octave)))])
+            Ok(vec![Some(Value::Chord(degrees_in_keys(
+                &steps, keys, size, octave,
+            )))])
         });
     }
     if notation == "Chord symbols" {
@@ -227,16 +258,21 @@ pub fn build_progression(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     }
     // Check the numerals now (in any key); they are read in the real key when it arrives.
     let probe = Scale::parse("C major").expect("valid");
-    let shape = Progression::from_roman(&text, &probe, duration, octave)
-        .ok_or_else(|| bad_token(&text, |t| pm_theory::parse_roman(t, &probe, octave).is_some()))?;
+    let shape = Progression::from_roman(&text, &probe, duration, octave).ok_or_else(|| {
+        bad_token(&text, |t| {
+            pm_theory::parse_roman(t, &probe, octave).is_some()
+        })
+    })?;
     if shape.is_empty() {
         return Err("no chords".into());
     }
     node(move |ins, _| {
-        let keys = ins
-            .scale(0)
-            .ok_or("Roman numerals need a key: wire a Scale into Key (or add a Harmonic context)")?;
-        Ok(vec![Some(Value::Chord(roman_in_keys(&text, &shape, keys, duration, octave)))])
+        let keys = ins.scale(0).ok_or(
+            "Roman numerals need a key: wire a Scale into Key (or add a Harmonic context)",
+        )?;
+        Ok(vec![Some(Value::Chord(roman_in_keys(
+            &text, &shape, keys, duration, octave,
+        )))])
     })
 }
 
@@ -244,7 +280,13 @@ pub fn build_progression(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
 /// progression in any key (for its step lengths). With a changing key, the result runs as
 /// long as the progression and the key together (or one pass of the progression, if that
 /// would be very long).
-fn roman_in_keys(text: &str, shape: &Progression, keys: &Timeline<Scale>, duration: Ticks, octave: i32) -> Timeline<Chord> {
+fn roman_in_keys(
+    text: &str,
+    shape: &Progression,
+    keys: &Timeline<Scale>,
+    duration: Ticks,
+    octave: i32,
+) -> Timeline<Chord> {
     let mut parsed: Vec<(Scale, Progression)> = Vec::new();
     let mut in_key = |key: &Scale| -> Option<Progression> {
         if let Some((_, p)) = parsed.iter().find(|(k, _)| k == key) {
@@ -293,7 +335,9 @@ fn parse_degrees(text: &str, duration: Ticks) -> Result<Vec<(Ticks, i32)>, Strin
                 None => return Err("'-' needs a chord before it".into()),
             },
             _ => {
-                let d: i32 = token.parse().map_err(|_| format!("can't read '{token}' as a degree"))?;
+                let d: i32 = token
+                    .parse()
+                    .map_err(|_| format!("can't read '{token}' as a degree"))?;
                 if d == 0 {
                     return Err("degrees count from 1; there is no degree 0".into());
                 }
@@ -305,16 +349,26 @@ fn parse_degrees(text: &str, duration: Ticks) -> Result<Vec<(Ticks, i32)>, Strin
         return Err("no chords".into());
     }
     if steps.len() > pm_theory::MAX_PROGRESSION_STEPS {
-        return Err(format!("at most {} chords", pm_theory::MAX_PROGRESSION_STEPS));
+        return Err(format!(
+            "at most {} chords",
+            pm_theory::MAX_PROGRESSION_STEPS
+        ));
     }
     Ok(steps)
 }
 
 /// The chords on `steps`' degrees, each built in the key sounding when it starts.
-fn degrees_in_keys(steps: &[(Ticks, i32)], keys: &Timeline<Scale>, size: usize, octave: i32) -> Timeline<Chord> {
+fn degrees_in_keys(
+    steps: &[(Ticks, i32)],
+    keys: &Timeline<Scale>,
+    size: usize,
+    octave: i32,
+) -> Timeline<Chord> {
     if keys.is_constant() {
         let key = keys.at(0).value;
-        let chords = steps.iter().map(|&(d, deg)| (d, key.chord_on_degree(deg, size, octave)));
+        let chords = steps
+            .iter()
+            .map(|&(d, deg)| (d, key.chord_on_degree(deg, size, octave)));
         return Timeline::from_steps(chords.collect()).expect("non-empty");
     }
     let total = span_with_keys(steps.iter().map(|s| s.0).sum(), keys);
@@ -390,13 +444,19 @@ pub static TRANSPOSE: NodeSpec = NodeSpec {
     category: "Theory",
     help: "Moves every chord by a number of semitones, or by steps of the Key input, so C moves \
            to Dm, then Em, in C major.",
-    inputs: &[port("chords", PortType::Chord), optional("key", PortType::Scale)],
+    inputs: &[
+        port("chords", PortType::Chord),
+        optional("key", PortType::Scale),
+    ],
     outputs: &[port("chords", PortType::Chord)],
     params: &[
         ParamSpec {
             name: "by",
             label: "By",
-            kind: ParamKind::Choice { options: &["Semitones", "Scale steps"], default: "Semitones" },
+            kind: ParamKind::Choice {
+                options: &["Semitones", "Scale steps"],
+                default: "Semitones",
+            },
         },
         ParamSpec {
             name: "semitones",
@@ -411,7 +471,12 @@ pub static TRANSPOSE: NodeSpec = NodeSpec {
         ParamSpec {
             name: "steps",
             label: "Steps",
-            kind: ParamKind::Number { min: -14.0, max: 14.0, step: 1.0, default: 1.0 },
+            kind: ParamKind::Number {
+                min: -14.0,
+                max: 14.0,
+                step: 1.0,
+                default: 1.0,
+            },
         },
     ],
 };
@@ -426,7 +491,9 @@ pub fn build_transpose(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         let out = match steps {
             None => chords.map(|c| c.transpose(Interval::new(c.tuning(), n))),
             Some(steps) => {
-                let key = ins.scale(1).ok_or("scale steps need a key: wire a scale in or add a Harmonic context")?;
+                let key = ins
+                    .scale(1)
+                    .ok_or("scale steps need a key: wire a scale in or add a Harmonic context")?;
                 chords.zip_with(key, |c, k| harmony::transpose_in_key(c, k, steps))
             }
         };
@@ -446,7 +513,12 @@ pub static TRANSPOSE_KEY: NodeSpec = NodeSpec {
     params: &[ParamSpec {
         name: "semitones",
         label: "Semitones",
-        kind: ParamKind::Number { min: -12.0, max: 12.0, step: 1.0, default: 0.0 },
+        kind: ParamKind::Number {
+            min: -12.0,
+            max: 12.0,
+            step: 1.0,
+            default: 0.0,
+        },
     }],
 };
 
@@ -456,7 +528,9 @@ pub fn build_transpose_key(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         let Some(scales) = ins.scale(0) else {
             return Ok(vec![None]);
         };
-        Ok(vec![Some(Value::Scale(scales.map(|s| s.transpose(Interval::new(s.tuning(), n)))))])
+        Ok(vec![Some(Value::Scale(
+            scales.map(|s| s.transpose(Interval::new(s.tuning(), n))),
+        ))])
     })
 }
 
@@ -473,14 +547,31 @@ pub static CHORD_DEGREE: NodeSpec = NodeSpec {
         ParamSpec {
             name: "degree",
             label: "Degree",
-            kind: ParamKind::Number { min: 1.0, max: 12.0, step: 1.0, default: 1.0 },
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 12.0,
+                step: 1.0,
+                default: 1.0,
+            },
         },
         ParamSpec {
             name: "size",
             label: "Size",
-            kind: ParamKind::Choice { options: &["Triad", "7th", "9th"], default: "Triad" },
+            kind: ParamKind::Choice {
+                options: &["Triad", "7th", "9th"],
+                default: "Triad",
+            },
         },
-        ParamSpec { name: "octave", label: "Octave", kind: ParamKind::Number { min: 1.0, max: 7.0, step: 1.0, default: 4.0 } },
+        ParamSpec {
+            name: "octave",
+            label: "Octave",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 7.0,
+                step: 1.0,
+                default: 4.0,
+            },
+        },
     ],
 };
 
@@ -492,7 +583,9 @@ pub fn build_chord_degree(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         let Some(keys) = ins.scale(0) else {
             return Ok(vec![None]);
         };
-        Ok(vec![Some(Value::Chord(keys.map(|k| k.chord_on_degree(degree, size, octave))))])
+        Ok(vec![Some(Value::Chord(
+            keys.map(|k| k.chord_on_degree(degree, size, octave)),
+        ))])
     })
 }
 
@@ -504,12 +597,18 @@ pub static EXTEND: NodeSpec = NodeSpec {
     category: "Theory",
     help: "Adds the key's notes in thirds above each chord's root: C in C major becomes Cmaj7, \
            Cmaj9… Chords whose root isn't in the key pass through.",
-    inputs: &[port("chords", PortType::Chord), port("key", PortType::Scale)],
+    inputs: &[
+        port("chords", PortType::Chord),
+        port("key", PortType::Scale),
+    ],
     outputs: &[port("chords", PortType::Chord)],
     params: &[ParamSpec {
         name: "to",
         label: "Up to",
-        kind: ParamKind::Choice { options: &["7th", "9th", "11th", "13th"], default: "7th" },
+        kind: ParamKind::Choice {
+            options: &["7th", "9th", "11th", "13th"],
+            default: "7th",
+        },
     }],
 };
 
@@ -548,9 +647,16 @@ pub static SUBSTITUTE: NodeSpec = NodeSpec {
         ParamSpec {
             name: "type",
             label: "Type",
-            kind: ParamKind::Choice { options: &["Tritone", "Relative", "Parallel"], default: "Tritone" },
+            kind: ParamKind::Choice {
+                options: &["Tritone", "Relative", "Parallel"],
+                default: "Tritone",
+            },
         },
-        ParamSpec { name: "only", label: "Only chords", kind: ParamKind::Text { default: "" } },
+        ParamSpec {
+            name: "only",
+            label: "Only chords",
+            kind: ParamKind::Text { default: "" },
+        },
     ],
 };
 
@@ -650,14 +756,26 @@ pub static SECONDARY: NodeSpec = NodeSpec {
     help: "Puts the dominant seventh of a chord (V7 of it) just before it, taking part of the \
            previous chord's time: before G in C major, D7. Targets are the degrees of the key to \
            lead into.",
-    inputs: &[port("chords", PortType::Chord), port("key", PortType::Scale)],
+    inputs: &[
+        port("chords", PortType::Chord),
+        port("key", PortType::Scale),
+    ],
     outputs: &[port("chords", PortType::Chord)],
     params: &[
-        ParamSpec { name: "targets", label: "Targets", kind: ParamKind::Text { default: "2 3 4 5 6" } },
+        ParamSpec {
+            name: "targets",
+            label: "Targets",
+            kind: ParamKind::Text {
+                default: "2 3 4 5 6",
+            },
+        },
         ParamSpec {
             name: "share",
             label: "Takes",
-            kind: ParamKind::Choice { options: &["1/2", "1/4", "All"], default: "1/2" },
+            kind: ParamKind::Choice {
+                options: &["1/2", "1/4", "All"],
+                default: "1/2",
+            },
         },
     ],
 };
@@ -676,7 +794,12 @@ pub fn build_secondary(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         let Some(keys) = ins.scale(1) else {
             return Ok(vec![Some(Value::Chord(chords.clone()))]);
         };
-        Ok(vec![Some(Value::Chord(secondary_dominants(chords, keys, targets.as_deref(), share)))])
+        Ok(vec![Some(Value::Chord(secondary_dominants(
+            chords,
+            keys,
+            targets.as_deref(),
+            share,
+        )))])
     })
 }
 
@@ -705,7 +828,12 @@ fn secondary_dominants(
         if degree == 0 || targets.is_some_and(|t| !t.contains(&(degree + 1))) {
             continue;
         }
-        let (Some(root), Some(near)) = (target.root().or_else(|| target.bass().map(|b| b.pitch_class())), target.bass()) else {
+        let (Some(root), Some(near)) = (
+            target
+                .root()
+                .or_else(|| target.bass().map(|b| b.pitch_class())),
+            target.bass(),
+        ) else {
             continue;
         };
         let dom = harmony::dominant_of(root, near);
@@ -746,7 +874,10 @@ pub static SCALE_SET: NodeSpec = NodeSpec {
     params: &[ParamSpec {
         name: "op",
         label: "Notes in",
-        kind: ParamKind::Choice { options: &["Both (∩)", "Either (∪)", "A not B (−)"], default: "Both (∩)" },
+        kind: ParamKind::Choice {
+            options: &["Both (∩)", "Either (∪)", "A not B (−)"],
+            default: "Both (∩)",
+        },
     }],
 };
 
@@ -992,7 +1123,12 @@ pub static SPREAD: NodeSpec = NodeSpec {
     params: &[ParamSpec {
         name: "octaves",
         label: "Octaves",
-        kind: ParamKind::Number { min: 1.0, max: 4.0, step: 0.5, default: 2.0 },
+        kind: ParamKind::Number {
+            min: 1.0,
+            max: 4.0,
+            step: 0.5,
+            default: 2.0,
+        },
     }],
 };
 
@@ -1020,7 +1156,10 @@ pub static CLOSE_OPEN: NodeSpec = NodeSpec {
     params: &[ParamSpec {
         name: "position",
         label: "Position",
-        kind: ParamKind::Choice { options: &["Close", "Open"], default: "Close" },
+        kind: ParamKind::Choice {
+            options: &["Close", "Open"],
+            default: "Close",
+        },
     }],
 };
 
@@ -1077,7 +1216,10 @@ mod tests {
     }
 
     fn names(t: &Timeline<Chord>) -> Vec<(Ticks, String)> {
-        t.steps().iter().map(|(d, c)| (*d, c.name().map(|n| n.to_string()).unwrap_or_default())).collect()
+        t.steps()
+            .iter()
+            .map(|(d, c)| (*d, c.name().map(|n| n.to_string()).unwrap_or_default()))
+            .collect()
     }
 
     #[test]
@@ -1085,12 +1227,20 @@ mod tests {
         let key = Scale::parse("C major").unwrap();
         let prog = Progression::from_roman("I ii V I", &key, 960, 4).unwrap();
         let chords =
-            Timeline::from_steps(prog.steps().iter().map(|s| (s.duration, s.chord)).collect()).unwrap();
+            Timeline::from_steps(prog.steps().iter().map(|s| (s.duration, s.chord)).collect())
+                .unwrap();
         let out = secondary_dominants(&chords, &Timeline::constant(key), None, 2);
         // V7/ii (A7) before ii, V7/V (D7) before V; V → I and I → I are left alone.
         assert_eq!(
             names(&out),
-            [(480, "C".into()), (480, "A7".into()), (480, "Dm".into()), (480, "D7".into()), (960, "G".into()), (960, "C".into())]
+            [
+                (480, "C".into()),
+                (480, "A7".into()),
+                (480, "Dm".into()),
+                (480, "D7".into()),
+                (960, "G".into()),
+                (960, "C".into())
+            ]
         );
         assert_eq!(out.length(), chords.length());
     }
@@ -1098,14 +1248,23 @@ mod tests {
     #[test]
     fn progression_follows_its_key() {
         let spec = crate::nodes::spec_for("progression").unwrap();
-        let values: std::collections::HashMap<String, crate::spec::ParamValue> =
-            [("chords".to_string(), crate::spec::ParamValue::Text("I V".into()))].into();
+        let values: std::collections::HashMap<String, crate::spec::ParamValue> = [(
+            "chords".to_string(),
+            crate::spec::ParamValue::Text("I V".into()),
+        )]
+        .into();
         let n = crate::nodes::build(spec, &values).unwrap();
         let ctx = EvalContext::new(0, 960, Meter::COMMON, 0);
         let bar = Meter::COMMON.ticks_per_bar();
         // Two bars of C major, then two of F major: the numerals follow.
-        let keys = Timeline::from_steps(vec![(2 * bar, Scale::parse("C major").unwrap()), (2 * bar, Scale::parse("F major").unwrap())]).unwrap();
-        let ins = Inputs { values: vec![Some(Value::Scale(keys))] };
+        let keys = Timeline::from_steps(vec![
+            (2 * bar, Scale::parse("C major").unwrap()),
+            (2 * bar, Scale::parse("F major").unwrap()),
+        ])
+        .unwrap();
+        let ins = Inputs {
+            values: vec![Some(Value::Scale(keys))],
+        };
         match &n.eval(&ins, &ctx).unwrap()[0] {
             Some(Value::Chord(t)) => assert_eq!(
                 names(t).into_iter().map(|(_, n)| n).collect::<Vec<_>>(),
@@ -1132,7 +1291,15 @@ mod tests {
         };
         let ctx = EvalContext::new(0, 960, Meter::COMMON, 0);
         let bar = Meter::COMMON.ticks_per_bar();
-        let run = |n: &dyn NodeImpl, keys: Timeline<Scale>| match &n.eval(&Inputs { values: vec![Some(Value::Scale(keys))] }, &ctx).unwrap()[0] {
+        let run = |n: &dyn NodeImpl, keys: Timeline<Scale>| match &n
+            .eval(
+                &Inputs {
+                    values: vec![Some(Value::Scale(keys))],
+                },
+                &ctx,
+            )
+            .unwrap()[0]
+        {
             Some(Value::Chord(t)) => names(t),
             other => panic!("{other:?}"),
         };
@@ -1140,14 +1307,35 @@ mod tests {
         let n = build("1 4 | 5 - 6", "Triad").unwrap();
         assert_eq!(
             run(n.as_ref(), c_major.clone()),
-            [(bar, "C".into()), (bar, "F".into()), (2 * bar, "G".into()), (bar, "Am".into())]
+            [
+                (bar, "C".into()),
+                (bar, "F".into()),
+                (2 * bar, "G".into()),
+                (bar, "Am".into())
+            ]
         );
         let sevenths = build("2 5 1", "7th").unwrap();
-        assert_eq!(run(sevenths.as_ref(), c_major).iter().map(|(_, n)| n.as_str()).collect::<Vec<_>>(), ["Dm7", "G7", "Cmaj7"]);
+        assert_eq!(
+            run(sevenths.as_ref(), c_major)
+                .iter()
+                .map(|(_, n)| n.as_str())
+                .collect::<Vec<_>>(),
+            ["Dm7", "G7", "Cmaj7"]
+        );
         // The key is read at each chord.
-        let keys = Timeline::from_steps(vec![(2 * bar, Scale::parse("C major").unwrap()), (2 * bar, Scale::parse("F major").unwrap())]).unwrap();
+        let keys = Timeline::from_steps(vec![
+            (2 * bar, Scale::parse("C major").unwrap()),
+            (2 * bar, Scale::parse("F major").unwrap()),
+        ])
+        .unwrap();
         let n = build("1 5", "Triad").unwrap();
-        assert_eq!(run(n.as_ref(), keys).into_iter().map(|(_, n)| n).collect::<Vec<_>>(), ["C", "G", "F", "C"]);
+        assert_eq!(
+            run(n.as_ref(), keys)
+                .into_iter()
+                .map(|(_, n)| n)
+                .collect::<Vec<_>>(),
+            ["C", "G", "F", "C"]
+        );
         assert!(n.eval(&Inputs { values: vec![None] }, &ctx).is_err());
         assert!(build("1 0", "Triad").is_err());
         assert!(build("- 1", "Triad").is_err());
@@ -1165,19 +1353,26 @@ mod tests {
     fn transposes_by_scale_steps_with_the_key() {
         let spec = crate::nodes::spec_for("transpose").unwrap();
         let mut values = std::collections::HashMap::new();
-        values.insert("by".to_string(), crate::spec::ParamValue::Text("Scale steps".into()));
+        values.insert(
+            "by".to_string(),
+            crate::spec::ParamValue::Text("Scale steps".into()),
+        );
         values.insert("steps".to_string(), crate::spec::ParamValue::Number(1.0));
         let n = crate::nodes::build(spec, &values).unwrap();
         let chords = Timeline::constant(Chord::from_symbol("C", 4).unwrap());
         let key = Timeline::constant(Scale::parse("C major").unwrap());
-        let ins = Inputs { values: vec![Some(Value::Chord(chords.clone())), Some(Value::Scale(key))] };
+        let ins = Inputs {
+            values: vec![Some(Value::Chord(chords.clone())), Some(Value::Scale(key))],
+        };
         let ctx = EvalContext::new(0, 960, Meter::COMMON, 0);
         match &n.eval(&ins, &ctx).unwrap()[0] {
             Some(Value::Chord(t)) => assert_eq!(names(t)[0].1, "Dm"),
             other => panic!("{other:?}"),
         }
         // Without a key, scale steps report a problem.
-        let ins = Inputs { values: vec![Some(Value::Chord(chords)), None] };
+        let ins = Inputs {
+            values: vec![Some(Value::Chord(chords)), None],
+        };
         assert!(n.eval(&ins, &ctx).is_err());
     }
 

@@ -171,7 +171,12 @@ static CONDITIONS: &[(&str, &str, &str, &[&str])] = &[
     ("transpose", "semitones", "by", &["Semitones"]),
     ("transpose", "steps", "by", &["Scale steps"]),
     ("midi_cc", "cc", "message", &["Control change"]),
-    ("string_synth", "body_mix", "body", &["Small", "Medium", "Large"]),
+    (
+        "string_synth",
+        "body_mix",
+        "body",
+        &["Small", "Medium", "Large"],
+    ),
 ];
 
 /// When `param` of `node` is shown only for some values of another setting: that setting
@@ -210,8 +215,10 @@ impl ParamSpec {
     /// (the counterpoint solver, piano rolls) and on MIDI outputs, whose channel and
     /// program aren't meant to move.
     pub fn automatable(&self, node: &NodeSpec) -> bool {
-        matches!(self.kind, ParamKind::Number { .. } | ParamKind::LogNumber { .. })
-            && self.name != "seed"
+        matches!(
+            self.kind,
+            ParamKind::Number { .. } | ParamKind::LogNumber { .. }
+        ) && self.name != "seed"
             && !matches!(
                 node.kind,
                 "counterpoint" | "piano_roll" | "midi_out" | "midi_cc" | "midi_in_cc" | "recorded"
@@ -223,7 +230,11 @@ impl ParamSpec {
     pub fn snap(&self, value: f64) -> f64 {
         match self.kind {
             ParamKind::Number { min, max, step, .. } => {
-                let v = if step > 0.0 { (value / step).round() * step } else { value };
+                let v = if step > 0.0 {
+                    (value / step).round() * step
+                } else {
+                    value
+                };
                 v.clamp(min, max)
             }
             ParamKind::LogNumber { min, max, .. } => {
@@ -294,10 +305,11 @@ impl<'a> Params<'a> {
             (Some(v @ ParamValue::Number(_)), _) => v.clone(),
             (
                 Some(v @ ParamValue::Text(_)),
-                ParamKind::Text { .. } | ParamKind::MidiPort | ParamKind::PitchSet { .. } | ParamKind::Data,
-            ) => {
-                v.clone()
-            }
+                ParamKind::Text { .. }
+                | ParamKind::MidiPort
+                | ParamKind::PitchSet { .. }
+                | ParamKind::Data,
+            ) => v.clone(),
             (Some(ParamValue::Text(t)), ParamKind::Choice { options, default }) => {
                 ParamValue::Text(if options.contains(&t.as_str()) {
                     t.clone()

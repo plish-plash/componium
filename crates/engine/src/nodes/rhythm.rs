@@ -163,11 +163,33 @@ pub static PROBABILITY: NodeSpec = NodeSpec {
         ParamSpec {
             name: "chance",
             label: "Chance %",
-            kind: ParamKind::Number { min: 0.0, max: 100.0, step: 1.0, default: 70.0 },
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 100.0,
+                step: 1.0,
+                default: 70.0,
+            },
         },
-        ParamSpec { name: "accents", label: "Keep accents", kind: ParamKind::Bool { default: true } },
-        ParamSpec { name: "lock", label: "Lock", kind: ParamKind::Bool { default: false } },
-        ParamSpec { name: "seed", label: "Seed", kind: ParamKind::Number { min: 0.0, max: 9999.0, step: 1.0, default: 1.0 } },
+        ParamSpec {
+            name: "accents",
+            label: "Keep accents",
+            kind: ParamKind::Bool { default: true },
+        },
+        ParamSpec {
+            name: "lock",
+            label: "Lock",
+            kind: ParamKind::Bool { default: false },
+        },
+        ParamSpec {
+            name: "seed",
+            label: "Seed",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 9999.0,
+                step: 1.0,
+                default: 1.0,
+            },
+        },
     ],
 };
 
@@ -244,7 +266,16 @@ pub static ROTATE: NodeSpec = NodeSpec {
     inputs: &[port("rhythm", PortType::Rhythm)],
     outputs: &[port("rhythm", PortType::Rhythm)],
     params: &[
-        ParamSpec { name: "steps", label: "Steps", kind: ParamKind::Number { min: -16.0, max: 16.0, step: 1.0, default: 1.0 } },
+        ParamSpec {
+            name: "steps",
+            label: "Steps",
+            kind: ParamKind::Number {
+                min: -16.0,
+                max: 16.0,
+                step: 1.0,
+                default: 1.0,
+            },
+        },
         STEP_PARAM,
     ],
 };
@@ -271,7 +302,12 @@ pub static SUBDIVIDE: NodeSpec = NodeSpec {
     params: &[ParamSpec {
         name: "into",
         label: "Into",
-        kind: ParamKind::Number { min: 1.0, max: 8.0, step: 1.0, default: 2.0 },
+        kind: ParamKind::Number {
+            min: 1.0,
+            max: 8.0,
+            step: 1.0,
+            default: 2.0,
+        },
     }],
 };
 
@@ -281,7 +317,10 @@ pub fn build_subdivide(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         let Some(r) = ins.rhythm(0) else {
             return Ok(vec![None]);
         };
-        rhythm_out(r.subdivide(n).ok_or("too many hits: a rhythm holds at most 64")?)
+        rhythm_out(
+            r.subdivide(n)
+                .ok_or("too many hits: a rhythm holds at most 64")?,
+        )
     })
 }
 
@@ -294,11 +333,42 @@ pub static POLYRHYTHM: NodeSpec = NodeSpec {
     help: "Two even pulses over the same span, such as 3 against 4: A's hits, B's hits, and both \
            together (where they meet, the hit is accented).",
     inputs: &[],
-    outputs: &[port("a", PortType::Rhythm), port("b", PortType::Rhythm), port("both", PortType::Rhythm)],
+    outputs: &[
+        port("a", PortType::Rhythm),
+        port("b", PortType::Rhythm),
+        port("both", PortType::Rhythm),
+    ],
     params: &[
-        ParamSpec { name: "a", label: "A hits", kind: ParamKind::Number { min: 1.0, max: 16.0, step: 1.0, default: 3.0 } },
-        ParamSpec { name: "b", label: "B hits", kind: ParamKind::Number { min: 1.0, max: 16.0, step: 1.0, default: 4.0 } },
-        ParamSpec { name: "bars", label: "Over bars", kind: ParamKind::Number { min: 0.25, max: 4.0, step: 0.25, default: 1.0 } },
+        ParamSpec {
+            name: "a",
+            label: "A hits",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 16.0,
+                step: 1.0,
+                default: 3.0,
+            },
+        },
+        ParamSpec {
+            name: "b",
+            label: "B hits",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 16.0,
+                step: 1.0,
+                default: 4.0,
+            },
+        },
+        ParamSpec {
+            name: "bars",
+            label: "Over bars",
+            kind: ParamKind::Number {
+                min: 0.25,
+                max: 4.0,
+                step: 0.25,
+                default: 1.0,
+            },
+        },
     ],
 };
 
@@ -307,21 +377,29 @@ fn pulse(hits: u32, length: Ticks, grid: Ticks) -> Rhythm {
     let mut r = Rhythm::new(length).with_grid(grid);
     for i in 0..hits {
         let offset = (i as u64 * length as u64 / hits as u64) as Ticks;
-        let _ = r.add(Onset { offset, duration: (length / hits).max(1), ..Onset::default() });
+        let _ = r.add(Onset {
+            offset,
+            duration: (length / hits).max(1),
+            ..Onset::default()
+        });
     }
     r
 }
 
 pub fn build_polyrhythm(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     let (a, b) = (p.int("a").max(1) as u32, p.int("b").max(1) as u32);
-    let length = ((p.number("bars") * Meter::COMMON.ticks_per_bar() as f64).round() as Ticks).max(1);
+    let length =
+        ((p.number("bars") * Meter::COMMON.ticks_per_bar() as f64).round() as Ticks).max(1);
     let grid = gcd(length / a, length / b).max(1);
     let ra = pulse(a, length, grid);
     let rb = pulse(b, length, grid);
     let mut both = ra.union(&rb).expect("same length");
     for o in ra.onsets() {
         if rb.hits_at(o.offset) {
-            let _ = both.add(Onset { velocity: Onset::ACCENT, ..*o });
+            let _ = both.add(Onset {
+                velocity: Onset::ACCENT,
+                ..*o
+            });
         }
     }
     node(move |_, _| {
@@ -350,9 +428,14 @@ mod tests {
     use std::collections::HashMap;
 
     fn run(kind: &str, params: &[(&str, ParamValue)], input: Option<Rhythm>) -> Vec<Rhythm> {
-        let values: HashMap<String, ParamValue> = params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+        let values: HashMap<String, ParamValue> = params
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect();
         let n = build(spec_for(kind).unwrap(), &values).unwrap();
-        let ins = Inputs { values: vec![input.map(|r| Value::Rhythm(Box::new(r)))] };
+        let ins = Inputs {
+            values: vec![input.map(|r| Value::Rhythm(Box::new(r)))],
+        };
         n.eval(&ins, &EvalContext::new(0, 960, Meter::COMMON, 5))
             .unwrap()
             .into_iter()
@@ -366,10 +449,18 @@ mod tests {
     #[test]
     fn rhythm_transforms() {
         let four = Rhythm::from_grid("xxxx", 240).unwrap();
-        let acc = &run("accent", &[("pattern", ParamValue::Text("x.".into()))], Some(four))[0];
+        let acc = &run(
+            "accent",
+            &[("pattern", ParamValue::Text("x.".into()))],
+            Some(four),
+        )[0];
         let vels: Vec<u8> = acc.onsets().iter().map(|o| o.velocity).collect();
         assert_eq!(vels, [127, 80, 127, 80]);
-        let rot = &run("rotate", &[("steps", ParamValue::Number(1.0))], Some(Rhythm::from_grid("x...", 240).unwrap()))[0];
+        let rot = &run(
+            "rotate",
+            &[("steps", ParamValue::Number(1.0))],
+            Some(Rhythm::from_grid("x...", 240).unwrap()),
+        )[0];
         assert_eq!(rot.to_string(), ".x..");
         let poly = run("polyrhythm", &[], None);
         assert_eq!(poly[0].len(), 3);
@@ -381,31 +472,48 @@ mod tests {
     #[test]
     fn combine_loops_rhythms_of_different_lengths() {
         let combine = |op: &str, a: &str, b: &str| {
-            let values: HashMap<String, ParamValue> = [("op".to_string(), ParamValue::Text(op.into()))].into();
+            let values: HashMap<String, ParamValue> =
+                [("op".to_string(), ParamValue::Text(op.into()))].into();
             let n = build(spec_for("combine").unwrap(), &values).unwrap();
-            let rhythm = |s: &str| Some(Value::Rhythm(Box::new(Rhythm::from_grid(s, 240).unwrap())));
-            let ins = Inputs { values: vec![rhythm(a), rhythm(b)] };
-            n.eval(&ins, &EvalContext::new(0, 960, Meter::COMMON, 0)).map(|mut out| match out.remove(0) {
-                Some(Value::Rhythm(r)) => r.to_string(),
-                other => panic!("{other:?}"),
-            })
+            let rhythm =
+                |s: &str| Some(Value::Rhythm(Box::new(Rhythm::from_grid(s, 240).unwrap())));
+            let ins = Inputs {
+                values: vec![rhythm(a), rhythm(b)],
+            };
+            n.eval(&ins, &EvalContext::new(0, 960, Meter::COMMON, 0))
+                .map(|mut out| match out.remove(0) {
+                    Some(Value::Rhythm(r)) => r.to_string(),
+                    other => panic!("{other:?}"),
+                })
         };
         assert_eq!(combine("Or", "x..", "x...").unwrap(), "x..xx.x.xx..");
         assert_eq!(combine("A not B", "x.x.x.x.", "x.").unwrap(), "........");
         assert_eq!(combine("Drop", "xxxx", "x.").unwrap(), "oxox");
         let err = combine("Or", "xxxxxxxxxxxxxxxxx", "xxxxxxxxxxxxxxxx").unwrap_err();
-        assert!(err.starts_with("too many hits: the rhythms only line up every 17 bars"), "{err}");
+        assert!(
+            err.starts_with("too many hits: the rhythms only line up every 17 bars"),
+            "{err}"
+        );
     }
 
     #[test]
     fn probability_follows_the_lock() {
         let r = Rhythm::from_grid("xxxxxxxxxxxxxxxx", 240).unwrap();
         let hits = |salt: u64, lock: bool| {
-            let values: HashMap<String, ParamValue> =
-                [("chance".to_string(), ParamValue::Number(50.0)), ("lock".to_string(), ParamValue::Bool(lock))].into();
+            let values: HashMap<String, ParamValue> = [
+                ("chance".to_string(), ParamValue::Number(50.0)),
+                ("lock".to_string(), ParamValue::Bool(lock)),
+            ]
+            .into();
             let n = build(spec_for("probability").unwrap(), &values).unwrap();
-            let ins = Inputs { values: vec![Some(Value::Rhythm(Box::new(r)))] };
-            let Some(Value::Rhythm(out)) = n.eval(&ins, &EvalContext::new(0, 960, Meter::COMMON, salt)).unwrap().remove(0) else {
+            let ins = Inputs {
+                values: vec![Some(Value::Rhythm(Box::new(r)))],
+            };
+            let Some(Value::Rhythm(out)) = n
+                .eval(&ins, &EvalContext::new(0, 960, Meter::COMMON, salt))
+                .unwrap()
+                .remove(0)
+            else {
                 panic!()
             };
             let mut t = Vec::new();

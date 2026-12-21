@@ -12,7 +12,12 @@ const SELECT_HELP: &str = "Passes on one of its inputs, chosen by number (0 for 
 const SELECT_PARAMS: &[ParamSpec] = &[ParamSpec {
     name: "input",
     label: "Input",
-    kind: ParamKind::Number { min: 0.0, max: 4.0, step: 1.0, default: 1.0 },
+    kind: ParamKind::Number {
+        min: 0.0,
+        max: 4.0,
+        step: 1.0,
+        default: 1.0,
+    },
 }];
 
 macro_rules! select_spec {
@@ -34,15 +39,37 @@ macro_rules! select_spec {
     };
 }
 
-select_spec!(SELECT_NOTES, "select_notes", "Select (notes)", PortType::Notes);
-select_spec!(SELECT_RHYTHM, "select_rhythm", "Select (rhythm)", PortType::Rhythm);
-select_spec!(SELECT_CHORD, "select_chord", "Select (chords)", PortType::Chord);
-select_spec!(SELECT_SCALE, "select_scale", "Select (scale)", PortType::Scale);
+select_spec!(
+    SELECT_NOTES,
+    "select_notes",
+    "Select (notes)",
+    PortType::Notes
+);
+select_spec!(
+    SELECT_RHYTHM,
+    "select_rhythm",
+    "Select (rhythm)",
+    PortType::Rhythm
+);
+select_spec!(
+    SELECT_CHORD,
+    "select_chord",
+    "Select (chords)",
+    PortType::Chord
+);
+select_spec!(
+    SELECT_SCALE,
+    "select_scale",
+    "Select (scale)",
+    PortType::Scale
+);
 
 pub fn build_select(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     let input = p.int("input");
     super::theory::node(move |ins, _| {
-        let chosen = usize::try_from(input - 1).ok().and_then(|i| ins.values.get(i).cloned().flatten());
+        let chosen = usize::try_from(input - 1)
+            .ok()
+            .and_then(|i| ins.values.get(i).cloned().flatten());
         Ok(vec![chosen])
     })
 }
@@ -59,11 +86,22 @@ pub static SECTION: NodeSpec = NodeSpec {
     inputs: &[],
     outputs: &[port("control", PortType::Control)],
     params: &[
-        ParamSpec { name: "values", label: "Values", kind: ParamKind::Text { default: "A = 1, B = 2" } },
+        ParamSpec {
+            name: "values",
+            label: "Values",
+            kind: ParamKind::Text {
+                default: "A = 1, B = 2",
+            },
+        },
         ParamSpec {
             name: "default",
             label: "Default",
-            kind: ParamKind::Number { min: -20_000.0, max: 20_000.0, step: 0.01, default: 0.0 },
+            kind: ParamKind::Number {
+                min: -20_000.0,
+                max: 20_000.0,
+                step: 0.01,
+                default: 0.0,
+            },
         },
     ],
 };
@@ -160,7 +198,9 @@ impl Section {
 
 impl NodeImpl for Section {
     fn eval(&self, _: &Inputs, ctx: &EvalContext) -> Result<Vec<Option<Value>>, String> {
-        Ok(vec![Some(Value::Control(Control::Constant(self.value(ctx))))])
+        Ok(vec![Some(Value::Control(Control::Constant(
+            self.value(ctx),
+        )))])
     }
 }
 
@@ -174,8 +214,14 @@ pub static CONTEXT: NodeSpec = NodeSpec {
            patch (inside groups too) reads them from here, so the parts follow one harmony \
            without wires to each; a wire always wins. Without a key, scale inputs get the chords' \
            own notes. Use one per patch.",
-    inputs: &[optional("key", PortType::Scale), optional("chords", PortType::Chord)],
-    outputs: &[port("key", PortType::Scale), port("chords", PortType::Chord)],
+    inputs: &[
+        optional("key", PortType::Scale),
+        optional("chords", PortType::Chord),
+    ],
+    outputs: &[
+        port("key", PortType::Scale),
+        port("chords", PortType::Chord),
+    ],
     params: &[],
 };
 
@@ -200,19 +246,30 @@ mod tests {
 
     #[test]
     fn values_by_section() {
-        let section = |values: &str, default| Section { values: parse_values(values).unwrap(), default };
+        let section = |values: &str, default| Section {
+            values: parse_values(values).unwrap(),
+            default,
+        };
         let ctx = |name: &str, repeat| EvalContext {
             section: section_key(name),
             repeat,
             ..EvalContext::new(0, 1, Meter::COMMON, 0)
         };
         let s = section("A#2 = 3, A = 1, B: -2.5, * = 7", 9.0);
-        assert_eq!(s.value(&EvalContext::new(0, 1, Meter::COMMON, 0)), 9.0, "no arrangement: the default");
+        assert_eq!(
+            s.value(&EvalContext::new(0, 1, Meter::COMMON, 0)),
+            9.0,
+            "no arrangement: the default"
+        );
         assert_eq!(s.value(&ctx("a", 1)), 1.0);
         assert_eq!(s.value(&ctx("A", 2)), 3.0, "the first match wins");
         assert_eq!(s.value(&ctx(" B ", 1)), -2.5);
         assert_eq!(s.value(&ctx("Outro", 1)), 7.0);
-        assert_eq!(section("A = 1", 0.0).value(&ctx("Outro", 1)), 0.0, "unlisted: the default");
+        assert_eq!(
+            section("A = 1", 0.0).value(&ctx("Outro", 1)),
+            0.0,
+            "unlisted: the default"
+        );
         for bad in ["A#x = 1", "A#0 = 1", "A", "A = one", "= 2"] {
             assert!(parse_values(bad).is_err(), "{bad}");
         }
@@ -248,6 +305,9 @@ mod tests {
                 _ => None,
             }
         };
-        assert_eq!([root("A"), root("B"), root("Outro")], [Some(60), Some(67), None]);
+        assert_eq!(
+            [root("A"), root("B"), root("Outro")],
+            [Some(60), Some(67), None]
+        );
     }
 }

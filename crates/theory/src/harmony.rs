@@ -9,7 +9,9 @@ use crate::spelling::Spelling;
 
 /// The chord's root pitch class, or else its bass.
 fn root_pc(chord: &Chord) -> Option<u8> {
-    chord.root().or_else(|| chord.bass().map(|p| p.pitch_class()))
+    chord
+        .root()
+        .or_else(|| chord.bass().map(|p| p.pitch_class()))
 }
 
 /// The lowest note of the chord's root pitch class, or else the bass.
@@ -92,9 +94,17 @@ pub fn relative(chord: &Chord) -> Chord {
     }
     let seventh = has(chord, r, 10) || has(chord, r, 11);
     if has(chord, r, 4) {
-        chord_on((r + 9) % 12, if seventh { "m7" } else { "m" }, at.offset(-3))
+        chord_on(
+            (r + 9) % 12,
+            if seventh { "m7" } else { "m" },
+            at.offset(-3),
+        )
     } else if has(chord, r, 3) {
-        chord_on((r + 3) % 12, if seventh { "maj7" } else { "" }, at.offset(3))
+        chord_on(
+            (r + 3) % 12,
+            if seventh { "maj7" } else { "" },
+            at.offset(3),
+        )
     } else {
         *chord
     }
@@ -209,9 +219,15 @@ mod tests {
         let c = Chord::from_symbol("C", 4).unwrap();
         assert_eq!(tritone_sub(&c), c);
         assert_eq!(name(&relative(&c)), "Am");
-        assert_eq!(name(&relative(&Chord::from_symbol("Am7", 4).unwrap())), "Cmaj7");
+        assert_eq!(
+            name(&relative(&Chord::from_symbol("Am7", 4).unwrap())),
+            "Cmaj7"
+        );
         assert_eq!(name(&parallel(&c)), "Cm");
-        assert_eq!(name(&parallel(&Chord::from_symbol("Dm7", 4).unwrap())), "D7");
+        assert_eq!(
+            name(&parallel(&Chord::from_symbol("Dm7", 4).unwrap())),
+            "D7"
+        );
     }
 
     #[test]
@@ -241,6 +257,9 @@ mod tests {
         assert_eq!(name(&dominant_of(7, near)), "D7");
         assert_eq!(name(&dominant_of(9, near)), "E7");
         let key = Scale::parse("C major").unwrap();
-        assert_eq!(root_degree(&Chord::from_symbol("G", 3).unwrap(), &key), Some(4));
+        assert_eq!(
+            root_degree(&Chord::from_symbol("G", 3).unwrap(), &key),
+            Some(4)
+        );
     }
 }

@@ -154,7 +154,10 @@ pub fn build_steps(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         .text("values")
         .split([' ', ','])
         .filter(|s| !s.is_empty())
-        .map(|s| s.parse::<f64>().map_err(|_| format!("'{s}' is not a number")))
+        .map(|s| {
+            s.parse::<f64>()
+                .map_err(|_| format!("'{s}' is not a number"))
+        })
         .collect::<Result<Vec<f64>, String>>()?;
     if values.is_empty() {
         return Err("enter some values".into());
@@ -181,11 +184,20 @@ pub static RANDOM: NodeSpec = NodeSpec {
     params: &[
         value("min", "Min", 0.0),
         value("max", "Max", 12.0),
-        ParamSpec { name: "lock", label: "Lock", kind: ParamKind::Bool { default: false } },
+        ParamSpec {
+            name: "lock",
+            label: "Lock",
+            kind: ParamKind::Bool { default: false },
+        },
         ParamSpec {
             name: "seed",
             label: "Seed",
-            kind: ParamKind::Number { min: 0.0, max: 9999.0, step: 1.0, default: 1.0 },
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 9999.0,
+                step: 1.0,
+                default: 1.0,
+            },
         },
     ],
 };

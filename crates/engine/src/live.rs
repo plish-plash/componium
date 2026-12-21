@@ -28,9 +28,20 @@ impl Message {
         let channel = status & 0x0f;
         let byte = |i: usize| data.get(i).map(|b| b & 0x7f);
         Some(match status & 0xf0 {
-            0x90 if byte(1)? > 0 => Message::NoteOn { channel, key: byte(0)?, velocity: byte(1)? },
-            0x80 | 0x90 => Message::NoteOff { channel, key: byte(0)? },
-            0xb0 => Message::Cc { channel, cc: byte(0)?, value: byte(1)? },
+            0x90 if byte(1)? > 0 => Message::NoteOn {
+                channel,
+                key: byte(0)?,
+                velocity: byte(1)?,
+            },
+            0x80 | 0x90 => Message::NoteOff {
+                channel,
+                key: byte(0)?,
+            },
+            0xb0 => Message::Cc {
+                channel,
+                cc: byte(0)?,
+                value: byte(1)?,
+            },
             _ => return None,
         })
     }
@@ -101,7 +112,14 @@ impl LiveInput {
     pub fn place(&mut self, channel: u8, key: u8, velocity: u8, on: Ticks) -> u16 {
         self.next_tag = self.next_tag.wrapping_add(1).max(1);
         let tag = self.next_tag;
-        self.notes.push_back(LiveNote { channel, key, velocity, on, off: None, tag });
+        self.notes.push_back(LiveNote {
+            channel,
+            key,
+            velocity,
+            on,
+            off: None,
+            tag,
+        });
         if self.notes.len() > KEEP_NOTES {
             self.notes.pop_front();
         }
@@ -142,7 +160,12 @@ impl LiveInput {
         let on = |c: u8| channel.is_none_or(|ch| ch == c);
         let mut keys: Vec<u8> = self.held.iter().filter(|h| on(h.0)).map(|h| h.1).collect();
         if keys.is_empty() && latch {
-            keys = self.latched.iter().filter(|h| on(h.0)).map(|h| h.1).collect();
+            keys = self
+                .latched
+                .iter()
+                .filter(|h| on(h.0))
+                .map(|h| h.1)
+                .collect();
         }
         keys.sort_unstable();
         keys.dedup();
@@ -178,10 +201,36 @@ mod tests {
 
     #[test]
     fn parses_channel_messages() {
-        assert_eq!(Message::parse(&[0x91, 60, 100]), Some(Message::NoteOn { channel: 1, key: 60, velocity: 100 }));
-        assert_eq!(Message::parse(&[0x90, 60, 0]), Some(Message::NoteOff { channel: 0, key: 60 }));
-        assert_eq!(Message::parse(&[0x80, 60, 64]), Some(Message::NoteOff { channel: 0, key: 60 }));
-        assert_eq!(Message::parse(&[0xb2, 1, 127]), Some(Message::Cc { channel: 2, cc: 1, value: 127 }));
+        assert_eq!(
+            Message::parse(&[0x91, 60, 100]),
+            Some(Message::NoteOn {
+                channel: 1,
+                key: 60,
+                velocity: 100
+            })
+        );
+        assert_eq!(
+            Message::parse(&[0x90, 60, 0]),
+            Some(Message::NoteOff {
+                channel: 0,
+                key: 60
+            })
+        );
+        assert_eq!(
+            Message::parse(&[0x80, 60, 64]),
+            Some(Message::NoteOff {
+                channel: 0,
+                key: 60
+            })
+        );
+        assert_eq!(
+            Message::parse(&[0xb2, 1, 127]),
+            Some(Message::Cc {
+                channel: 2,
+                cc: 1,
+                value: 127
+            })
+        );
         assert_eq!(Message::parse(&[0xf8]), None);
         assert_eq!(Message::parse(&[0x90, 60]), None);
     }
@@ -198,7 +247,11 @@ mod tests {
         live.release(0, 64);
         live.release(1, 67);
         assert!(live.held_keys(None, false).is_empty());
-        assert_eq!(live.held_keys(None, true), [60, 64, 67], "the last chord stays latched");
+        assert_eq!(
+            live.held_keys(None, true),
+            [60, 64, 67],
+            "the last chord stays latched"
+        );
         live.press(0, 62, 90);
         assert_eq!(live.held_keys(None, true), [62], "a new chord replaces it");
     }
@@ -209,7 +262,11 @@ mod tests {
         let a = live.place(0, 60, 100, 480);
         let b = live.place(0, 60, 100, 960);
         assert_ne!(a, b);
-        assert_eq!(live.place_off(0, 60, 1000), Some((b, 1000)), "the latest note on the key");
+        assert_eq!(
+            live.place_off(0, 60, 1000),
+            Some((b, 1000)),
+            "the latest note on the key"
+        );
         assert_eq!(live.place_off(0, 60, 1100), Some((a, 1100)));
         assert_eq!(live.place_off(0, 60, 1200), None);
     }

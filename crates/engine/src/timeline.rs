@@ -140,7 +140,11 @@ impl<T> Timeline<T> {
     /// Combines two timelines step by step: a new step starts wherever either one changes.
     /// The result loops over both lengths together, or over this one's length when that
     /// would be very long (the other one is then cut at each loop).
-    pub fn zip_with<U, V>(&self, other: &Timeline<U>, mut f: impl FnMut(&T, &U) -> V) -> Timeline<V> {
+    pub fn zip_with<U, V>(
+        &self,
+        other: &Timeline<U>,
+        mut f: impl FnMut(&T, &U) -> V,
+    ) -> Timeline<V> {
         let (a, b) = (self.length(), other.length());
         if b == 0 {
             return self.map(|v| f(v, &other.steps[0].1));
@@ -149,7 +153,11 @@ impl<T> Timeline<T> {
             return other.map(|u| f(&self.steps[0].1, u));
         }
         let together = a / gcd(a, b) * b;
-        let length = if together <= 16 * a.max(b) { together } else { a };
+        let length = if together <= 16 * a.max(b) {
+            together
+        } else {
+            a
+        };
         let mut cuts: Vec<Ticks> = self
             .starts_in(0, length, 0)
             .iter()
@@ -198,7 +206,10 @@ mod tests {
         let b = Timeline::from_steps(vec![(50, 1), (250, 2)]).unwrap();
         let z = a.zip_with(&b, |x, y| (*x, *y));
         assert_eq!(z.length(), 600);
-        assert_eq!(z.steps()[..3], [(50, ('a', 1)), (50, ('a', 2)), (100, ('b', 2))]);
+        assert_eq!(
+            z.steps()[..3],
+            [(50, ('a', 1)), (50, ('a', 2)), (100, ('b', 2))]
+        );
         let c = a.zip_with(&Timeline::constant(7), |x, y| (*x, *y));
         assert_eq!(c.steps(), &[(100, ('a', 7)), (100, ('b', 7))]);
     }

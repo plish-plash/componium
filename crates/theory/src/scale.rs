@@ -128,7 +128,12 @@ const KINDS: [KindInfo; 24] = [
         kind: ScaleKind::DoubleHarmonic,
         name: "Double harmonic",
         steps: &[1, 3, 1, 2, 1, 3, 1],
-        aliases: &["double harmonic", "double harmonic major", "byzantine", "bhairav"],
+        aliases: &[
+            "double harmonic",
+            "double harmonic major",
+            "byzantine",
+            "bhairav",
+        ],
     },
     KindInfo {
         kind: ScaleKind::HungarianMinor,
@@ -644,17 +649,32 @@ mod tests {
         for (name, expected) in cases {
             let scale = Scale::parse(name).unwrap();
             assert_eq!(names(&scale, 4), expected, "{name}");
-            assert_eq!(scale.kind().map(|k| k.name()), Some(scale_name(name)), "{name}");
+            assert_eq!(
+                scale.kind().map(|k| k.name()),
+                Some(scale_name(name)),
+                "{name}"
+            );
         }
         // Aliases, and kind recognition from a bare pitch set.
-        assert_eq!(ScaleKind::from_name("Hijaz"), Some(ScaleKind::PhrygianDominant));
-        assert_eq!(ScaleKind::from_name("gypsy minor"), Some(ScaleKind::HungarianMinor));
+        assert_eq!(
+            ScaleKind::from_name("Hijaz"),
+            Some(ScaleKind::PhrygianDominant)
+        );
+        assert_eq!(
+            ScaleKind::from_name("gypsy minor"),
+            Some(ScaleKind::HungarianMinor)
+        );
         assert_eq!(ScaleKind::from_name("miyako-bushi"), Some(ScaleKind::In));
         let in_scale = Scale::from_steps(Tuning::TWELVE, 4, &[1, 4, 2, 1, 4]).unwrap();
         assert_eq!(in_scale.kind(), Some(ScaleKind::In));
         // Every preset's steps make an octave.
         for kind in ScaleKind::all() {
-            assert_eq!(kind.steps().iter().map(|&s| s as u32).sum::<u32>(), 12, "{}", kind.name());
+            assert_eq!(
+                kind.steps().iter().map(|&s| s as u32).sum::<u32>(),
+                12,
+                "{}",
+                kind.name()
+            );
         }
     }
 

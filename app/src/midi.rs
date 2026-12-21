@@ -10,7 +10,11 @@ const CLIENT: &str = "Procedural Music";
 /// Names of the MIDI input ports currently available.
 pub fn input_names() -> Vec<String> {
     match MidiInput::new(CLIENT) {
-        Ok(input) => input.ports().iter().filter_map(|p| input.port_name(p).ok()).collect(),
+        Ok(input) => input
+            .ports()
+            .iter()
+            .filter_map(|p| input.port_name(p).ok())
+            .collect(),
         Err(_) => Vec::new(),
     }
 }
@@ -39,7 +43,11 @@ pub fn listen(
 /// Names of the MIDI output ports currently available.
 pub fn port_names() -> Vec<String> {
     match MidiOutput::new(CLIENT) {
-        Ok(out) => out.ports().iter().filter_map(|p| out.port_name(p).ok()).collect(),
+        Ok(out) => out
+            .ports()
+            .iter()
+            .filter_map(|p| out.port_name(p).ok())
+            .collect(),
         Err(_) => Vec::new(),
     }
 }
@@ -51,7 +59,8 @@ fn connect(name: &str) -> Result<MidiOutputConnection, String> {
         .into_iter()
         .find(|p| out.port_name(p).ok().as_deref() == Some(name))
         .ok_or_else(|| format!("MIDI port '{name}' not found"))?;
-    out.connect(&port, "out").map_err(|e| format!("couldn't open '{name}': {e} (is another program using it?)"))
+    out.connect(&port, "out")
+        .map_err(|e| format!("couldn't open '{name}': {e} (is another program using it?)"))
 }
 
 /// Open connections, opened on first use and kept until [`Midi::reset`].

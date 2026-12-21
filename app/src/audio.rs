@@ -44,10 +44,18 @@ pub fn start(clock: Instant) -> Audio {
     Audio { tx, status }
 }
 
-fn open(clock: Instant, rx: Receiver<AudioMsg>, status: Arc<Mutex<AudioStatus>>) -> Result<cpal::Stream, String> {
+fn open(
+    clock: Instant,
+    rx: Receiver<AudioMsg>,
+    status: Arc<Mutex<AudioStatus>>,
+) -> Result<cpal::Stream, String> {
     let host = cpal::default_host();
-    let device = host.default_output_device().ok_or("no audio output device found")?;
-    let supported = device.default_output_config().map_err(|e| format!("audio device: {e}"))?;
+    let device = host
+        .default_output_device()
+        .ok_or("no audio output device found")?;
+    let supported = device
+        .default_output_config()
+        .map_err(|e| format!("audio device: {e}"))?;
     let sample_rate = supported.sample_rate().0;
     let name = device.name().unwrap_or_else(|_| "audio device".into());
     status.lock().unwrap().device = Some(format!("{name} · {} kHz", sample_rate as f32 / 1000.0));
@@ -58,7 +66,9 @@ fn open(clock: Instant, rx: Receiver<AudioMsg>, status: Arc<Mutex<AudioStatus>>)
         cpal::SampleFormat::U16 => build::<u16>(&device, &config, clock, rx, status),
         other => return Err(format!("unsupported sample format {other:?}")),
     }?;
-    stream.play().map_err(|e| format!("couldn't start audio: {e}"))?;
+    stream
+        .play()
+        .map_err(|e| format!("couldn't start audio: {e}"))?;
     Ok(stream)
 }
 
