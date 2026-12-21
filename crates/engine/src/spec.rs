@@ -171,6 +171,7 @@ static CONDITIONS: &[(&str, &str, &str, &[&str])] = &[
     ("transpose", "semitones", "by", &["Semitones"]),
     ("transpose", "steps", "by", &["Scale steps"]),
     ("midi_cc", "cc", "message", &["Control change"]),
+    ("string_synth", "body_mix", "body", &["Small", "Medium", "Large"]),
 ];
 
 /// When `param` of `node` is shown only for some values of another setting: that setting

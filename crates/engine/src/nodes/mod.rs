@@ -224,6 +224,7 @@ static SPECS: &[&NodeSpec] = &[
     // Built-in sound
     &sound::POLY_SYNTH,
     &sound::MONO_SYNTH,
+    &sound::STRING_SYNTH,
     &sound::DRUM_SYNTH,
     &sound::MIXER,
     &sound::FX_FILTER,
@@ -324,7 +325,7 @@ pub fn build(
         "midi_in_cc" => input::build_midi_in_cc(&p),
         "midi_out" => output::build_midi_out(&p),
         "midi_cc" => output::build_midi_cc(&p),
-        "poly_synth" | "mono_synth" | "drum_synth" | "mixer" | "fx_filter" | "fx_drive"
+        "poly_synth" | "mono_synth" | "string_synth" | "drum_synth" | "mixer" | "fx_filter" | "fx_drive"
         | "fx_chorus" | "fx_delay" | "fx_reverb" | "audio_out" => sound::build(spec.kind, &p),
         other => Err(format!("unknown node kind '{other}'")),
     }

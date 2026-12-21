@@ -74,6 +74,7 @@ pub fn part_name(engine: &Engine, node: &str) -> String {
         match kind {
             "poly_synth" => format!("Poly synth {node}"),
             "mono_synth" => format!("Mono synth {node}"),
+            "string_synth" => format!("String synth {node}"),
             "drum_synth" => format!("Drums {node}"),
             _ => format!("MIDI out {node}"),
         }

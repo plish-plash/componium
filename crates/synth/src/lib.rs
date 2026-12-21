@@ -1,5 +1,5 @@
-//! Built-in instruments and effects: subtractive poly and mono synths, a synthesized
-//! drum kit, delay, reverb, chorus, filter, drive and a mixer, wired together by a
+//! Built-in instruments and effects: subtractive poly and mono synths, a plucked-string
+//! synth, a synthesized drum kit, delay, reverb, chorus, filter, drive and a mixer, wired together by a
 //! [`Rack`] that renders stereo audio from timed note events.
 //!
 //! No dependencies; the desktop app feeds the rack from its audio callback.
@@ -11,6 +11,7 @@ pub mod drums;
 pub mod dsp;
 pub mod fx;
 pub mod rack;
+pub mod string;
 pub mod synth;
 pub mod wav;
 

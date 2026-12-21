@@ -116,6 +116,35 @@ export const EXAMPLES = [
     },
   },
   {
+    name: 'Plucked strings',
+    description: 'Two String synths in D Hirajoshi: a bright picked melody that bends into each note, over a soft, ringing harp-like figure.',
+    doc: {
+      version: 2,
+      bpm: 72,
+      nodes: [
+        { id: 'n0', type: 'scale', x: 40, y: 40, params: { root: 'D', scale: 'Hirajoshi' } },
+        // Melody
+        { id: 'n1', type: 'pattern', x: 440, y: 62, params: { pattern: 'x.x..x.xx...x...', step: '1/8' } },
+        { id: 'n2', type: 'random_walk', x: 706, y: 40, params: { max_step: 2, octave: 4, range: 2, phrase: 2, lock: false, seed: 1, gate: 90, velocity: 92 } },
+        { id: 'n3', type: 'humanize', x: 936, y: 40, params: { timing: 6, velocity: 14, lock: false, seed: 1 } },
+        { id: 'n4', type: 'string_synth', x: 1166, y: 40, params: { hardness: 75, position: 12, decay: 2.5, damping: 45, mute: 20, bend: 18, body: 'Small', body_mix: 60, level: -4 } },
+        // Harp-like figure
+        { id: 'n5', type: 'euclid', x: 370, y: 352, params: { hits: 5, steps: 8, rotate: 0, step: '1/8' } },
+        { id: 'n6', type: 'sequencer', x: 706, y: 330, params: { degrees: '1 3 5 6 8 6 5 3', octave: 3, gate: 95, velocity: 75 } },
+        { id: 'n7', type: 'string_synth', x: 936, y: 330, params: { hardness: 30, position: 30, decay: 5, damping: 55, mute: 0, bend: 0, body: 'Large', body_mix: 45, level: -8 } },
+        // Mix
+        { id: 'n8', type: 'mixer', x: 1396, y: 40, params: { level_a: 0, pan_a: 15, level_b: 0, pan_b: -20, level_c: 0, pan_c: 0, level_d: 0, pan_d: 0 } },
+        { id: 'n9', type: 'fx_reverb', x: 1626, y: 40, params: { size: 82, damping: 40, mix: 28, width: 100 } },
+        { id: 'n10', type: 'audio_out', x: 1856, y: 40, params: { level: 0 } },
+      ],
+      wires: [
+        wire('n0', 'scale', 'n2', 'scale'), wire('n1', 'rhythm', 'n2', 'rhythm'), wire('n2', 'notes', 'n3', 'notes'), wire('n3', 'notes', 'n4', 'notes'),
+        wire('n0', 'scale', 'n6', 'scale'), wire('n5', 'rhythm', 'n6', 'rhythm'), wire('n6', 'notes', 'n7', 'notes'),
+        wire('n4', 'audio', 'n8', 'a'), wire('n7', 'audio', 'n8', 'b'), wire('n8', 'audio', 'n9', 'audio'), wire('n9', 'audio', 'n10', 'audio'),
+      ],
+    },
+  },
+  {
     name: 'First species',
     description: "Fux's cantus firmus in D Dorian in the bass; the solver writes the soprano. Try other species, or switch rule groups off.",
     doc: {

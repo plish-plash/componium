@@ -31,7 +31,7 @@ ahead of the playhead, so you can rewire and retune while the music plays.
   own tempos and settings, and Perform mode cues sections live.
 - **Theory views.** Circle of fifths, Tonnetz and interval matrix nodes follow the
   harmony as it plays.
-- **Sound and MIDI.** Built-in poly, mono and drum synths with effects, or MIDI out per
+- **Sound and MIDI.** Built-in poly, mono, plucked-string and drum synths with effects, or MIDI out per
   part, with CC, clock in and out, and latency compensation. Play chords, scales and
   melodies in from a keyboard, record parts, or play live in Perform mode. Export to WAV
   or a standard MIDI file.
@@ -53,8 +53,8 @@ The first build downloads and compiles Tauri, which takes a few minutes.
 Then:
 
 - **File ▾ › Examples** loads the demo patches: *Full song*, *Modal explorer*,
-  *Progression to pads*, *Full band*, *First species*, *Chorale* (all on the built-in
-  synths) and *Full band (MIDI)*. Press **Space** to play.
+  *Progression to pads*, *Full band*, *Plucked strings*, *First species*, *Chorale* (all
+  on the built-in synths) and *Full band (MIDI)*. Press **Space** to play.
 - **File ▾ › New song** starts from a template: drums, bass, pads and lead as groups,
   following one key and progression, with a short arrangement. **New empty patch** gives
   a blank canvas.

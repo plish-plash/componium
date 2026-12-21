@@ -12,6 +12,7 @@ use crate::fx::{
     self, ChannelParams, Chorus, ChorusParams, Delay, DelayParams, DriveParams, FilterFx,
     FilterParams, Reverb, ReverbParams,
 };
+use crate::string::{StringParams, StringSynth};
 use crate::synth::{MonoParams, MonoSynth, PolySynth, SynthParams};
 use crate::NoteEvent;
 
@@ -40,6 +41,7 @@ pub enum ModuleKind {
     Poly(SynthParams),
     Mono(SynthParams, MonoParams),
     Drums(DrumParams),
+    String(StringParams),
     Mixer([ChannelParams; 4]),
     Filter(FilterParams),
     Delay(DelayParams),
@@ -56,7 +58,10 @@ impl ModuleKind {
     pub fn is_instrument(&self) -> bool {
         matches!(
             self,
-            ModuleKind::Poly(_) | ModuleKind::Mono(..) | ModuleKind::Drums(_)
+            ModuleKind::Poly(_)
+                | ModuleKind::Mono(..)
+                | ModuleKind::Drums(_)
+                | ModuleKind::String(_)
         )
     }
 }
@@ -94,6 +99,7 @@ enum Proc {
     Poly(Box<PolySynth>),
     Mono(Box<MonoSynth>),
     Drums(Box<DrumKit>),
+    String(Box<StringSynth>),
     Mixer([ChannelParams; 4]),
     Filter(Box<FilterFx>),
     Delay(Box<Delay>),
@@ -109,6 +115,7 @@ impl Proc {
             ModuleKind::Poly(p) => Proc::Poly(Box::new(PolySynth::new(*p, sr))),
             ModuleKind::Mono(p, m) => Proc::Mono(Box::new(MonoSynth::new(*p, *m, sr))),
             ModuleKind::Drums(p) => Proc::Drums(Box::new(DrumKit::new(*p, sr))),
+            ModuleKind::String(p) => Proc::String(Box::new(StringSynth::new(*p, sr))),
             ModuleKind::Mixer(c) => Proc::Mixer(*c),
             ModuleKind::Filter(p) => Proc::Filter(Box::new(FilterFx::new(*p, sr))),
             ModuleKind::Delay(p) => Proc::Delay(Box::new(Delay::new(*p, sr))),
@@ -124,6 +131,7 @@ impl Proc {
             (Proc::Poly(s), ModuleKind::Poly(p)) => s.set_params(*p),
             (Proc::Mono(s), ModuleKind::Mono(p, m)) => s.set_params(*p, *m),
             (Proc::Drums(s), ModuleKind::Drums(p)) => s.set_params(*p),
+            (Proc::String(s), ModuleKind::String(p)) => s.set_params(*p),
             (Proc::Mixer(c), ModuleKind::Mixer(n)) => *c = *n,
             (Proc::Filter(f), ModuleKind::Filter(p)) => f.set_params(*p),
             (Proc::Delay(d), ModuleKind::Delay(p)) => d.set_params(*p),
@@ -140,6 +148,7 @@ impl Proc {
             Proc::Poly(s) => s.note(e),
             Proc::Mono(s) => s.note(e),
             Proc::Drums(s) => s.note(e),
+            Proc::String(s) => s.note(e),
             _ => {}
         }
     }
@@ -149,6 +158,7 @@ impl Proc {
             Proc::Poly(s) => s.release_all(),
             Proc::Mono(s) => s.release_all(),
             Proc::Drums(s) => s.release_all(),
+            Proc::String(s) => s.release_all(),
             _ => {}
         }
     }
@@ -383,6 +393,11 @@ impl Rack {
                     r.copy_from_slice(&self.scratch[..n]);
                 }
                 Proc::Drums(s) => s.render(l, r),
+                Proc::String(s) => {
+                    s.render(&mut self.scratch[..n]);
+                    l.copy_from_slice(&self.scratch[..n]);
+                    r.copy_from_slice(&self.scratch[..n]);
+                }
                 Proc::Mixer(channels) => {
                     l.fill(0.0);
                     r.fill(0.0);

@@ -7,6 +7,7 @@ use pm_synth::dsp::{db, FilterMode, Wave};
 use pm_synth::fx::{
     ChannelParams, ChorusParams, DelayParams, DriveParams, FilterParams, ReverbParams,
 };
+use pm_synth::string::{Body, StringParams};
 use pm_synth::synth::{MonoParams, SynthParams};
 use pm_synth::ModuleKind;
 
@@ -141,6 +142,33 @@ pub static MONO_SYNTH: NodeSpec = NodeSpec {
             label: "Legato",
             kind: ParamKind::Bool { default: true },
         },
+        num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
+    ],
+};
+
+pub static STRING_SYNTH: NodeSpec = NodeSpec {
+    kind: "string_synth",
+    title: "String synth",
+    category: "Sound",
+    help: "A 16-voice plucked string. Hardness and Pick position shape the attack (soft and            round to hard and thin), Decay is how long a note rings, Damping how fast it            darkens, and Mute how quickly a note-off stops it. Attack bend starts each note            sharp and settles. Body adds a wooden resonance.",
+    inputs: NOTES_IN,
+    outputs: AUDIO_PORT,
+    params: &[
+        num("hardness", "Hardness %", 0.0, 100.0, 1.0, 50.0),
+        num("position", "Pick position %", 2.0, 50.0, 1.0, 20.0),
+        log("decay", "Decay s", 0.1, 30.0, 3.0),
+        num("damping", "Damping %", 0.0, 100.0, 1.0, 40.0),
+        num("mute", "Mute %", 0.0, 100.0, 1.0, 30.0),
+        num("bend", "Attack bend ¢", 0.0, 50.0, 1.0, 0.0),
+        ParamSpec {
+            name: "body",
+            label: "Body",
+            kind: ParamKind::Choice {
+                options: &["None", "Small", "Medium", "Large"],
+                default: "Medium",
+            },
+        },
+        num("body_mix", "Body %", 0.0, 100.0, 1.0, 50.0),
         num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
     ],
 };
@@ -338,6 +366,25 @@ pub fn build(kind: &str, p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                     legato: p.flag("legato"),
                 },
             ),
+            true,
+        ),
+        "string_synth" => (
+            ModuleKind::String(StringParams {
+                hardness: pct(p, "hardness"),
+                position: pct(p, "position"),
+                decay: p.number("decay") as f32,
+                damping: pct(p, "damping"),
+                mute: pct(p, "mute"),
+                bend: p.number("bend") as f32,
+                body: match p.text("body").as_str() {
+                    "None" => Body::None,
+                    "Small" => Body::Small,
+                    "Large" => Body::Large,
+                    _ => Body::Medium,
+                },
+                body_mix: pct(p, "body_mix"),
+                level: db(p.number("level") as f32),
+            }),
             true,
         ),
         "drum_synth" => (

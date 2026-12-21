@@ -143,6 +143,7 @@ Every part ends in an output node, and each part chooses independently between t
 
 - Poly synth: 16 voices, two detuned oscillators (saw, square, triangle, sine) into a resonant low-pass filter with its own envelope, and an amp envelope.
 - Mono synth with glide and legato, for bass and lead.
+- String synth: 16 plucked-string voices (extended Karplus-Strong), tuned exactly through a fractional-delay allpass. Hardness and pick position shape the pluck, Decay sets a per-note T60, Damping how fast it darkens, Mute how quickly a note-off stops it; an optional attack bend and a resonant body (small, medium or large).
 - Drum synth: synthesized kick, snare, clap, hats, toms, cymbals, rim, cowbell and shaker on General MIDI keys; no samples required.
 - Effects as nodes: filter (low, high or band-pass), drive, chorus, tempo-synced delay (ping-pong) and reverb.
 - Mixer: four inputs, each with level and pan. Several Audio out nodes are added together.
@@ -212,7 +213,7 @@ These patches double as acceptance tests: v1 is done when each can be built in u
 
 1. **Modal explorer.** Scale (D Dorian) → Mode rotate (degree 1–7) → Degree sequencer (up and down two octaves) → Poly synth, with a Circle of fifths node. Turning the degree walks through all seven modes of the same pitch set.
 2. **Progression to pads.** Scale (C major) → Progression (I–vi–IV–V) → Voice (4 notes, C3–C5) → Voice lead → Poly synth. Toggling Voice lead off shows the jumpier, unled voicings.
-3. **Bass and lead from one harmony (Full band).** One progression feeds pads, a bassline from Chord root on a Euclidean rhythm, an arpeggiated lead and drums, all on the built-in synths. *Full band (MIDI)* sends the same parts to MIDI ports.
+3. **Bass and lead from one harmony (Full band).** One progression feeds pads, a bassline from Chord root on a Euclidean rhythm, an arpeggiated lead and drums, all on the built-in synths. *Full band (MIDI)* sends the same parts to MIDI ports. *Plucked strings* plays two String synths in D Hirajoshi: a picked random-walk melody over a soft harp-like figure.
 4. **First-species counterpoint.** A cantus firmus typed into a Degree sequencer + Counterpoint node (bass fixed, soprano free, 1st species) → Split voices → two synths, with the violation overlay in the Piano roll. *Chorale* writes four voices over a progression.
 5. **Full song.** Template parts (drums, bass, pads, lead) with an arrangement of Intro 8 / A 16 / B 16 / A 16 / Outro 8; B transposes up a 4th and switches to a denser drum pattern. Export to MIDI file and WAV.
 
