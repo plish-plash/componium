@@ -14,6 +14,7 @@ cargo check --manifest-path app/Cargo.toml      # the desktop app is a separate 
 cargo run --manifest-path app/Cargo.toml        # run the desktop app
 cargo run -p pm-engine --example dev_server     # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
 cargo run --release -p pm-engine --example render -- patch.pmpatch out.wav   # or out.mid
+cargo fmt --all; cd app; cargo fmt --all          # default rustfmt settings, both workspaces; run before committing
 ```
 
 Stop a running `dev_server` before `cargo test`/`build`, or linking fails on Windows because the exe is locked.
