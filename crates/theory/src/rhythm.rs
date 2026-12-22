@@ -263,7 +263,6 @@ impl Rhythm {
             length,
             grid: gcd(self.grid, other.grid).max(1),
             onsets: FixedVec::new(),
-            ..*self
         }
     }
 

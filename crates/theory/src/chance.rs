@@ -139,7 +139,7 @@ impl Chance {
         };
         let plays = |row: usize| op(pick(&self, &pa, row), pick(&other, &pb, row));
         if n > MAX_ROLLS {
-            let percent = odds(&rolls[..n], &plays);
+            let percent = odds(&rolls[..n], plays);
             let seed = rolls[..n].iter().fold(0x2545_f491_4f6c_dd1d, |h, r| {
                 chance_roll(h ^ r.seed, r.percent as Ticks)
             });
@@ -170,10 +170,8 @@ impl Chance {
             }
             // Keep the rows where roll i fails, renumbered without it.
             let mut table = 0;
-            let mut k = 0;
-            for row in (0..rows).filter(|row| row >> i & 1 == 0) {
+            for (k, row) in (0..rows).filter(|row| row >> i & 1 == 0).enumerate() {
                 table |= bit(row) << k;
-                k += 1;
             }
             self.table = table;
             self.rolls.copy_within(i + 1..self.n as usize, i);

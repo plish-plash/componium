@@ -186,8 +186,12 @@ struct CompiledNode {
     /// The parameter values the node was built with, for rebuilding it with automation.
     params: HashMap<String, ParamValue>,
     /// The node built with automated values, by those values (see [`Graph::automated`]).
-    variants: Mutex<Vec<(Vec<Option<u64>>, Arc<dyn NodeImpl>)>>,
+    variants: Mutex<Vec<Variant>>,
 }
+
+/// A node rebuilt with automated values: the values (as bits, `None` where a setting
+/// isn't automated) and the node built with them.
+type Variant = (Vec<Option<u64>>, Arc<dyn NodeImpl>);
 
 /// How many automated variants of one node are kept before starting over.
 const MAX_VARIANTS: usize = 64;

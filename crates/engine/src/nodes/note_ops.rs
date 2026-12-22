@@ -668,6 +668,17 @@ pub static MERGE: NodeSpec = NodeSpec {
     params: &[],
 };
 
+pub fn build_merge(_: &Params) -> Result<Box<dyn NodeImpl>, String> {
+    node(move |ins, _| {
+        let mut notes = Vec::new();
+        for i in 0..4 {
+            notes.extend_from_slice(ins.notes(i));
+        }
+        notes.sort_by_key(|n| n.start);
+        Ok(vec![Some(Value::Notes(notes))])
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -928,15 +939,4 @@ mod tests {
             [BAR + 240]
         );
     }
-}
-
-pub fn build_merge(_: &Params) -> Result<Box<dyn NodeImpl>, String> {
-    node(move |ins, _| {
-        let mut notes = Vec::new();
-        for i in 0..4 {
-            notes.extend_from_slice(ins.notes(i));
-        }
-        notes.sort_by_key(|n| n.start);
-        Ok(vec![Some(Value::Notes(notes))])
-    })
 }

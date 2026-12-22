@@ -375,7 +375,7 @@ fn library_list(app: tauri::AppHandle) -> Result<Vec<(String, String)>, String> 
             out.push((stem.to_string(), text));
         }
     }
-    out.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    out.sort_by_cached_key(|(name, _)| name.to_lowercase());
     Ok(out)
 }
 

@@ -36,7 +36,7 @@ impl NodeImpl for SoundNode {
     }
 
     fn module(&self) -> Option<ModuleKind> {
-        Some(self.kind.clone())
+        Some(self.kind)
     }
 }
 
