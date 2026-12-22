@@ -1,7 +1,7 @@
 //! Tools for the end of the mix: a three-band EQ, a compressor and a lookahead limiter.
 //! All are stereo; the compressor and limiter link both channels so the image stays put.
 
-use crate::dsp::{time_coef, Biquad, BiquadShape};
+use crate::dsp::{flush, time_coef, Biquad, BiquadShape};
 
 // ---- EQ ----------------------------------------------------------------------------
 
@@ -172,7 +172,7 @@ impl Compressor {
             } else {
                 self.release
             };
-            self.env = target + (self.env - target) * coef;
+            self.env = target + flush((self.env - target) * coef);
             let g = 10f32.powf(self.env / 20.0) * makeup;
             *xl *= g;
             *xr *= g;

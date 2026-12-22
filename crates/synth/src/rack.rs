@@ -6,6 +6,7 @@
 
 use std::collections::VecDeque;
 use std::mem::{discriminant, Discriminant};
+use std::time::{Duration, Instant};
 
 use crate::drums::{DrumKit, DrumParams};
 use crate::fx::{
@@ -227,6 +228,8 @@ pub struct Rack {
     queue: VecDeque<TimedEvent>,
     sets: VecDeque<TimedSet>,
     scratch: Vec<f32>,
+    /// Time spent in each module by id, while profiling.
+    profile: Option<Vec<(u64, Duration)>>,
 }
 
 impl Rack {
@@ -240,6 +243,7 @@ impl Rack {
             queue: VecDeque::with_capacity(1024),
             sets: VecDeque::with_capacity(256),
             scratch: vec![0.0; BLOCK],
+            profile: None,
         }
     }
 
@@ -253,6 +257,28 @@ impl Rack {
 
     pub fn queued_events(&self) -> usize {
         self.queue.len()
+    }
+
+    /// Starts (or stops) timing each module's processing, for finding what costs CPU.
+    pub fn set_profiling(&mut self, on: bool) {
+        self.profile = on.then(Vec::new);
+    }
+
+    /// Time spent in each module since profiling started, by module id.
+    pub fn profile(&self) -> &[(u64, Duration)] {
+        self.profile.as_deref().unwrap_or(&[])
+    }
+
+    fn record(&mut self, slot: usize, started: Option<Instant>) {
+        let (Some(started), Some(profile)) = (started, self.profile.as_mut()) else {
+            return;
+        };
+        let id = self.slots[slot].id;
+        let spent = started.elapsed();
+        match profile.iter_mut().find(|(m, _)| *m == id) {
+            Some((_, total)) => *total += spent,
+            None => profile.push((id, spent)),
+        }
     }
 
     pub fn handle(&mut self, msg: AudioMsg) {
@@ -421,6 +447,7 @@ impl Rack {
     fn process_block(&mut self, n: usize) {
         for oi in 0..self.order.len() {
             let i = self.order[oi];
+            let started = self.profile.is_some().then(Instant::now);
             let mut bufs = std::mem::take(&mut self.bufs[i]);
             let slot = &mut self.slots[i];
             let input = |(src, out): (usize, usize)| &self.bufs[src][out];
@@ -447,6 +474,7 @@ impl Rack {
                     }
                 }
                 self.bufs[i] = bufs;
+                self.record(i, started);
                 continue;
             }
             let buf = &mut bufs[0];
@@ -502,6 +530,7 @@ impl Rack {
                 }
             }
             self.bufs[i] = bufs;
+            self.record(i, started);
         }
     }
 }
@@ -784,6 +813,81 @@ mod tests {
         let mut out = vec![0.0; 2 * 48_000];
         send_rack(0.5, 0.0, true).render(0.0, &mut out);
         assert!(energy(&out[2 * 30_000..]) < 1e-6);
+    }
+
+    /// Every effect's tail fades to exact silence, never through subnormal output. Without
+    /// flushing, feedback states decay forever through denormal numbers, which make the
+    /// CPU many times slower (the bench example measures it); here the tail would still
+    /// not be exactly zero after two minutes.
+    #[test]
+    fn tails_fade_without_denormals() {
+        use crate::master::{CompressorParams, EqParams};
+        let sr = 8_000.0;
+        let fx = |id, kind, src: u64| ModuleDesc {
+            id,
+            kind,
+            inputs: vec![Some((src, 0))],
+        };
+        let mut rack = Rack::new(sr);
+        rack.handle(AudioMsg::Rack(RackDesc {
+            modules: vec![
+                ModuleDesc {
+                    id: 1,
+                    kind: ModuleKind::String(crate::string::StringParams::default()),
+                    inputs: vec![],
+                },
+                fx(2, ModuleKind::Chorus(ChorusParams::default()), 1),
+                fx(
+                    3,
+                    ModuleKind::Delay(DelayParams {
+                        feedback: 0.6,
+                        ..Default::default()
+                    }),
+                    2,
+                ),
+                fx(
+                    4,
+                    ModuleKind::Reverb(ReverbParams {
+                        mix: 1.0,
+                        size: 1.0,
+                        ..Default::default()
+                    }),
+                    3,
+                ),
+                fx(
+                    5,
+                    ModuleKind::Eq(EqParams {
+                        low_gain: 6.0,
+                        ..Default::default()
+                    }),
+                    4,
+                ),
+                fx(6, ModuleKind::Compressor(CompressorParams::default()), 5),
+                fx(7, ModuleKind::Filter(FilterParams::default()), 6),
+                fx(8, ModuleKind::Output { level: 1.0 }, 7),
+            ],
+        }));
+        rack.handle(AudioMsg::Events(vec![TimedEvent {
+            at: 0.0,
+            module: 1,
+            event: NoteEvent::On {
+                id: 0,
+                freq: 220.0,
+                key: 57,
+                velocity: 127,
+            },
+        }]));
+        let mut out = vec![0.0; 2 * 8_000];
+        let mut sounded = false;
+        for second in 0..120 {
+            rack.render(second as f64, &mut out);
+            sounded |= out.iter().any(|x| x.abs() > 0.01);
+            if let Some(x) = out.iter().find(|x| x.is_subnormal()) {
+                panic!("subnormal sample {x:e} at {second} s");
+            }
+        }
+        assert!(sounded);
+        assert!(out.iter().all(|x| *x == 0.0), "silent by the end");
     }
 
     #[test]

@@ -274,6 +274,9 @@ pub struct DrumKit {
     cowbell: Metal,
     rim: Rim,
     shaker: Shaker,
+    /// The last block was exact silence and nothing has been struck since, so rendering
+    /// can skip every drum (each one's envelope ends at exactly zero).
+    silent: bool,
 }
 
 impl DrumKit {
@@ -282,6 +285,7 @@ impl DrumKit {
             params,
             sr,
             noise: Noise::seeded(0x9e37_79b9),
+            silent: true,
             kick: Membrane::default(),
             toms: [Membrane::default(); 3],
             snare: Snare::default(),
@@ -304,6 +308,7 @@ impl DrumKit {
         let NoteEvent::On { key, velocity, .. } = *event else {
             return;
         };
+        self.silent = false;
         let sr = self.sr;
         let v = (velocity as f32 / 127.0).powf(1.3);
         let tune = (self.params.tune / 12.0).exp2();
@@ -391,6 +396,11 @@ impl DrumKit {
 
     /// Renders stereo (overwriting the buffers).
     pub fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        if self.silent {
+            left.fill(0.0);
+            right.fill(0.0);
+            return;
+        }
         let sr = self.sr;
         let g = self.params.level;
         let tune = (self.params.tune / 12.0).exp2();
@@ -435,6 +445,7 @@ impl DrumKit {
                     + ride * rr
                     + shaker * sr_);
         }
+        self.silent = left.iter().chain(right.iter()).all(|x| *x == 0.0);
     }
 }
 

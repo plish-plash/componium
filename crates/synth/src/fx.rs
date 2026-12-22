@@ -1,6 +1,6 @@
 //! Stereo effects and the mixer. All process in place.
 
-use crate::dsp::{pan, FilterMode, Smooth, Svf, TAU};
+use crate::dsp::{flush, pan, FilterMode, Smooth, Svf, TAU};
 
 /// A delay line with linear-interpolated reads.
 #[derive(Clone)]
@@ -31,7 +31,7 @@ impl DelayLine {
     #[inline]
     fn write(&mut self, x: f32) {
         self.pos = (self.pos + 1) % self.buf.len();
-        self.buf[self.pos] = x;
+        self.buf[self.pos] = flush(x);
     }
 
     fn clear(&mut self) {
@@ -171,8 +171,8 @@ impl Comb {
     #[inline]
     fn tick(&mut self, x: f32, feedback: f32, damp: f32) -> f32 {
         let out = self.buf[self.pos];
-        self.store = out * (1.0 - damp) + self.store * damp;
-        self.buf[self.pos] = x + self.store * feedback;
+        self.store = flush(out * (1.0 - damp) + self.store * damp);
+        self.buf[self.pos] = flush(x + self.store * feedback);
         self.pos = (self.pos + 1) % self.buf.len();
         out
     }
@@ -188,7 +188,7 @@ impl Allpass {
     #[inline]
     fn tick(&mut self, x: f32) -> f32 {
         let b = self.buf[self.pos];
-        self.buf[self.pos] = x + b * 0.5;
+        self.buf[self.pos] = flush(x + b * 0.5);
         self.pos = (self.pos + 1) % self.buf.len();
         b - x
     }

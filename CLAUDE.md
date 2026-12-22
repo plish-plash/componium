@@ -14,6 +14,8 @@ cargo check --manifest-path app/Cargo.toml      # the desktop app is a separate 
 cargo run --manifest-path app/Cargo.toml        # run the desktop app
 cargo run -p pm-engine --example dev_server     # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
 cargo run --release -p pm-engine --example render -- patch.pmpatch out.wav   # or out.mid; e.g. app/ui/patches/full-song.pmpatch
+                                                # prints the live CPU load; --profile adds time per sound node
+cargo run --release -p pm-synth --example bench # rack worst case, and a check that decaying tails don't hit denormals
 cargo fmt --all; cd app; cargo fmt --all          # default rustfmt settings, both workspaces; run before committing
 cargo clippy --workspace --all-targets          # keep at zero warnings (and `cargo clippy --all-targets` in app/)
 ```

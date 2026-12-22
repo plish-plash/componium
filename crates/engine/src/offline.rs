@@ -1,10 +1,38 @@
 //! Offline rendering: plays a patch through the built-in instruments faster than real
 //! time and returns the audio. MIDI outputs are ignored.
 
+use std::time::{Duration, Instant};
+
 use pm_synth::Rack;
 
+use crate::audition;
 use crate::engine::{Engine, LoopMode};
-use crate::graph::GraphDoc;
+use crate::graph::{module_id, GraphDoc};
+
+/// Where an offline render spent its time.
+#[derive(Clone, Debug, Default)]
+pub struct RenderStats {
+    /// Length of the audio rendered, in seconds.
+    pub audio_seconds: f64,
+    /// Evaluating the graph and scheduling notes (the scheduler thread's work live).
+    pub graph: Duration,
+    /// Rendering audio in the rack (the audio thread's work live).
+    pub audio: Duration,
+    /// Time in each sound node, by node id (with `profile`), most expensive first.
+    pub modules: Vec<(String, Duration)>,
+}
+
+impl RenderStats {
+    /// Share of one CPU core the rack would use playing live (audio time / audio length).
+    pub fn audio_load(&self) -> f64 {
+        self.audio.as_secs_f64() / self.audio_seconds.max(1e-9)
+    }
+
+    /// Share of one core for the graph and scheduling.
+    pub fn graph_load(&self) -> f64 {
+        self.graph.as_secs_f64() / self.audio_seconds.max(1e-9)
+    }
+}
 
 /// Renders the arrangement (or `bars` bars of a patch without one), plus `tail` seconds for releases and echoes, as
 /// interleaved stereo samples. `salt` picks what unlocked random nodes play: pass the live
@@ -17,8 +45,24 @@ pub fn render(
     sample_rate: u32,
     salt: u64,
 ) -> Vec<f32> {
+    render_with_stats(doc, bpm, bars, tail, sample_rate, salt, false).0
+}
+
+/// [`render`], also timing the graph and the audio separately, and each sound node when
+/// `profile` is set (which adds a little overhead of its own).
+pub fn render_with_stats(
+    doc: &GraphDoc,
+    bpm: f64,
+    bars: u32,
+    tail: f64,
+    sample_rate: u32,
+    salt: u64,
+    profile: bool,
+) -> (Vec<f32>, RenderStats) {
     const BLOCK: usize = 256;
     let sr = sample_rate as f64;
+    let mut stats = RenderStats::default();
+    let started = Instant::now();
     let mut engine = Engine::new();
     engine.synchronous = true;
     engine.set_graph(doc);
@@ -28,31 +72,56 @@ pub fn render(
     let length = engine.duration(bars);
     engine.set_salt(salt);
     engine.play(0.0, salt);
+    stats.graph += started.elapsed();
     // `play` starts the music 50 ms in; drop that lead-in from the output.
     let lead_in = 0.05;
     let total_frames = ((length + tail) * sr).ceil() as usize;
     let skip = (lead_in * sr).round() as usize;
 
     let mut rack = Rack::new(sample_rate as f32);
+    rack.set_profiling(profile);
     let mut out = vec![0.0f32; 2 * (total_frames + skip)];
     let mut frame = 0;
     let mut stopped = false;
     while frame < total_frames + skip {
         let t = frame as f64 / sr;
+        let started = Instant::now();
         if !stopped && t >= lead_in + length {
             engine.stop();
             stopped = true;
         }
         engine.poll(t);
-        for msg in engine.take_audio() {
+        let messages = engine.take_audio();
+        let scheduled = Instant::now();
+        stats.graph += scheduled - started;
+        for msg in messages {
             rack.handle(msg);
         }
         let n = BLOCK.min(total_frames + skip - frame);
         rack.render(t, &mut out[2 * frame..2 * (frame + n)]);
+        stats.audio += scheduled.elapsed();
         frame += n;
     }
     out.drain(..2 * skip);
-    out
+    stats.audio_seconds = out.len() as f64 / 2.0 / sr;
+    stats.modules = rack
+        .profile()
+        .iter()
+        .map(|&(id, spent)| {
+            let name = doc
+                .nodes
+                .iter()
+                .find(|n| module_id(&n.id) == id)
+                .map(|n| format!("{} ({})", n.id, n.kind))
+                .or_else(|| audition::preview_name(id).map(String::from))
+                .unwrap_or_else(|| format!("module {id:x}"));
+            (name, spent)
+        })
+        .collect();
+    stats
+        .modules
+        .sort_by_key(|(_, spent)| std::cmp::Reverse(*spent));
+    (out, stats)
 }
 
 #[cfg(test)]

@@ -53,8 +53,8 @@ The first build downloads and compiles Tauri, which takes a few minutes.
 Then:
 
 - **File ▾ › Examples** loads the demo patches: *Full song*, *Modal explorer*,
-  *Progression to pads*, *Full band*, *Plucked strings*, *Mallets*, *First species*,
-  *Chorale* (all on the built-in synths) and *Full band (MIDI)*. Press **Space** to play.
+  *Progression to pads*, *Full band*, *Plucked strings*, *Mallets*, *Game loop*,
+  *First species*, *Chorale* (all on the built-in synths) and *Full band (MIDI)*. Press **Space** to play.
 - **File ▾ › New song** starts from a template: drums, bass, pads and lead as groups,
   following one key and progression, with a short arrangement. **New empty patch** gives
   a blank canvas.

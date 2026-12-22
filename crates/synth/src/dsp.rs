@@ -13,6 +13,18 @@ pub fn db(x: f32) -> f32 {
     }
 }
 
+/// Zero for values too small to hear (below about -400 dB), so decaying feedback loops
+/// settle to exact silence instead of running on denormal numbers, which are many
+/// times slower to compute on most CPUs. Use it wherever a recursive state is written.
+#[inline]
+pub fn flush(x: f32) -> f32 {
+    if x.abs() < 1e-20 {
+        0.0
+    } else {
+        x
+    }
+}
+
 /// Coefficient for a one-pole smoother/decay reaching ~1/e after `seconds`.
 pub fn time_coef(seconds: f32, sample_rate: f32) -> f32 {
     if seconds <= 0.0 {
@@ -109,8 +121,8 @@ impl Svf {
         let v3 = x - self.ic2;
         let v1 = self.a1 * self.ic1 + self.a2 * v3;
         let v2 = self.ic2 + self.a2 * self.ic1 + self.a3 * v3;
-        self.ic1 = 2.0 * v1 - self.ic1;
-        self.ic2 = 2.0 * v2 - self.ic2;
+        self.ic1 = flush(2.0 * v1 - self.ic1);
+        self.ic2 = flush(2.0 * v2 - self.ic2);
         (v2, v1, x - self.k * v1 - v2)
     }
 
@@ -355,8 +367,8 @@ impl Biquad {
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
         let y = self.b0 * x + self.s1;
-        self.s1 = self.b1 * x - self.a1 * y + self.s2;
-        self.s2 = self.b2 * x - self.a2 * y;
+        self.s1 = flush(self.b1 * x - self.a1 * y + self.s2);
+        self.s2 = flush(self.b2 * x - self.a2 * y);
         y
     }
 
@@ -397,7 +409,7 @@ impl Smooth {
 
     #[inline]
     pub fn next(&mut self) -> f32 {
-        self.value = self.target + (self.value - self.target) * self.coef;
+        self.value = self.target + flush((self.value - self.target) * self.coef);
         self.value
     }
 }

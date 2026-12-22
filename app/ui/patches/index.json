@@ -26,6 +26,11 @@
     "file": "mallets.pmpatch"
   },
   {
+    "name": "Game loop",
+    "description": "Six gentle parts that loop and keep changing, for game background music: pad, bass, a harp-like arpeggio and a picked melody (String synths), marimba and light percussion, with a shared reverb and a limiter. Also the CPU benchmark patch.",
+    "file": "game-loop.pmpatch"
+  },
+  {
     "name": "First species",
     "description": "Fux's cantus firmus in D Dorian in the bass; the solver writes the soprano. Try other species, or switch rule groups off.",
     "file": "first-species.pmpatch"

@@ -14,7 +14,18 @@ use crate::value::Value;
 pub const SYNTH: u64 = 0x6175_6469_7469_6f01;
 /// Rack id of the preview drum kit, which plays rhythms.
 pub const DRUMS: u64 = 0x6175_6469_7469_6f02;
-const OUT: u64 = 0x6175_6469_7469_6f03;
+/// Rack id of the preview instruments' output.
+pub const OUT: u64 = 0x6175_6469_7469_6f03;
+
+/// A name for one of the preview modules, by rack id.
+pub fn preview_name(id: u64) -> Option<&'static str> {
+    match id {
+        SYNTH => Some("preview synth"),
+        DRUMS => Some("preview drums"),
+        OUT => Some("preview output"),
+        _ => None,
+    }
+}
 
 /// The longest audition, in bars.
 const MAX_BARS: u32 = 8;
