@@ -213,10 +213,12 @@ pub static WIND_SYNTH: NodeSpec = NodeSpec {
     title: "Wind synth",
     category: "Sound",
     help: "A breathy one-voice wind instrument: flute, shakuhachi, pan pipes or ocarina. Breath \
-           is the air around the tone and Tone its brightness (low for an ocarina); a Closed \
-           bore sounds hollow, like pan pipes. Chiff is the puff of a tongued attack. The \
-           newest note wins; with Legato on, overlapping notes slide into each other over \
-           Slide. Vibrato arrives after the attack, and Wander adds a player's unsteadiness.",
+           is the air in the sound, and Noise width how widely it spreads around each harmonic \
+           (low is focused and pitched, high is airy). Tone is the brightness (low for an \
+           ocarina); a Closed bore sounds hollow, like pan pipes. Chiff is the overblown start of \
+           a tongued note. The newest note wins; with Legato on, overlapping notes slide into \
+           each other over Slide. Vibrato arrives after the attack, and Wander adds a player's \
+           unsteadiness.",
     inputs: NOTES_IN,
     outputs: AUDIO_PORT,
     params: &[
@@ -228,9 +230,10 @@ pub static WIND_SYNTH: NodeSpec = NodeSpec {
                 default: "Open",
             },
         },
-        num("breath", "Breath %", 0.0, 100.0, 1.0, 35.0),
+        num("breath", "Breath %", 0.0, 100.0, 1.0, 50.0),
+        num("width", "Noise width %", 0.0, 100.0, 1.0, 50.0),
         num("tone", "Tone %", 0.0, 100.0, 1.0, 40.0),
-        num("chiff", "Chiff %", 0.0, 100.0, 1.0, 40.0),
+        num("chiff", "Chiff %", 0.0, 100.0, 1.0, 50.0),
         log("attack", "Attack ms", 5.0, 3000.0, 80.0),
         log("release", "Release ms", 5.0, 5000.0, 150.0),
         num("slide", "Slide ms", 0.0, 1000.0, 5.0, 80.0),
@@ -581,6 +584,7 @@ pub fn build(kind: &str, p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         "wind_synth" => (
             ModuleKind::Wind(WindParams {
                 breath: pct(p, "breath"),
+                width: pct(p, "width"),
                 tone: pct(p, "tone"),
                 chiff: pct(p, "chiff"),
                 attack: (p.number("attack") / 1000.0) as f32,

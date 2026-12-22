@@ -1,9 +1,12 @@
 //! A wind synth: one breath-driven voice for flutes, shakuhachi, pan pipes and ocarina.
 //!
-//! The tone is a few harmonics of a sine, brighter as the breath gets stronger; the breath
-//! itself is noise, part of it tuned to the note (the breathy halo around a flute's pitch)
-//! and part broad (air). At low breath the noise leads and the tone follows, so a slow
-//! attack starts as air before the note speaks. A chiff of noise marks tongued attacks.
+//! The tone is a few harmonics of a sine, brighter as the breath gets stronger. The breath
+//! is noise that pulses once per period of the tone (as the jet does in a real flute,
+//! which makes the ear hear it as part of the note rather than beside it) and then rings
+//! through the bore: a short feedback delay tuned to the note, so the noise gathers
+//! around every harmonic. At low breath the noise leads and the tone follows, so a slow
+//! attack starts as air before the note speaks. A tongued attack overblows for a moment:
+//! the upper harmonics speak first, with a puff through the bore.
 //!
 //! The voice is monophonic, like the instrument: the newest note wins, and with Legato on
 //! overlapping notes slide into each other without a new attack.
@@ -17,7 +20,12 @@ const CONTROL_RATE: usize = 16;
 /// The voice goes idle once the breath falls below this.
 const SILENT: f32 = 1e-4;
 /// How long the chiff lasts (time to 1/e), in seconds.
-const CHIFF_TIME: f32 = 0.025;
+const CHIFF_TIME: f32 = 0.03;
+/// The bore's delay line (a power of two): room for one period down to 20 Hz at 96 kHz.
+const BORE: usize = 8192;
+/// The bore's loop low-pass coefficient, and its delay in samples (taken off the loop).
+const BORE_LP: f32 = 0.7;
+const BORE_LP_DELAY: f32 = (1.0 - BORE_LP) / BORE_LP;
 /// Instrument vibrato starts this long into a tongued note, then fades in.
 const VIBRATO_DELAY: f32 = 0.3;
 const VIBRATO_FADE: f32 = 0.4;
@@ -38,9 +46,12 @@ pub enum Bore {
 pub struct WindParams {
     /// How much breath noise there is around the tone.
     pub breath: f32,
+    /// How widely the breath spreads around each harmonic: focused and pitched (0) to
+    /// airy (1).
+    pub width: f32,
     /// Harmonic richness: a near-pure ocarina (0) to a bright, edgy flute (1).
     pub tone: f32,
-    /// The noise burst on a tongued attack.
+    /// The overblown start of a tongued attack.
     pub chiff: f32,
     pub attack: f32,
     pub release: f32,
@@ -60,9 +71,10 @@ pub struct WindParams {
 impl Default for WindParams {
     fn default() -> Self {
         WindParams {
-            breath: 0.35,
+            breath: 0.5,
+            width: 0.5,
             tone: 0.4,
-            chiff: 0.4,
+            chiff: 0.5,
             attack: 0.08,
             release: 0.15,
             slide: 0.08,
@@ -115,12 +127,14 @@ pub struct WindSynth {
     tongue_level: f32,
     tongue_coef: f32,
 
-    // Noise and its filters.
+    // Noise, the bore it rings through, and a little direct air.
     noise: Noise,
-    tuned: Svf,
-    tuned_gain: f32,
+    bore: Vec<f32>,
+    bore_write: usize,
+    /// The loop delay in samples, and the loop's filter state.
+    bore_delay: f32,
+    bore_lp: f32,
     air: Svf,
-    chiff_filter: Svf,
     /// Low-passed noise that roughens the tone's level.
     jitter: f32,
 
@@ -164,10 +178,11 @@ impl WindSynth {
             tongue_level: 0.0,
             tongue_coef: time_coef(0.004, sr),
             noise: Noise::seeded(0x0b1e_55ed),
-            tuned: Svf::default(),
-            tuned_gain: 0.0,
+            bore: vec![0.0; BORE],
+            bore_write: 0,
+            bore_delay: 100.0,
+            bore_lp: 0.0,
             air,
-            chiff_filter: Svf::default(),
             jitter: 0.0,
             since: 0.0,
             vibrato_phase: 0.0,
@@ -258,7 +273,7 @@ impl WindSynth {
         self.target = 0.3 + 0.7 * vel;
         self.vel_target = vel;
         // A finger landing makes a faint click.
-        self.chiff = self.chiff.max(0.15 * self.params.chiff.clamp(0.0, 1.0));
+        self.chiff = self.chiff.max(0.1 * self.params.chiff.clamp(0.0, 1.0));
     }
 
     fn release(&mut self) {
@@ -311,15 +326,13 @@ impl WindSynth {
             let w = TAU * freq / self.sr;
             self.rot_cos = w.cos();
             self.rot_sin = w.sin();
-            // The tuned breath: a band around the note, normalized so its level doesn't
-            // depend on pitch (noise power grows with the bandwidth, which is freq / Q).
-            // Narrow (Q about 8), so even a lot of it reads as pitch rather than hiss.
-            let res = 0.96;
-            self.tuned.set(freq, res, self.sr);
-            let q = 1.0 / (2.0 - 1.95 * res);
-            self.tuned_gain = (self.sr * q / freq).sqrt() * 0.25;
-            self.chiff_filter
-                .set((freq * 3.0).clamp(800.0, 7000.0), 0.3, self.sr);
+            // One period for an open bore; half, with the feedback inverted, for a
+            // closed one, which then resonates on the odd harmonics only.
+            let period = match p.bore {
+                Bore::Open => self.sr / freq,
+                Bore::Closed => self.sr / (2.0 * freq),
+            };
+            self.bore_delay = (period - BORE_LP_DELAY).clamp(2.0, (BORE - 2) as f32);
         }
         // Keep the phasor on the unit circle.
         let g = 1.5 - 0.5 * (self.s * self.s + self.c * self.c);
@@ -348,6 +361,23 @@ impl WindSynth {
         let wander = p.wander.clamp(0.0, 1.0);
         let dt = CONTROL_RATE as f32 / self.sr;
         let jitter_k = 1.0 - (-TAU * 300.0 / self.sr).exp();
+        // The bore's feedback: from 0.98 (narrow peaks at each harmonic) down to 0.5, with
+        // its output scaled so the breath's level doesn't depend on the width.
+        let width = p.width.clamp(0.0, 1.0);
+        let feedback = 1.0 - 0.02 * 25f32.powf(width);
+        let feedback = match p.bore {
+            Bore::Open => feedback,
+            Bore::Closed => -feedback,
+        };
+        // (The loop's low-pass takes more from narrow peaks, hence the correction, which
+        // keeps the breath within about a decibel across the range; measured.)
+        let bore_gain = (1.0 - feedback * feedback).sqrt() * 10f32.powf((3.9 - 7.7 * width) / 20.0);
+        // At 100% the breath is about 8 dB under the tone.
+        let amount = 0.64 * breath;
+        let (delay_whole, delay_frac) = (
+            self.bore_delay.floor() as usize,
+            self.bore_delay - self.bore_delay.floor(),
+        );
         for chunk in out.chunks_mut(CONTROL_RATE) {
             self.update(dt);
             let vib = (TAU * self.vibrato_phase).sin() * self.vibrato_depth();
@@ -384,33 +414,45 @@ impl WindSynth {
 
                 let n = self.noise.next();
                 self.jitter += jitter_k * (n - self.jitter);
-                let tuned = self.tuned.tick(n).1 * self.tuned_gain;
                 let air = self.air.tick(n).1;
-                // The chiff stops outright once inaudible, so it never decays into
-                // denormals, and its filter rests until the next one.
-                let chiff = if self.chiff > 0.0 {
-                    let c = self.chiff_filter.tick(n).1 * self.chiff;
+                // The chiff: the upper harmonics speak first, and a puff goes through the
+                // bore. It stops outright once inaudible, so it never decays into denormals.
+                let chiff = self.chiff;
+                if chiff > 0.0 {
                     self.chiff *= self.chiff_coef;
                     if self.chiff < 1e-6 {
                         self.chiff = 0.0;
                     }
-                    c
-                } else {
-                    0.0
+                }
+                let overblow = match p.bore {
+                    Bore::Open => 0.6 * h2 + 0.3 * h3,
+                    Bore::Closed => 0.6 * h3 + 0.3 * h5,
                 };
 
                 // The tone speaks as the square of the breath, so noise leads it in.
                 let e = self.env * swell;
-                // More breath adds noise without taking much tone away: at 100% the
-                // tuned noise is about 2 dB under the tone and the air 15 dB under.
-                let voiced = harmonics * (1.0 + 2.0 * breath * self.jitter) * (1.0 - 0.15 * breath);
-                let breathy = breath * (0.5 * tuned + 0.6 * air);
-                *sample = 0.5 * (e * e * voiced + e * breathy) + 1.5 * chiff;
+                // The jet's noise pulses once a period, peaking with the tone.
+                let pulse = 0.5 + 0.5 * c;
+                let jet = n * (0.3 + 1.4 * pulse * pulse) * (amount * e + chiff);
+                // Through the bore (linear interpolation reads the fractional delay).
+                let read = |k: usize| self.bore[(self.bore_write + BORE - k) & (BORE - 1)];
+                let a = read(delay_whole);
+                let delayed = a + delay_frac * (read(delay_whole + 1) - a);
+                self.bore_lp += BORE_LP * (delayed - self.bore_lp);
+                let ring = crate::dsp::flush(jet + feedback * self.bore_lp);
+                self.bore[self.bore_write] = ring;
+                self.bore_write = (self.bore_write + 1) & (BORE - 1);
+
+                let voiced = harmonics * (1.0 + breath * self.jitter);
+                let breathy = ring * bore_gain + 0.15 * amount * e * air;
+                *sample = 0.5 * (e * e * voiced + breathy) + 0.5 * chiff * overblow;
             }
         }
         if self.released && self.env < SILENT && self.chiff < SILENT {
             self.active = false;
             self.env = 0.0;
+            self.bore.fill(0.0);
+            self.bore_lp = 0.0;
         }
         let gain = p.level;
         for s in out.iter_mut() {
@@ -642,6 +684,45 @@ mod tests {
         let y = render(&mut quiet, 0.4);
         assert!(early > 3.0 * rms(&y[..480]), "chiff at the attack");
         assert!((rms(&x[SR as usize / 4..]) - rms(&y[SR as usize / 4..])).abs() < 0.01);
+    }
+
+    #[test]
+    fn breath_rings_on_the_harmonics() {
+        // The breath alone: the same synth with and without it (same noise), subtracted.
+        let breath_of = |bore: Bore| {
+            let p = WindParams {
+                bore,
+                width: 0.0,
+                ..steady()
+            };
+            let run = |breath: f32| {
+                let mut s = WindSynth::new(WindParams { breath, ..p }, SR);
+                s.note(&on(1, 200.0));
+                render(&mut s, 1.0)[SR as usize / 2..].to_vec()
+            };
+            let (with, without) = (run(1.0), run(0.0));
+            let d: Vec<f32> = with.iter().zip(&without).map(|(a, b)| a - b).collect();
+            d
+        };
+        let level = |x: &[f32], f: f32| {
+            let (mut re, mut im) = (0.0f32, 0.0f32);
+            for (i, &v) in x.iter().enumerate() {
+                let ph = TAU * f * i as f32 / SR;
+                re += v * ph.cos();
+                im += v * ph.sin();
+            }
+            (re * re + im * im).sqrt()
+        };
+        let open = breath_of(Bore::Open);
+        assert!(
+            level(&open, 400.0) > 4.0 * level(&open, 500.0),
+            "open: on the 2nd harmonic"
+        );
+        let closed = breath_of(Bore::Closed);
+        assert!(
+            level(&closed, 600.0) > 4.0 * level(&closed, 400.0),
+            "closed: odd only"
+        );
     }
 
     #[test]
