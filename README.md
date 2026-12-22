@@ -71,7 +71,9 @@ The examples play through the built-in instruments on your default audio output.
 - Port colors: scale (teal), chord (amber), rhythm (pink), notes (blue), audio (lime
   triangles), control (violet triangles). A chord wired into a scale input is converted
   automatically (shown with a badge on the wire). Sound chains run instrument → effects →
-  Mixer → Audio out.
+  Mixer → Audio out. A Mixer's **Send** output carries each channel at its send level, so
+  one fully wet reverb (Mix 100%) can serve every part; bring it back on a second Mixer
+  with the main mix, and end the chain with a **Limiter** so nothing clips.
 - Nodes are compact: a title, ports, and a red ! when something is wrong. Select one to see
   everything about it in the **inspector** on the right (I shows or hides it): its help,
   problems, a live preview of its output and all its settings.
@@ -292,7 +294,7 @@ handy for working on the editor.
 | Path | What it is |
 | --- | --- |
 | `crates/theory` (`pm-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading. No dependencies; builds without `std`. |
-| `crates/synth` (`pm-synth`) | Built-in sound: poly and mono subtractive synths, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, mixer, and the rack that wires them together. No dependencies. |
+| `crates/synth` (`pm-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
 | `crates/counterpoint` (`pm-counterpoint`) | The counterpoint solver: species rhythms, the rule set, beam search with local improvement, and explanations (which rules each note bends, and the next-best note). Depends only on `pm-theory`. |
 | `crates/engine` (`pm-engine`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the three crates above. |
 | `crates/cli` (`pm`) | Command-line theory demo that writes MIDI files. |

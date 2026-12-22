@@ -48,7 +48,7 @@ pub fn with_preview(mut rack: RackDesc) -> RackDesc {
         ModuleDesc {
             id: OUT,
             kind: ModuleKind::Output { level: 0.8 },
-            inputs: vec![Some(SYNTH), Some(DRUMS)],
+            inputs: vec![Some((SYNTH, 0)), Some((DRUMS, 0))],
         },
     ]);
     rack

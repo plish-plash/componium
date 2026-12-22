@@ -244,7 +244,8 @@ impl Reverb {
         let damp = p.damping.clamp(0.0, 1.0) * 0.4;
         let wet1 = p.mix * (p.width / 2.0 + 0.5) * 3.0;
         let wet2 = p.mix * ((1.0 - p.width) / 2.0) * 3.0;
-        let dry = 1.0 - p.mix * 0.5;
+        // At 100% the output is all reverb, for use on a send.
+        let dry = 1.0 - p.mix;
         for (xl, xr) in l.iter_mut().zip(r.iter_mut()) {
             let input = (*xl + *xr) * 0.015;
             let mut out = [0.0f32; 2];
@@ -423,12 +424,17 @@ pub fn drive(l: &mut [f32], r: &mut [f32], p: DriveParams) {
 
 // ---- Mixer -------------------------------------------------------------------------
 
+/// Inputs on a mixer.
+pub const MIXER_CHANNELS: usize = 8;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChannelParams {
     /// Linear gain.
     pub level: f32,
     /// -1..1
     pub pan: f32,
+    /// Linear gain into the mixer's send output, after level and pan.
+    pub send: f32,
 }
 
 impl Default for ChannelParams {
@@ -436,6 +442,7 @@ impl Default for ChannelParams {
         ChannelParams {
             level: 1.0,
             pan: 0.0,
+            send: 0.0,
         }
     }
 }
@@ -552,6 +559,7 @@ mod tests {
             ChannelParams {
                 level: 0.5,
                 pan: 0.0,
+                send: 0.0,
             },
         );
         assert_eq!(ol, vec![0.5; 4]);
@@ -565,6 +573,7 @@ mod tests {
             ChannelParams {
                 level: 1.0,
                 pan: -1.0,
+                send: 0.0,
             },
         );
         assert!(or[0].abs() < 1e-6 && (ol[0] - 1.0).abs() < 1e-6);

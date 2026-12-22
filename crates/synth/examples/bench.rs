@@ -26,22 +26,22 @@ fn main() {
             ModuleDesc {
                 id: 3,
                 kind: ModuleKind::Chorus(ChorusParams::default()),
-                inputs: vec![Some(1)],
+                inputs: vec![Some((1, 0))],
             },
             ModuleDesc {
                 id: 4,
                 kind: ModuleKind::Delay(DelayParams::default()),
-                inputs: vec![Some(3)],
+                inputs: vec![Some((3, 0))],
             },
             ModuleDesc {
                 id: 5,
                 kind: ModuleKind::Reverb(ReverbParams::default()),
-                inputs: vec![Some(4), Some(2)],
+                inputs: vec![Some((4, 0)), Some((2, 0))],
             },
             ModuleDesc {
                 id: 6,
                 kind: ModuleKind::Output { level: 0.8 },
-                inputs: vec![Some(5)],
+                inputs: vec![Some((5, 0))],
             },
         ],
     }));

@@ -474,7 +474,14 @@ impl Graph {
                 .iter()
                 .zip(&node.inputs)
                 .filter(|(spec, _)| spec.ty == PortType::Audio)
-                .map(|(_, slot)| slot.map(|(src, _)| module_id(&self.nodes[src].id)))
+                .map(|(_, slot)| {
+                    slot.map(|(src, out)| {
+                        // The rack numbers a module's audio outputs only.
+                        let outputs = &self.nodes[src].spec.outputs[..out];
+                        let index = outputs.iter().filter(|o| o.ty == PortType::Audio).count();
+                        (module_id(&self.nodes[src].id), index)
+                    })
+                })
                 .collect();
             modules.push(ModuleDesc {
                 id: module_id(&node.id),
@@ -1553,6 +1560,41 @@ pub(crate) mod tests {
         );
         let cc = &r.previews.iter().find(|p| p.0 == "cc").unwrap().1;
         assert!(cc.ends_with("= 5"), "{cc}");
+    }
+
+    #[test]
+    fn mixer_send_reaches_the_rack_as_its_second_output() {
+        let doc = GraphDoc {
+            nodes: vec![
+                node("s", "string_synth", &[]),
+                node("m", "mixer", &[("send_a", ParamValue::Number(-6.0))]),
+                node("v", "fx_reverb", &[("mix", ParamValue::Number(100.0))]),
+                node("l", "fx_limiter", &[]),
+                node("o", "audio_out", &[]),
+                node("o2", "audio_out", &[]),
+            ],
+            wires: vec![
+                wire("s", "audio", "m", "a"),
+                wire("m", "audio", "l", "audio"),
+                wire("m", "send", "v", "audio"),
+                wire("l", "audio", "o", "audio"),
+                wire("v", "audio", "o2", "audio"),
+            ],
+            ..Default::default()
+        };
+        let g = Graph::compile(&doc);
+        assert!(g.issues().is_empty(), "{:?}", g.issues());
+        let rack = g.rack_desc();
+        let module = |id: &str| rack.modules.iter().find(|m| m.id == module_id(id)).unwrap();
+        assert_eq!(module("v").inputs, vec![Some((module_id("m"), 1))]);
+        assert_eq!(module("l").inputs, vec![Some((module_id("m"), 0))]);
+        match module("m").kind {
+            ModuleKind::Mixer(ch) => {
+                assert!((ch[0].send - 0.501).abs() < 0.01);
+                assert_eq!(ch[1].send, 0.0);
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
     #[test]

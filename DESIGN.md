@@ -127,7 +127,7 @@ A project is one graph organized into a harmonic context, a set of parts, and an
 | Pads | Harmonic context | Voice (4 notes, G3–G5) → Voice lead → Play chords | Poly synth → Chorus |
 | Lead | Harmonic context | Euclidean → Arpeggiator → Select, driven by a Section control (plays in A and B) | Poly synth → Delay |
 
-The parts meet in a Mixer → Reverb → Audio out. Each group exposes its key settings (◆) on its face, such as the drum patterns and the bass's notes per bar.
+The parts meet in a Mixer whose Send output feeds a shared, fully wet Reverb; a second Mixer brings the main mix and the reverb return together into a Limiter → Audio out. Each group exposes its key settings (◆) on its face, such as the drum patterns and the bass's notes per bar.
 
 **Arrangement.** The timeline is a list of named sections (Intro 8 bars, A 16, B 16, A 16, Outro 8). Each section can set its own tempo and override any node parameter, which covers key and progression through the key's Scale node and the Progression; the meter is one for the whole song in v1. An "Edit section only" toggle sends parameter edits to the selected section, and overridden parameters are marked on the nodes. Select nodes (notes, rhythm, chords, scale) pass on one of their inputs by number; a Section control, which gives each named section a value, drives that number to pick different inputs per section, for example a busier drum pattern in B. Each distinct set of overrides compiles to its own graph, and every section is evaluated in its own time from bar 1. Under the sections, each part has a lane with an overview of its notes, which expands into a piano roll or staff; the timeline zooms and scrolls.
 
@@ -145,8 +145,9 @@ Every part ends in an output node, and each part chooses independently between t
 - Mono synth with glide and legato, for bass and lead.
 - String synth: 16 plucked-string voices (extended Karplus-Strong), tuned exactly through a fractional-delay allpass. Hardness and pick position shape the pluck, Decay sets a per-note T60, Damping how fast it darkens, Mute how quickly a note-off stops it; an optional attack bend and a resonant body (small, medium or large).
 - Drum synth: synthesized kick, snare, clap, hats, toms, cymbals, rim, cowbell and shaker on General MIDI keys; no samples required.
-- Effects as nodes: filter (low, high or band-pass), drive, chorus, tempo-synced delay (ping-pong) and reverb.
-- Mixer: four inputs, each with level and pan. Several Audio out nodes are added together.
+- Effects as nodes: filter (low, high or band-pass), drive, chorus, tempo-synced delay (ping-pong), reverb (fully wet at Mix 100%), a three-band EQ (low shelf, peak, high shelf), a soft-knee compressor and a brickwall limiter that looks 5 ms ahead.
+- Mixer: eight inputs, each with level, pan and a post-fader send. Its Send output is a second audio output carrying the sends, for one shared effect; the rack addresses a module's outputs by index, so any sound node could have several. Several Audio out nodes are added together.
+- Mastering stops at the limiter: loudness normalization and ducking under dialogue or effects belong to whatever plays the music (a game's own mixer).
 - A preview instrument for auditioning, always present.
 
 **MIDI out**

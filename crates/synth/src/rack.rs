@@ -10,8 +10,9 @@ use std::mem::{discriminant, Discriminant};
 use crate::drums::{DrumKit, DrumParams};
 use crate::fx::{
     self, ChannelParams, Chorus, ChorusParams, Delay, DelayParams, DriveParams, FilterFx,
-    FilterParams, Reverb, ReverbParams,
+    FilterParams, Reverb, ReverbParams, MIXER_CHANNELS,
 };
+use crate::master::{Compressor, CompressorParams, Eq, EqParams, Limiter, LimiterParams};
 use crate::string::{StringParams, StringSynth};
 use crate::synth::{MonoParams, MonoSynth, PolySynth, SynthParams};
 use crate::NoteEvent;
@@ -42,12 +43,16 @@ pub enum ModuleKind {
     Mono(SynthParams, MonoParams),
     Drums(DrumParams),
     String(StringParams),
-    Mixer([ChannelParams; 4]),
+    /// Outputs the mix, then the send bus.
+    Mixer([ChannelParams; MIXER_CHANNELS]),
     Filter(FilterParams),
     Delay(DelayParams),
     Reverb(ReverbParams),
     Chorus(ChorusParams),
     Drive(DriveParams),
+    Eq(EqParams),
+    Compressor(CompressorParams),
+    Limiter(LimiterParams),
     /// Sends its input to the speakers, with a linear gain.
     Output {
         level: f32,
@@ -64,6 +69,14 @@ impl ModuleKind {
                 | ModuleKind::String(_)
         )
     }
+
+    /// How many stereo outputs the module has.
+    pub fn outputs(&self) -> usize {
+        match self {
+            ModuleKind::Mixer(_) => 2,
+            _ => 1,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -71,8 +84,8 @@ pub struct ModuleDesc {
     /// Stable id (a hash of the node id), so events and state follow the node across edits.
     pub id: u64,
     pub kind: ModuleKind,
-    /// The module feeding each audio input, by id.
-    pub inputs: Vec<Option<u64>>,
+    /// What feeds each audio input: a module id and which of its outputs.
+    pub inputs: Vec<Option<(u64, usize)>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -100,12 +113,15 @@ enum Proc {
     Mono(Box<MonoSynth>),
     Drums(Box<DrumKit>),
     String(Box<StringSynth>),
-    Mixer([ChannelParams; 4]),
+    Mixer([ChannelParams; MIXER_CHANNELS]),
     Filter(Box<FilterFx>),
     Delay(Box<Delay>),
     Reverb(Box<Reverb>),
     Chorus(Box<Chorus>),
     Drive(DriveParams),
+    Eq(Box<Eq>),
+    Compressor(Box<Compressor>),
+    Limiter(Box<Limiter>),
     Output(f32),
 }
 
@@ -122,6 +138,9 @@ impl Proc {
             ModuleKind::Reverb(p) => Proc::Reverb(Box::new(Reverb::new(*p, sr))),
             ModuleKind::Chorus(p) => Proc::Chorus(Box::new(Chorus::new(*p, sr))),
             ModuleKind::Drive(p) => Proc::Drive(*p),
+            ModuleKind::Eq(p) => Proc::Eq(Box::new(Eq::new(*p, sr))),
+            ModuleKind::Compressor(p) => Proc::Compressor(Box::new(Compressor::new(*p, sr))),
+            ModuleKind::Limiter(p) => Proc::Limiter(Box::new(Limiter::new(*p, sr))),
             ModuleKind::Output { level } => Proc::Output(*level),
         }
     }
@@ -138,6 +157,9 @@ impl Proc {
             (Proc::Reverb(r), ModuleKind::Reverb(p)) => r.set_params(*p),
             (Proc::Chorus(c), ModuleKind::Chorus(p)) => c.set_params(*p),
             (Proc::Drive(d), ModuleKind::Drive(p)) => *d = *p,
+            (Proc::Eq(e), ModuleKind::Eq(p)) => e.set_params(*p),
+            (Proc::Compressor(c), ModuleKind::Compressor(p)) => c.set_params(*p),
+            (Proc::Limiter(l), ModuleKind::Limiter(p)) => l.set_params(*p),
             (Proc::Output(l), ModuleKind::Output { level }) => *l = *level,
             _ => {}
         }
@@ -168,7 +190,8 @@ struct Slot {
     id: u64,
     kind: Discriminant<ModuleKind>,
     proc: Proc,
-    inputs: Vec<Option<usize>>,
+    /// What feeds each input: a slot index and which of its outputs.
+    inputs: Vec<Option<(usize, usize)>>,
 }
 
 #[derive(Clone)]
@@ -191,7 +214,8 @@ pub struct Rack {
     bpm: f64,
     slots: Vec<Slot>,
     order: Vec<usize>,
-    bufs: Vec<Stereo>,
+    /// Each slot's output buffers.
+    bufs: Vec<Vec<Stereo>>,
     queue: VecDeque<TimedEvent>,
     sets: VecDeque<TimedSet>,
     scratch: Vec<f32>,
@@ -304,7 +328,11 @@ impl Rack {
             slot.inputs = m
                 .inputs
                 .iter()
-                .map(|i| i.and_then(|id| desc.modules.iter().position(|o| o.id == id)))
+                .map(|i| {
+                    let (id, out) = (*i)?;
+                    let src = desc.modules.iter().position(|o| o.id == id)?;
+                    (out < desc.modules[src].kind.outputs()).then_some((src, out))
+                })
                 .collect();
         }
         // Topological order; modules in a feedback loop are left out.
@@ -318,7 +346,7 @@ impl Rack {
         while let Some(i) = ready.pop() {
             order.push(i);
             for (j, s) in slots.iter().enumerate() {
-                for &src in s.inputs.iter().flatten() {
+                for &(src, _) in s.inputs.iter().flatten() {
                     if src == i {
                         indegree[j] -= 1;
                         if indegree[j] == 0 {
@@ -330,7 +358,11 @@ impl Rack {
         }
         self.slots = slots;
         self.order = order;
-        self.bufs = vec![Stereo::new(); n];
+        self.bufs = desc
+            .modules
+            .iter()
+            .map(|m| vec![Stereo::new(); m.kind.outputs()])
+            .collect();
     }
 
     /// Renders interleaved stereo starting at `start` seconds on the shared clock.
@@ -364,8 +396,8 @@ impl Rack {
             for (i, slot) in self.slots.iter().enumerate() {
                 if matches!(slot.proc, Proc::Output(_)) && self.order.contains(&i) {
                     for k in 0..n {
-                        l[k] += self.bufs[i].l[k];
-                        r[k] += self.bufs[i].r[k];
+                        l[k] += self.bufs[i][0].l[k];
+                        r[k] += self.bufs[i][0].r[k];
                     }
                 }
             }
@@ -381,15 +413,36 @@ impl Rack {
     fn process_block(&mut self, n: usize) {
         for oi in 0..self.order.len() {
             let i = self.order[oi];
-            let mut buf = std::mem::replace(
-                &mut self.bufs[i],
-                Stereo {
-                    l: Vec::new(),
-                    r: Vec::new(),
-                },
-            );
-            let (l, r) = (&mut buf.l[..n], &mut buf.r[..n]);
+            let mut bufs = std::mem::take(&mut self.bufs[i]);
             let slot = &mut self.slots[i];
+            let input = |(src, out): (usize, usize)| &self.bufs[src][out];
+            if let Proc::Mixer(channels) = &slot.proc {
+                let (main, rest) = bufs.split_at_mut(1);
+                let (main, send) = (&mut main[0], &mut rest[0]);
+                for b in [&mut *main, &mut *send] {
+                    b.l[..n].fill(0.0);
+                    b.r[..n].fill(0.0);
+                }
+                for (k, src) in slot.inputs.iter().enumerate().take(MIXER_CHANNELS) {
+                    let Some(src) = *src else { continue };
+                    let b = input(src);
+                    let ch = channels[k];
+                    let (ml, mr) = (&mut main.l[..n], &mut main.r[..n]);
+                    fx::mix_into(ml, mr, &b.l[..n], &b.r[..n], ch);
+                    if ch.send > 0.0 {
+                        let to_send = ChannelParams {
+                            level: ch.level * ch.send,
+                            ..ch
+                        };
+                        let (sl, sr) = (&mut send.l[..n], &mut send.r[..n]);
+                        fx::mix_into(sl, sr, &b.l[..n], &b.r[..n], to_send);
+                    }
+                }
+                self.bufs[i] = bufs;
+                continue;
+            }
+            let buf = &mut bufs[0];
+            let (l, r) = (&mut buf.l[..n], &mut buf.r[..n]);
             match &mut slot.proc {
                 Proc::Poly(s) => {
                     s.render(&mut self.scratch[..n]);
@@ -407,21 +460,11 @@ impl Rack {
                     l.copy_from_slice(&self.scratch[..n]);
                     r.copy_from_slice(&self.scratch[..n]);
                 }
-                Proc::Mixer(channels) => {
-                    l.fill(0.0);
-                    r.fill(0.0);
-                    for (k, input) in slot.inputs.iter().enumerate().take(4) {
-                        if let Some(src) = *input {
-                            let b = &self.bufs[src];
-                            fx::mix_into(l, r, &b.l[..n], &b.r[..n], channels[k]);
-                        }
-                    }
-                }
                 other => {
                     l.fill(0.0);
                     r.fill(0.0);
-                    for src in slot.inputs.iter().flatten() {
-                        let b = &self.bufs[*src];
+                    for &src in slot.inputs.iter().flatten() {
+                        let b = input(src);
                         for k in 0..n {
                             l[k] += b.l[k];
                             r[k] += b.r[k];
@@ -433,6 +476,9 @@ impl Rack {
                         Proc::Reverb(rv) => rv.process(l, r),
                         Proc::Chorus(c) => c.process(l, r),
                         Proc::Drive(p) => fx::drive(l, r, *p),
+                        Proc::Eq(e) => e.process(l, r),
+                        Proc::Compressor(c) => c.process(l, r),
+                        Proc::Limiter(lim) => lim.process(l, r),
                         Proc::Output(level) => {
                             for x in l.iter_mut().chain(r.iter_mut()) {
                                 *x *= *level;
@@ -442,7 +488,7 @@ impl Rack {
                     }
                 }
             }
-            self.bufs[i] = buf;
+            self.bufs[i] = bufs;
         }
     }
 }
@@ -475,12 +521,12 @@ mod tests {
                 ModuleDesc {
                     id: 2,
                     kind: ModuleKind::Reverb(ReverbParams::default()),
-                    inputs: vec![Some(1)],
+                    inputs: vec![Some((1, 0))],
                 },
                 ModuleDesc {
                     id: 3,
                     kind: ModuleKind::Output { level: 1.0 },
-                    inputs: vec![Some(2)],
+                    inputs: vec![Some((2, 0))],
                 },
             ],
         }
@@ -605,14 +651,15 @@ mod tests {
                         [ChannelParams {
                             level: 0.0,
                             pan: 0.0,
-                        }; 4],
+                            send: 1.0,
+                        }; MIXER_CHANNELS],
                     ),
-                    inputs: vec![Some(1), None, None, None],
+                    inputs: vec![Some((1, 0)), None, None, None],
                 },
                 ModuleDesc {
                     id: 3,
                     kind: ModuleKind::Output { level: 1.0 },
-                    inputs: vec![Some(2)],
+                    inputs: vec![Some((2, 0))],
                 },
             ],
         };
@@ -636,6 +683,94 @@ mod tests {
             out.iter().all(|x| *x == 0.0),
             "a muted mixer channel passes nothing"
         );
+    }
+
+    /// Drums into a mixer whose channel A has `level` and `send`; the mix goes to one
+    /// output and the send to another, through a fully wet reverb when `verb` is set.
+    fn send_rack(level: f32, send: f32, verb: bool) -> Rack {
+        let ch = ChannelParams {
+            level,
+            pan: 0.0,
+            send,
+        };
+        let mut modules = vec![
+            ModuleDesc {
+                id: 1,
+                kind: ModuleKind::Drums(DrumParams::default()),
+                inputs: vec![],
+            },
+            ModuleDesc {
+                id: 2,
+                kind: ModuleKind::Mixer([ch; MIXER_CHANNELS]),
+                inputs: vec![Some((1, 0))],
+            },
+            ModuleDesc {
+                id: 3,
+                kind: ModuleKind::Output { level: 1.0 },
+                inputs: vec![Some((2, 0))],
+            },
+            ModuleDesc {
+                id: 5,
+                kind: ModuleKind::Output { level: 1.0 },
+                inputs: vec![Some((if verb { 4 } else { 2 }, if verb { 0 } else { 1 }))],
+            },
+        ];
+        if verb {
+            modules.push(ModuleDesc {
+                id: 4,
+                kind: ModuleKind::Reverb(ReverbParams {
+                    mix: 1.0,
+                    ..Default::default()
+                }),
+                inputs: vec![Some((2, 1))],
+            });
+        }
+        let mut rack = Rack::new(SR);
+        rack.handle(AudioMsg::Rack(RackDesc { modules }));
+        rack.handle(AudioMsg::Events(vec![TimedEvent {
+            at: 0.0,
+            module: 1,
+            event: NoteEvent::On {
+                id: 0,
+                freq: 0.0,
+                key: 38,
+                velocity: 100,
+            },
+        }]));
+        rack
+    }
+
+    fn energy(x: &[f32]) -> f32 {
+        x.iter().map(|v| v * v).sum()
+    }
+
+    #[test]
+    fn mixer_send_is_post_fader() {
+        // Level 1, send 0: the send output is silent, so only the mix sounds.
+        let mut out = vec![0.0; 2 * 4800];
+        send_rack(0.5, 0.0, false).render(0.0, &mut out);
+        let dry = energy(&out);
+        assert!(dry > 0.0);
+        // Send 1: the send output carries the same signal again, doubling the amplitude.
+        let mut out = vec![0.0; 2 * 4800];
+        send_rack(0.5, 1.0, false).render(0.0, &mut out);
+        let both = energy(&out);
+        assert!((both / dry - 4.0).abs() < 0.2, "{}", both / dry);
+        // Post-fader: with the channel muted, nothing reaches the send either.
+        let mut out = vec![0.0; 2 * 4800];
+        send_rack(0.0, 1.0, false).render(0.0, &mut out);
+        assert!(out.iter().all(|x| *x == 0.0));
+    }
+
+    #[test]
+    fn send_feeds_a_shared_reverb() {
+        let mut out = vec![0.0; 2 * 48_000];
+        send_rack(0.5, 0.8, true).render(0.0, &mut out);
+        // The snare is over in well under half a second; the reverb return keeps sounding.
+        assert!(energy(&out[2 * 30_000..]) > 1e-4);
+        let mut out = vec![0.0; 2 * 48_000];
+        send_rack(0.5, 0.0, true).render(0.0, &mut out);
+        assert!(energy(&out[2 * 30_000..]) < 1e-6);
     }
 
     #[test]

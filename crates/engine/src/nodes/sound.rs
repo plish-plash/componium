@@ -7,6 +7,7 @@ use pm_synth::dsp::{db, FilterMode, Wave};
 use pm_synth::fx::{
     ChannelParams, ChorusParams, DelayParams, DriveParams, FilterParams, ReverbParams,
 };
+use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
 use pm_synth::string::{Body, StringParams};
 use pm_synth::synth::{MonoParams, SynthParams};
 use pm_synth::ModuleKind;
@@ -192,23 +193,43 @@ pub static MIXER: NodeSpec = NodeSpec {
     kind: "mixer",
     title: "Mixer",
     category: "Sound",
-    help: "Mixes up to four audio signals, each with its own level and pan.",
+    help: "Mixes up to eight audio signals, each with its own level and pan. Send sets how much            of each channel (after its level and pan) goes to the Send output, for one shared            effect such as a fully wet reverb; bring the effect back in on another Mixer or an            Audio out.",
     inputs: &[
         optional("a", PortType::Audio),
         optional("b", PortType::Audio),
         optional("c", PortType::Audio),
         optional("d", PortType::Audio),
+        optional("e", PortType::Audio),
+        optional("f", PortType::Audio),
+        optional("g", PortType::Audio),
+        optional("h", PortType::Audio),
     ],
-    outputs: AUDIO_PORT,
+    outputs: &[port("audio", PortType::Audio), port("send", PortType::Audio)],
     params: &[
         num("level_a", "A level dB", -60.0, 6.0, 0.5, 0.0),
         num("pan_a", "A pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_a", "A send dB", -60.0, 6.0, 0.5, -60.0),
         num("level_b", "B level dB", -60.0, 6.0, 0.5, 0.0),
         num("pan_b", "B pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_b", "B send dB", -60.0, 6.0, 0.5, -60.0),
         num("level_c", "C level dB", -60.0, 6.0, 0.5, 0.0),
         num("pan_c", "C pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_c", "C send dB", -60.0, 6.0, 0.5, -60.0),
         num("level_d", "D level dB", -60.0, 6.0, 0.5, 0.0),
         num("pan_d", "D pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_d", "D send dB", -60.0, 6.0, 0.5, -60.0),
+        num("level_e", "E level dB", -60.0, 6.0, 0.5, 0.0),
+        num("pan_e", "E pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_e", "E send dB", -60.0, 6.0, 0.5, -60.0),
+        num("level_f", "F level dB", -60.0, 6.0, 0.5, 0.0),
+        num("pan_f", "F pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_f", "F send dB", -60.0, 6.0, 0.5, -60.0),
+        num("level_g", "G level dB", -60.0, 6.0, 0.5, 0.0),
+        num("pan_g", "G pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_g", "G send dB", -60.0, 6.0, 0.5, -60.0),
+        num("level_h", "H level dB", -60.0, 6.0, 0.5, 0.0),
+        num("pan_h", "H pan", -100.0, 100.0, 1.0, 0.0),
+        num("send_h", "H send dB", -60.0, 6.0, 0.5, -60.0),
     ],
 };
 
@@ -291,7 +312,7 @@ pub static FX_REVERB: NodeSpec = NodeSpec {
     kind: "fx_reverb",
     title: "Reverb",
     category: "Effects",
-    help: "A room-to-hall reverb (Freeverb).",
+    help: "A room-to-hall reverb (Freeverb). At Mix 100% only the reverb comes out, for use on a Mixer's send.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
     params: &[
@@ -299,6 +320,54 @@ pub static FX_REVERB: NodeSpec = NodeSpec {
         num("damping", "Damping %", 0.0, 100.0, 1.0, 40.0),
         num("mix", "Mix %", 0.0, 100.0, 1.0, 25.0),
         num("width", "Width %", 0.0, 100.0, 1.0, 100.0),
+    ],
+};
+
+pub static FX_EQ: NodeSpec = NodeSpec {
+    kind: "fx_eq",
+    title: "EQ",
+    category: "Effects",
+    help: "A three-band EQ: a low shelf, a peak and a high shelf, each boosting or cutting by            its dB. Q sets the peak's width (higher is narrower).",
+    inputs: AUDIO_IN,
+    outputs: AUDIO_PORT,
+    params: &[
+        log("low_freq", "Low Hz", 20.0, 1000.0, 120.0),
+        num("low_gain", "Low dB", -18.0, 18.0, 0.5, 0.0),
+        log("mid_freq", "Mid Hz", 100.0, 10_000.0, 1000.0),
+        num("mid_gain", "Mid dB", -18.0, 18.0, 0.5, 0.0),
+        log("mid_q", "Mid Q", 0.2, 10.0, 0.7),
+        log("high_freq", "High Hz", 1000.0, 18_000.0, 8000.0),
+        num("high_gain", "High dB", -18.0, 18.0, 0.5, 0.0),
+    ],
+};
+
+pub static FX_COMPRESSOR: NodeSpec = NodeSpec {
+    kind: "fx_compressor",
+    title: "Compressor",
+    category: "Effects",
+    help: "Turns down whatever rises above the threshold, by the ratio (4 means 4 dB over            comes out as 1). Attack and release set how quickly it reacts and lets go; makeup            turns the result back up. Gentle settings glue a mix together.",
+    inputs: AUDIO_IN,
+    outputs: AUDIO_PORT,
+    params: &[
+        num("threshold", "Threshold dB", -60.0, 0.0, 0.5, -18.0),
+        log("ratio", "Ratio", 1.0, 20.0, 2.0),
+        log("attack", "Attack ms", 0.1, 200.0, 10.0),
+        log("release", "Release ms", 10.0, 2000.0, 200.0),
+        num("makeup", "Makeup dB", 0.0, 24.0, 0.5, 0.0),
+    ],
+};
+
+pub static FX_LIMITER: NodeSpec = NodeSpec {
+    kind: "fx_limiter",
+    title: "Limiter",
+    category: "Effects",
+    help: "Keeps the audio under the ceiling, looking 5 ms ahead so peaks are caught smoothly.            Gain raises the level into it, for a louder mix. Put it last, before Audio out.",
+    inputs: AUDIO_IN,
+    outputs: AUDIO_PORT,
+    params: &[
+        num("gain", "Gain dB", 0.0, 24.0, 0.5, 0.0),
+        num("ceiling", "Ceiling dB", -12.0, 0.0, 0.1, -1.0),
+        log("release", "Release ms", 10.0, 1000.0, 120.0),
     ],
 };
 
@@ -396,14 +465,13 @@ pub fn build(kind: &str, p: &Params) -> Result<Box<dyn NodeImpl>, String> {
             true,
         ),
         "mixer" => {
-            let ch = |c: &str| ChannelParams {
+            let ch = |c: char| ChannelParams {
                 level: db(p.number(&format!("level_{c}")) as f32),
                 pan: pct(p, &format!("pan_{c}")),
+                send: db(p.number(&format!("send_{c}")) as f32),
             };
-            (
-                ModuleKind::Mixer([ch("a"), ch("b"), ch("c"), ch("d")]),
-                false,
-            )
+            let channels = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(ch);
+            (ModuleKind::Mixer(channels), false)
         }
         "fx_filter" => {
             let mode = match p.text("mode").as_str() {
@@ -451,6 +519,36 @@ pub fn build(kind: &str, p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 damping: pct(p, "damping"),
                 mix: pct(p, "mix"),
                 width: pct(p, "width"),
+            }),
+            false,
+        ),
+        "fx_eq" => (
+            ModuleKind::Eq(EqParams {
+                low_freq: p.number("low_freq") as f32,
+                low_gain: p.number("low_gain") as f32,
+                mid_freq: p.number("mid_freq") as f32,
+                mid_gain: p.number("mid_gain") as f32,
+                mid_q: p.number("mid_q") as f32,
+                high_freq: p.number("high_freq") as f32,
+                high_gain: p.number("high_gain") as f32,
+            }),
+            false,
+        ),
+        "fx_compressor" => (
+            ModuleKind::Compressor(CompressorParams {
+                threshold: p.number("threshold") as f32,
+                ratio: p.number("ratio") as f32,
+                attack: (p.number("attack") / 1000.0) as f32,
+                release: (p.number("release") / 1000.0) as f32,
+                makeup: p.number("makeup") as f32,
+            }),
+            false,
+        ),
+        "fx_limiter" => (
+            ModuleKind::Limiter(LimiterParams {
+                gain: p.number("gain") as f32,
+                ceiling: p.number("ceiling") as f32,
+                release: (p.number("release") / 1000.0) as f32,
             }),
             false,
         ),

@@ -124,12 +124,14 @@ export function leadPart(id, x, y, sections = 'A, B') {
 }
 
 /** Key and progression → harmonic context (which every part follows) and the parts →
- * mixer → reverb → out, positioned for the canvas. */
+ * mixer, with a shared reverb on the mixer's send, → master (mix and reverb return) →
+ * limiter → out, positioned for the canvas. */
 export function songGraph({ chords, key, leadSections = 'A, B' }) {
   return {
     nodes: [
       // Harmony along the top (the context's chords input is 22px lower than its key),
-      // the parts in a column in mixer order, then the mix.
+      // the parts in a column in mixer order, then the mix. The reverb sits below the
+      // mix's straight wire into the master.
       { id: 'key', type: 'scale', x: 40, y: 40, params: keyParams(key) },
       { id: 'prog', type: 'progression', x: 326, y: 40, params: { chords, notation: 'Roman numerals', bars: 1, octave: 4 } },
       { id: 'ctx', type: 'context', x: 656, y: 18, params: {} },
@@ -137,14 +139,17 @@ export function songGraph({ chords, key, leadSections = 'A, B' }) {
       bassPart('bass', 920, 210),
       leadPart('lead', 920, 380),
       drumsPart('drums', 920, 588),
-      { id: 'mix', type: 'mixer', x: 1206, y: 300, params: { level_a: -5, pan_a: 0, level_b: -1, pan_b: 0, level_c: -6, pan_c: 0, level_d: 0, pan_d: 0 } },
-      { id: 'verb', type: 'fx_reverb', x: 1436, y: 300, params: { size: 72, damping: 45, mix: 14, width: 100 } },
-      { id: 'out', type: 'audio_out', x: 1666, y: 300, params: { level: 0 } },
+      { id: 'mix', type: 'mixer', x: 1206, y: 300, params: { level_a: -5, send_a: -15, level_b: -1, level_c: -6, send_c: -14, level_d: 0, send_d: -22 } },
+      { id: 'verb', type: 'fx_reverb', x: 1436, y: 420, params: { size: 72, damping: 45, mix: 100, width: 100 } },
+      { id: 'master', type: 'mixer', x: 1666, y: 300, params: {} },
+      { id: 'lim', type: 'fx_limiter', x: 1896, y: 300, params: { gain: 0, ceiling: -1, release: 120 } },
+      { id: 'out', type: 'audio_out', x: 2126, y: 300, params: { level: 0 } },
     ],
     wires: [
       wire('key', 'scale', 'prog', 'key'), wire('key', 'scale', 'ctx', 'key'), wire('prog', 'chords', 'ctx', 'chords'),
       wire('pads', 'audio', 'mix', 'a'), wire('bass', 'audio', 'mix', 'b'), wire('lead', 'audio', 'mix', 'c'), wire('drums', 'audio', 'mix', 'd'),
-      wire('mix', 'audio', 'verb', 'audio'), wire('verb', 'audio', 'out', 'audio'),
+      wire('mix', 'audio', 'master', 'a'), wire('mix', 'send', 'verb', 'audio'), wire('verb', 'audio', 'master', 'b'),
+      wire('master', 'audio', 'lim', 'audio'), wire('lim', 'audio', 'out', 'audio'),
     ],
   };
 }

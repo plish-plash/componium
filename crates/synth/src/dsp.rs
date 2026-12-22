@@ -266,6 +266,118 @@ impl Noise {
     }
 }
 
+/// The shape of a [`Biquad`] (RBJ cookbook filters with a gain).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BiquadShape {
+    LowShelf,
+    Peak,
+    HighShelf,
+}
+
+/// A biquad filter (transposed direct form II), for EQ bands.
+#[derive(Clone, Copy, Debug)]
+pub struct Biquad {
+    b0: f32,
+    b1: f32,
+    b2: f32,
+    a1: f32,
+    a2: f32,
+    s1: f32,
+    s2: f32,
+}
+
+impl Default for Biquad {
+    fn default() -> Self {
+        Biquad {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            s1: 0.0,
+            s2: 0.0,
+        }
+    }
+}
+
+impl Biquad {
+    /// Sets the coefficients, keeping the state. Shelves use a slope of 1; `q` is for
+    /// the peak.
+    pub fn set(&mut self, shape: BiquadShape, freq: f32, gain_db: f32, q: f32, sample_rate: f32) {
+        let a = 10f64.powf(gain_db as f64 / 40.0);
+        let w0 =
+            TAU as f64 * (freq as f64).clamp(10.0, sample_rate as f64 * 0.45) / sample_rate as f64;
+        let (sin, cos) = w0.sin_cos();
+        let (b0, b1, b2, a0, a1, a2) = match shape {
+            BiquadShape::Peak => {
+                let alpha = sin / (2.0 * (q as f64).max(0.05));
+                (
+                    1.0 + alpha * a,
+                    -2.0 * cos,
+                    1.0 - alpha * a,
+                    1.0 + alpha / a,
+                    -2.0 * cos,
+                    1.0 - alpha / a,
+                )
+            }
+            BiquadShape::LowShelf | BiquadShape::HighShelf => {
+                let alpha = sin / 2.0 * std::f64::consts::SQRT_2;
+                let k = 2.0 * a.sqrt() * alpha;
+                let (p, m) = (a + 1.0, a - 1.0);
+                if shape == BiquadShape::LowShelf {
+                    (
+                        a * (p - m * cos + k),
+                        2.0 * a * (m - p * cos),
+                        a * (p - m * cos - k),
+                        p + m * cos + k,
+                        -2.0 * (m + p * cos),
+                        p + m * cos - k,
+                    )
+                } else {
+                    (
+                        a * (p + m * cos + k),
+                        -2.0 * a * (m + p * cos),
+                        a * (p + m * cos - k),
+                        p - m * cos + k,
+                        2.0 * (m - p * cos),
+                        p - m * cos - k,
+                    )
+                }
+            }
+        };
+        self.b0 = (b0 / a0) as f32;
+        self.b1 = (b1 / a0) as f32;
+        self.b2 = (b2 / a0) as f32;
+        self.a1 = (a1 / a0) as f32;
+        self.a2 = (a2 / a0) as f32;
+    }
+
+    #[inline]
+    pub fn process(&mut self, x: f32) -> f32 {
+        let y = self.b0 * x + self.s1;
+        self.s1 = self.b1 * x - self.a1 * y + self.s2;
+        self.s2 = self.b2 * x - self.a2 * y;
+        y
+    }
+
+    /// Gain in dB at `freq` (for tests and displays).
+    pub fn response_db(&self, freq: f32, sample_rate: f32) -> f32 {
+        let w = TAU as f64 * freq as f64 / sample_rate as f64;
+        let z1 = (w.cos(), -w.sin());
+        let z2 = ((2.0 * w).cos(), -(2.0 * w).sin());
+        let num = (
+            self.b0 as f64 + self.b1 as f64 * z1.0 + self.b2 as f64 * z2.0,
+            self.b1 as f64 * z1.1 + self.b2 as f64 * z2.1,
+        );
+        let den = (
+            1.0 + self.a1 as f64 * z1.0 + self.a2 as f64 * z2.0,
+            self.a1 as f64 * z1.1 + self.a2 as f64 * z2.1,
+        );
+        let mag = (num.0.hypot(num.1) / den.0.hypot(den.1)).max(1e-12);
+        (20.0 * mag.log10()) as f32
+    }
+}
+
 /// One-pole smoother for parameters, to avoid zipper noise.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Smooth {
