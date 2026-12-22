@@ -14,7 +14,7 @@
     {"id": "f_n", "type": "random_walk", "x": 706, "y": 360, "params": {"max_step": 2, "octave": 5, "range": 1, "phrase": 4, "lock": false, "seed": 7, "gate": 100, "velocity": 80}},
     {"id": "f_l", "type": "legato", "x": 936, "y": 360, "params": {"length": 105}},
     {"id": "f_s", "type": "pitch_shape", "x": 1166, "y": 360, "params": {"shape": "Scoop", "by": "Cents", "steps": 1, "cents": 100, "at": 30, "time": 90, "chance": 40, "vibrato": 0, "rate": 5, "delay": 350, "lock": false, "seed": 3}},
-    {"id": "flute", "type": "wind_synth", "x": 1626, "y": 360, "params": {"bore": "Open", "breath": 55, "tone": 30, "chiff": 50, "attack": 90, "release": 250, "slide": 70, "legato": true, "vibrato": 30, "rate": 4.5, "wander": 40, "level": -11}},
+    {"id": "flute", "type": "wind_synth", "x": 1626, "y": 360, "params": {"bore": "Open", "breath": 55, "tone": 30, "chiff": 50, "attack": 90, "release": 250, "slide": 70, "legato": true, "vibrato": 30, "rate": 4.5, "wander": 40, "level": -14}},
     {"id": "mix", "type": "mixer", "x": 1856, "y": 200, "params": {"level_a": 0, "pan_a": -15, "level_b": 0, "pan_b": 20}},
     {"id": "verb", "type": "fx_reverb", "x": 2086, "y": 200, "params": {"size": 82, "damping": 40, "mix": 25, "width": 100}},
     {"id": "out", "type": "audio_out", "x": 2316, "y": 200, "params": {"level": 0}}

@@ -313,7 +313,8 @@ impl WindSynth {
             self.rot_sin = w.sin();
             // The tuned breath: a band around the note, normalized so its level doesn't
             // depend on pitch (noise power grows with the bandwidth, which is freq / Q).
-            let res = 0.9;
+            // Narrow (Q about 8), so even a lot of it reads as pitch rather than hiss.
+            let res = 0.96;
             self.tuned.set(freq, res, self.sr);
             let q = 1.0 / (2.0 - 1.95 * res);
             self.tuned_gain = (self.sr * q / freq).sqrt() * 0.25;
@@ -400,8 +401,10 @@ impl WindSynth {
 
                 // The tone speaks as the square of the breath, so noise leads it in.
                 let e = self.env * swell;
-                let voiced = harmonics * (1.0 + 2.0 * breath * self.jitter) * (1.0 - 0.5 * breath);
-                let breathy = breath * (0.6 * tuned + 0.25 * air);
+                // More breath adds noise without taking much tone away: at 100% the
+                // tuned noise is about 2 dB under the tone and the air 15 dB under.
+                let voiced = harmonics * (1.0 + 2.0 * breath * self.jitter) * (1.0 - 0.15 * breath);
+                let breathy = breath * (0.5 * tuned + 0.6 * air);
                 *sample = 0.5 * (e * e * voiced + e * breathy) + 1.5 * chiff;
             }
         }
