@@ -22,6 +22,11 @@ pub static MIDI_OUT: NodeSpec = NodeSpec {
             label: "Program",
             kind: ParamKind::Number { min: 0.0, max: 128.0, step: 1.0, default: 0.0 },
         },
+        ParamSpec {
+            name: "bend_range",
+            label: "Bend range st",
+            kind: ParamKind::Number { min: 1.0, max: 24.0, step: 1.0, default: 2.0 },
+        },
         ParamSpec { name: "mute", label: "Mute", kind: ParamKind::Bool { default: false } },
     ],
 };
@@ -29,6 +34,7 @@ pub static MIDI_OUT: NodeSpec = NodeSpec {
 struct MidiOut {
     port: String,
     channel: u8,
+    bend_range: u8,
     program: Option<u8>,
     mute: bool,
 }
@@ -42,6 +48,7 @@ impl NodeImpl for MidiOut {
         (!self.mute).then(|| Sink::Midi {
             port: self.port.clone(),
             channel: self.channel,
+            bend_range: self.bend_range,
         })
     }
 
@@ -58,6 +65,7 @@ pub fn build_midi_out(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     Ok(Box::new(MidiOut {
         port: p.text("port"),
         channel: (p.int("channel").clamp(1, 16) - 1) as u8,
+        bend_range: p.int("bend_range").clamp(1, 24) as u8,
         program: match p.int("program") {
             0 => None,
             n => Some((n - 1).clamp(0, 127) as u8),

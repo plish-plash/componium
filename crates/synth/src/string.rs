@@ -7,7 +7,8 @@
 //! setting says.
 
 use crate::dsp::{Noise, Svf, TAU};
-use crate::NoteEvent;
+use crate::expression::ShapeClock;
+use crate::{NoteEvent, Start};
 
 /// Delay line length per voice (a power of two). At 48 kHz the lowest note is ~12 Hz.
 const LINE: usize = 4096;
@@ -110,6 +111,8 @@ struct Voice {
     /// Current attack bend in cents, decaying to 0.
     bend: f32,
     bend_coef: f32,
+    /// The note's pitch movement (bends, vibrato), on top of the attack bend.
+    pitch: ShapeClock,
     t60: f32,
     counter: u32,
     quiet: u32,
@@ -139,12 +142,14 @@ impl Voice {
             counter: 0,
             quiet: 0,
             noise: Noise::seeded(seed),
+            pitch: ShapeClock::default(),
         }
     }
 
     /// Sets the loop delay and gain for `freq` (with the current bend) and `t60`.
     fn tune(&mut self, sr: f32) {
-        let freq = self.freq * (self.bend / 1200.0).exp2();
+        let freq = (self.freq * (self.bend / 1200.0).exp2() * self.pitch.ratio)
+            .clamp(sr / (LINE as f32 - 8.0), sr / 8.0);
         let w = TAU * freq / sr;
         let d = self.loss;
         // Phase delay of the loss filter y = (1-d)x + d·y[n-1] at the fundamental.
@@ -162,15 +167,13 @@ impl Voice {
     }
 
     /// Plucks the string. `scratch` holds at least `2 * LINE` samples.
-    fn start(
-        &mut self,
-        id: u64,
-        freq: f32,
-        velocity: u8,
-        p: &StringParams,
-        sr: f32,
-        scratch: &mut [f32],
-    ) {
+    fn start(&mut self, n: Start, p: &StringParams, sr: f32, scratch: &mut [f32]) {
+        let Start {
+            id,
+            freq,
+            velocity,
+            shape,
+        } = n;
         let freq = freq.clamp(sr / (LINE as f32 - 8.0), sr / 8.0);
         let vel = velocity as f32 / 127.0;
         self.id = id;
@@ -186,7 +189,9 @@ impl Voice {
         self.lp = 0.0;
         self.counter = 0;
         self.quiet = 0;
-        // Tune at rest first: the burst fills one settled period.
+        self.pitch = ShapeClock::start(shape);
+        // Tune without the attack bend first: the burst fills one period at the note's
+        // starting pitch (which a scoop or pre-bend moves).
         let bend = self.bend;
         self.bend = 0.0;
         self.tune(sr);
@@ -221,11 +226,9 @@ impl Voice {
             .sqrt()
             .max(1e-9);
         let amp = 0.35 * (0.25 + 0.75 * vel) / rms;
-        // The next `n` reads come from the `n` samples behind the write head; clear a few
-        // more in case the bend shortens or lengthens the loop.
-        for i in 0..n + 8 {
-            self.line[(self.write + LINE - n - 8 + i) & MASK] = 0.0;
-        }
+        // The next `n` reads come from the `n` samples behind the write head. Clear the
+        // rest, so a bend that lengthens the loop never reads an earlier note.
+        self.line.fill(0.0);
         for i in 0..n {
             self.line[(self.write + LINE - n + i) & MASK] = (combed[i] - mean) * amp;
         }
@@ -252,12 +255,18 @@ impl Voice {
         }
         let mut peak = 0.0f32;
         for sample in out.iter_mut() {
-            if self.bend > 0.01 && self.counter.is_multiple_of(CONTROL_RATE) {
-                self.bend *= self.bend_coef;
-                if self.bend <= 0.01 {
-                    self.bend = 0.0;
+            if self.counter.is_multiple_of(CONTROL_RATE) && self.counter > 0 {
+                let mut retune = self.pitch.advance(CONTROL_RATE as f32 / sr);
+                if self.bend > 0.01 {
+                    self.bend *= self.bend_coef;
+                    if self.bend <= 0.01 {
+                        self.bend = 0.0;
+                    }
+                    retune = true;
                 }
-                self.tune(sr);
+                if retune {
+                    self.tune(sr);
+                }
             }
             self.counter = self.counter.wrapping_add(1);
             let x = self.line[(self.write + LINE - self.delay) & MASK];
@@ -340,14 +349,24 @@ impl StringSynth {
     pub fn note(&mut self, event: &NoteEvent) {
         match *event {
             NoteEvent::On {
-                id, freq, velocity, ..
+                id,
+                freq,
+                velocity,
+                shape,
+                ..
             } => {
                 self.age += 1;
                 let i = self.pick_voice();
                 let (p, sr, age) = (self.params, self.sr, self.age);
                 let v = &mut self.voices[i];
                 v.age = age;
-                v.start(id, freq, velocity, &p, sr, &mut self.scratch);
+                let n = Start {
+                    id,
+                    freq,
+                    velocity,
+                    shape,
+                };
+                v.start(n, &p, sr, &mut self.scratch);
             }
             NoteEvent::Off { id } => {
                 let (p, sr) = (self.params, self.sr);
@@ -413,6 +432,26 @@ impl StringSynth {
 mod tests {
     use super::*;
 
+    /// Up a whole tone 50 ms in, over 50 ms.
+    const BEND: crate::PitchShape = crate::PitchShape {
+        start: 0.0,
+        glides: [
+            crate::expression::ShapeGlide {
+                on: true,
+                at: 0.05,
+                to: 200.0,
+                time: 0.05,
+            },
+            crate::expression::ShapeGlide {
+                on: false,
+                at: 0.0,
+                to: 0.0,
+                time: 0.0,
+            },
+        ],
+        ..crate::PitchShape::FLAT
+    };
+
     fn dry() -> StringParams {
         StringParams {
             body: Body::None,
@@ -438,6 +477,7 @@ mod tests {
             freq,
             key,
             velocity: 100,
+            shape: crate::PitchShape::FLAT,
         });
         (s, freq)
     }
@@ -462,6 +502,27 @@ mod tests {
             .unwrap();
         let (a, b, c) = (corr(best - 1), corr(best), corr(best + 1));
         (best as f32 + 0.5 * (a - c) / (a - 2.0 * b + c)) / m
+    }
+
+    #[test]
+    fn follows_a_pitch_bend() {
+        let sr = 48_000.0;
+        let mut s = StringSynth::new(dry(), sr);
+        let freq = 220.0;
+        s.note(&NoteEvent::On {
+            id: 1,
+            freq,
+            key: 57,
+            velocity: 100,
+            shape: BEND,
+        });
+        let x = render(&mut s, 0.5);
+        assert!(x.iter().all(|v| v.is_finite()));
+        // Up a whole tone after 0.1 s.
+        let bent = freq * (200.0f32 / 1200.0).exp2();
+        let period = measure_period(&x[sr as usize / 5..], sr / bent);
+        let cents = 1200.0 * (sr / period / bent).log2();
+        assert!(cents.abs() < 2.0, "{cents:.2} cents off the bent pitch");
     }
 
     #[test]
@@ -550,6 +611,7 @@ mod tests {
                 freq: 220.0,
                 key: 57,
                 velocity: 90,
+                shape: crate::PitchShape::FLAT,
             });
         }
         assert_eq!(s.active_voices(), STRING_VOICES);

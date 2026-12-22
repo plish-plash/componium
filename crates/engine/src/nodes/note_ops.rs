@@ -1,6 +1,6 @@
 //! Operations on note streams.
 
-use pm_theory::{Note, Pitch, Rounding, Ticks, PPQ};
+use pm_theory::{Expression, Note, Pitch, Rounding, Scale, Ticks, Vibrato, PPQ};
 
 use super::theory::node;
 use super::{scale_velocity, step_ticks, Inputs, NodeImpl, STEP_OPTIONS};
@@ -679,6 +679,258 @@ pub fn build_merge(_: &Params) -> Result<Box<dyn NodeImpl>, String> {
     })
 }
 
+// ---- Pitch shape --------------------------------------------------------------------
+
+const SHAPES: &[&str] = &[
+    "None",
+    "Scoop",
+    "Fall",
+    "Bend up",
+    "Bend down",
+    "Bend and return",
+    "Release",
+];
+
+pub static PITCH_SHAPE: NodeSpec = NodeSpec {
+    kind: "pitch_shape",
+    title: "Pitch shape",
+    category: "Notes",
+    help: "Moves each note's pitch while it sounds. Scoop slides up into the note; Fall drops \
+           away from it; Bend up or down moves partway through and holds; Bend and return \
+           goes and comes back; Release starts bent up and lets go to the written pitch. The \
+           amount is in scale steps (one step is the next note of the scale) or cents, and \
+           Time is how long each move takes. Chance picks which notes bend; vibrato goes on \
+           every note. Instruments follow the pitch, and MIDI out sends it as pitch bend.",
+    inputs: &[
+        port("notes", PortType::Notes),
+        optional("scale", PortType::Scale),
+    ],
+    outputs: &[port("notes", PortType::Notes)],
+    params: &[
+        ParamSpec {
+            name: "shape",
+            label: "Shape",
+            kind: ParamKind::Choice {
+                options: SHAPES,
+                default: "Bend up",
+            },
+        },
+        ParamSpec {
+            name: "by",
+            label: "By",
+            kind: ParamKind::Choice {
+                options: &["Scale steps", "Cents"],
+                default: "Scale steps",
+            },
+        },
+        ParamSpec {
+            name: "steps",
+            label: "Steps",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 4.0,
+                step: 1.0,
+                default: 1.0,
+            },
+        },
+        ParamSpec {
+            name: "cents",
+            label: "Cents",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 1200.0,
+                step: 5.0,
+                default: 100.0,
+            },
+        },
+        ParamSpec {
+            name: "at",
+            label: "At %",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 95.0,
+                step: 1.0,
+                default: 30.0,
+            },
+        },
+        ParamSpec {
+            name: "time",
+            label: "Time ms",
+            kind: ParamKind::LogNumber {
+                min: 10.0,
+                max: 2000.0,
+                default: 120.0,
+            },
+        },
+        ParamSpec {
+            name: "chance",
+            label: "Chance %",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 100.0,
+                step: 1.0,
+                default: 100.0,
+            },
+        },
+        ParamSpec {
+            name: "vibrato",
+            label: "Vibrato ¢",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 100.0,
+                step: 1.0,
+                default: 0.0,
+            },
+        },
+        ParamSpec {
+            name: "rate",
+            label: "Vibrato Hz",
+            kind: ParamKind::Number {
+                min: 1.0,
+                max: 12.0,
+                step: 0.1,
+                default: 5.5,
+            },
+        },
+        ParamSpec {
+            name: "delay",
+            label: "Vibrato delay ms",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 2000.0,
+                step: 10.0,
+                default: 300.0,
+            },
+        },
+        ParamSpec {
+            name: "lock",
+            label: "Lock",
+            kind: ParamKind::Bool { default: false },
+        },
+        ParamSpec {
+            name: "seed",
+            label: "Seed",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 9999.0,
+                step: 1.0,
+                default: 1.0,
+            },
+        },
+    ],
+};
+
+/// How far a pitch shape moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Amount {
+    Steps(i32),
+    Cents(i32),
+}
+
+impl Amount {
+    /// The move in cents from `pitch`, `dir` (+1 up, -1 down) times the amount. Scale steps
+    /// count from the scale note nearest the pitch; with no scale, a step is a whole tone.
+    fn cents(self, pitch: Pitch, scale: Option<&Scale>, dir: i32) -> i16 {
+        let cents = match self {
+            Amount::Cents(c) => dir * c,
+            Amount::Steps(n) => {
+                let target = scale
+                    .filter(|s| s.tuning() == pitch.tuning())
+                    .and_then(|s| {
+                        s.transpose_diatonic(s.quantize(pitch, Rounding::Nearest), dir * n)
+                    });
+                match target {
+                    Some(t) => pitch.tuning().cents(t.step() - pitch.step()).round() as i32,
+                    None => dir * n * 200,
+                }
+            }
+        };
+        cents.clamp(-2400, 2400) as i16
+    }
+}
+
+/// The expression for one shape on a note `duration` ticks long; `amount` gives the move
+/// in cents for a direction. "None" leaves the note's own glides.
+fn shape_note(
+    e: Expression,
+    shape: &str,
+    duration: Ticks,
+    at: f64,
+    ms: u16,
+    amount: impl Fn(i32) -> i16,
+) -> Expression {
+    let at = (duration as f64 * at).round() as Ticks;
+    let fresh = Expression {
+        vibrato: e.vibrato,
+        ..Expression::NONE
+    };
+    match shape {
+        "Scoop" => Expression {
+            start: amount(-1),
+            ..fresh
+        }
+        .glide(0, 0, ms),
+        "Fall" => fresh.glide(at, amount(-1), ms),
+        "Bend up" => fresh.glide(at, amount(1), ms),
+        "Bend down" => fresh.glide(at, amount(-1), ms),
+        "Bend and return" => {
+            fresh
+                .glide(at, amount(1), ms)
+                .glide(at + (duration - at.min(duration)) / 2, 0, ms)
+        }
+        "Release" => Expression {
+            start: amount(1),
+            ..fresh
+        }
+        .glide(at, 0, ms),
+        _ => e,
+    }
+}
+
+pub fn build_pitch_shape(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
+    let shape = p.text("shape");
+    let amount = if p.text("by") == "Cents" {
+        Amount::Cents(p.int("cents"))
+    } else {
+        Amount::Steps(p.int("steps").max(1))
+    };
+    let at = (p.number("at") / 100.0).clamp(0.0, 0.95);
+    let ms = p.number("time").clamp(0.0, 60_000.0) as u16;
+    let chance = p.number("chance").clamp(0.0, 100.0);
+    let vibrato = Vibrato {
+        depth: p.number("vibrato").clamp(0.0, 255.0) as u8,
+        rate: (p.number("rate") * 10.0).clamp(0.0, 255.0) as u8,
+        delay: p.number("delay").clamp(0.0, 60_000.0) as u16,
+    };
+    let lock = p.flag("lock");
+    let seed = p.number("seed") as u64;
+    node(move |ins, ctx| {
+        let scales = ins.scale(1);
+        let stream = rng::stream(lock, seed, ctx.salt);
+        let mut notes = ins.notes(0).to_vec();
+        for n in &mut notes {
+            if vibrato.depth > 0 {
+                n.expression.vibrato = vibrato;
+            }
+            let roll = rng::hash(&[
+                stream,
+                n.start as u64,
+                n.pitch.step() as u64,
+                n.voice as u64,
+            ]);
+            if (rng::below(roll, 10_000) as f64) >= chance * 100.0 {
+                continue;
+            }
+            let scale = scales.map(|s| s.at(n.start).value);
+            let pitch = n.pitch;
+            n.expression = shape_note(n.expression, &shape, n.duration, at, ms, |dir| {
+                amount.cents(pitch, scale, dir)
+            });
+        }
+        Ok(vec![Some(Value::Notes(notes))])
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -700,6 +952,7 @@ mod tests {
             velocity: 100,
             voice: 0,
             held: 0,
+            expression: Default::default(),
         }
     }
 
@@ -730,6 +983,114 @@ mod tests {
 
     fn num(v: f64) -> ParamValue {
         ParamValue::Number(v)
+    }
+
+    fn text(v: &str) -> ParamValue {
+        ParamValue::Text(v.into())
+    }
+
+    #[test]
+    fn pitch_shapes_move_by_scale_steps_or_cents() {
+        let notes = || {
+            Some(Value::Notes(vec![
+                Note {
+                    duration: 1000,
+                    ..note(0, "E4")
+                },
+                Note {
+                    duration: 1000,
+                    ..note(1000, "D4")
+                },
+            ]))
+        };
+        let c_major = || {
+            Some(Value::Scale(Timeline::constant(
+                Scale::parse("C major").unwrap(),
+            )))
+        };
+        // One scale step up: E to F is a semitone, D to E a whole tone; starting 30% in.
+        let up = run(
+            "pitch_shape",
+            &[("shape", text("Bend up")), ("time", num(80.0))],
+            vec![notes(), c_major()],
+            0,
+            BAR,
+        );
+        let g = |n: &Note| n.expression.glides[0];
+        assert_eq!((g(&up[0]).to, g(&up[0]).at, g(&up[0]).ms), (100, 300, 80));
+        assert_eq!(g(&up[1]).to, 200);
+        // Release: starts a step up, lets go to the written pitch.
+        let rel = run(
+            "pitch_shape",
+            &[("shape", text("Release")), ("at", num(50.0))],
+            vec![notes(), c_major()],
+            0,
+            BAR,
+        );
+        assert_eq!(
+            (rel[0].expression.start, g(&rel[0]).to, g(&rel[0]).at),
+            (100, 0, 500)
+        );
+        // Scoop in cents from below; bend and return comes back halfway to the end.
+        let scoop = run(
+            "pitch_shape",
+            &[
+                ("shape", text("Scoop")),
+                ("by", text("Cents")),
+                ("cents", num(150.0)),
+            ],
+            vec![notes(), None],
+            0,
+            BAR,
+        );
+        assert_eq!((scoop[0].expression.start, g(&scoop[0]).to), (-150, 0));
+        let back = run(
+            "pitch_shape",
+            &[("shape", text("Bend and return")), ("at", num(20.0))],
+            vec![notes(), c_major()],
+            0,
+            BAR,
+        );
+        let second = back[0].expression.glides[1];
+        assert_eq!((second.on, second.at, second.to), (true, 600, 0));
+        // With no scale, a step is a whole tone.
+        let bare = run("pitch_shape", &[], vec![notes(), None], 0, BAR);
+        assert_eq!(g(&bare[0]).to, 200);
+    }
+
+    #[test]
+    fn pitch_shape_chance_and_vibrato_combine() {
+        let notes: Vec<Note> = (0..40).map(|i| note(i * 100, "C4")).collect();
+        let none = run(
+            "pitch_shape",
+            &[("chance", num(0.0)), ("vibrato", num(20.0))],
+            vec![Some(Value::Notes(notes.clone())), None],
+            0,
+            BAR * 2,
+        );
+        assert!(none.iter().all(|n| !n.expression.glides[0].on));
+        assert!(none.iter().all(|n| n.expression.vibrato.depth == 20));
+        let some = run(
+            "pitch_shape",
+            &[("chance", num(50.0))],
+            vec![Some(Value::Notes(notes)), None],
+            0,
+            BAR * 2,
+        );
+        let bent = some.iter().filter(|n| n.expression.glides[0].on).count();
+        assert!((10..30).contains(&bent), "{bent} of 40 bent");
+        // A second node with only vibrato keeps the first one's bends.
+        let both = run(
+            "pitch_shape",
+            &[("shape", text("None")), ("vibrato", num(15.0))],
+            vec![Some(Value::Notes(some.clone())), None],
+            0,
+            BAR * 2,
+        );
+        for (a, b) in some.iter().zip(&both) {
+            assert_eq!(a.expression.glides, b.expression.glides);
+            assert_eq!(b.expression.vibrato.depth, 15);
+        }
     }
 
     #[test]

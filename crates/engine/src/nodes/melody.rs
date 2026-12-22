@@ -165,6 +165,7 @@ pub fn build_arp(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 velocity: scale_velocity(onset.velocity, vel),
                 voice: 0,
                 held: 0,
+                expression: Default::default(),
             });
         });
         notes(out)
@@ -227,6 +228,7 @@ pub fn build_sequencer(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                     velocity: scale_velocity(onset.velocity, vel),
                     voice: 0,
                     held: 0,
+                    expression: Default::default(),
                 });
             }
         });
@@ -298,6 +300,7 @@ pub fn build_random_walk(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 velocity: scale_velocity(onset.velocity, vel),
                 voice: 0,
                 held: 0,
+                expression: Default::default(),
             });
         });
         notes(out)
@@ -466,6 +469,7 @@ impl NodeImpl for MarkovNode {
                 velocity: scale_velocity(onset.velocity, self.vel),
                 voice: 0,
                 held: 0,
+                expression: Default::default(),
             });
         });
         notes(out)
@@ -581,6 +585,7 @@ pub fn build_contour(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 velocity: scale_velocity(onset.velocity, vel),
                 voice: 0,
                 held: 0,
+                expression: Default::default(),
             });
         });
         notes(out)
@@ -732,6 +737,7 @@ pub fn build_play_chords(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                     velocity,
                     voice: v as u8,
                     held: 0,
+                    expression: Default::default(),
                 });
             }
         };
@@ -820,6 +826,7 @@ pub fn build_chord_root(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                         velocity: scale_velocity(onset.velocity, vel),
                         voice: 0,
                         held: 0,
+                        expression: Default::default(),
                     });
                 }
             });
@@ -833,6 +840,7 @@ pub fn build_chord_root(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                         velocity: scale_velocity(Onset::NORMAL, vel),
                         voice: 0,
                         held: 0,
+                        expression: Default::default(),
                     });
                 }
             }
@@ -910,6 +918,7 @@ pub fn build_drum(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 velocity: scale_velocity(onset.velocity, vel),
                 voice: 0,
                 held: 0,
+                expression: Default::default(),
             });
         });
         notes(out)
@@ -969,6 +978,7 @@ mod tests {
                     velocity: 90,
                     voice: 0,
                     held: 0,
+                    expression: Default::default(),
                 })
                 .collect(),
         ))

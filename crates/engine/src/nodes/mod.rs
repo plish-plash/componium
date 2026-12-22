@@ -70,8 +70,13 @@ pub trait NodeImpl: Send + Sync {
 /// Where a sink node sends its notes.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Sink {
-    /// A MIDI port (empty = default) and zero-based channel.
-    Midi { port: String, channel: u8 },
+    /// A MIDI port (empty = default), zero-based channel, and the receiving synth's
+    /// pitch-bend range in semitones (for notes with pitch expression).
+    Midi {
+        port: String,
+        channel: u8,
+        bend_range: u8,
+    },
     /// The node's own instrument in the audio rack.
     Instrument,
     /// A control value sent as a MIDI message on a port (empty = default) and zero-based channel.
@@ -192,6 +197,7 @@ static SPECS: &[&NodeSpec] = &[
     &note_ops::QUANTIZE,
     &note_ops::VELOCITY,
     &note_ops::HUMANIZE,
+    &note_ops::PITCH_SHAPE,
     &note_ops::LEGATO,
     &note_ops::NOTE_DELAY,
     &note_ops::FILTER,
@@ -293,6 +299,7 @@ pub fn build(
         "subdivide" => rhythm::build_subdivide(&p),
         "polyrhythm" => rhythm::build_polyrhythm(&p),
         "humanize" => note_ops::build_humanize(&p),
+        "pitch_shape" => note_ops::build_pitch_shape(&p),
         "legato" => note_ops::build_legato(&p),
         "note_delay" => note_ops::build_note_delay(&p),
         "note_filter" => note_ops::build_filter(&p),

@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "bpm": 76,
+  "nodes": [
+    {"id": "key", "type": "scale", "x": 40, "y": 40, "params": {"root": "D", "scale": "In"}},
+    {"id": "ctx", "type": "context", "x": 326, "y": 40, "params": {}},
+    {"id": "k_r", "type": "pattern", "x": 440, "y": 222, "params": {"pattern": "x..x.x..x...x.x.", "step": "1/8"}},
+    {"id": "k_n", "type": "random_walk", "x": 706, "y": 200, "params": {"max_step": 2, "octave": 4, "range": 2, "phrase": 2, "lock": false, "seed": 2, "gate": 85, "velocity": 95}},
+    {"id": "k_h", "type": "humanize", "x": 936, "y": 200, "params": {"timing": 6, "velocity": 12, "lock": false, "seed": 1}},
+    {"id": "k_up", "type": "pitch_shape", "x": 1166, "y": 200, "params": {"shape": "Bend up", "by": "Cents", "steps": 1, "cents": 200, "at": 35, "time": 140, "chance": 35, "vibrato": 0, "rate": 5.5, "delay": 300, "lock": false, "seed": 1}},
+    {"id": "k_rel", "type": "pitch_shape", "x": 1396, "y": 200, "params": {"shape": "Release", "by": "Cents", "steps": 1, "cents": 100, "at": 15, "time": 180, "chance": 15, "vibrato": 0, "rate": 5.5, "delay": 300, "lock": false, "seed": 2}},
+    {"id": "koto", "type": "string_synth", "x": 1626, "y": 200, "params": {"hardness": 80, "position": 10, "decay": 2.5, "damping": 45, "mute": 25, "bend": 12, "body": "Small", "body_mix": 60, "level": -8}},
+    {"id": "f_r", "type": "pattern", "x": 440, "y": 382, "params": {"pattern": "x..x....x.x.....", "step": "1/8"}},
+    {"id": "f_n", "type": "random_walk", "x": 706, "y": 360, "params": {"max_step": 2, "octave": 5, "range": 1, "phrase": 4, "lock": false, "seed": 7, "gate": 100, "velocity": 80}},
+    {"id": "f_l", "type": "legato", "x": 936, "y": 360, "params": {"length": 105}},
+    {"id": "f_s", "type": "pitch_shape", "x": 1166, "y": 360, "params": {"shape": "Scoop", "by": "Cents", "steps": 1, "cents": 100, "at": 30, "time": 90, "chance": 40, "vibrato": 18, "rate": 5, "delay": 350, "lock": false, "seed": 3}},
+    {"id": "flute", "type": "mono_synth", "x": 1626, "y": 360, "params": {"wave": "Sine", "detune": 0, "cutoff": 3000, "resonance": 0, "env_amount": 0.5, "filter_decay": 300, "attack": 60, "decay": 300, "sustain": 85, "release": 250, "glide": 60, "legato": true, "level": -14}},
+    {"id": "mix", "type": "mixer", "x": 1856, "y": 200, "params": {"level_a": 0, "pan_a": -15, "level_b": 0, "pan_b": 20}},
+    {"id": "verb", "type": "fx_reverb", "x": 2086, "y": 200, "params": {"size": 82, "damping": 40, "mix": 25, "width": 100}},
+    {"id": "out", "type": "audio_out", "x": 2316, "y": 200, "params": {"level": 0}}
+  ],
+  "wires": [
+    {"from": {"node": "key", "port": "scale"}, "to": {"node": "ctx", "port": "key"}},
+    {"from": {"node": "k_r", "port": "rhythm"}, "to": {"node": "k_n", "port": "rhythm"}},
+    {"from": {"node": "k_n", "port": "notes"}, "to": {"node": "k_h", "port": "notes"}},
+    {"from": {"node": "k_h", "port": "notes"}, "to": {"node": "k_up", "port": "notes"}},
+    {"from": {"node": "k_up", "port": "notes"}, "to": {"node": "k_rel", "port": "notes"}},
+    {"from": {"node": "k_rel", "port": "notes"}, "to": {"node": "koto", "port": "notes"}},
+    {"from": {"node": "f_r", "port": "rhythm"}, "to": {"node": "f_n", "port": "rhythm"}},
+    {"from": {"node": "f_n", "port": "notes"}, "to": {"node": "f_l", "port": "notes"}},
+    {"from": {"node": "f_l", "port": "notes"}, "to": {"node": "f_s", "port": "notes"}},
+    {"from": {"node": "f_s", "port": "notes"}, "to": {"node": "flute", "port": "notes"}},
+    {"from": {"node": "koto", "port": "audio"}, "to": {"node": "mix", "port": "a"}},
+    {"from": {"node": "flute", "port": "audio"}, "to": {"node": "mix", "port": "b"}},
+    {"from": {"node": "mix", "port": "audio"}, "to": {"node": "verb", "port": "audio"}},
+    {"from": {"node": "verb", "port": "audio"}, "to": {"node": "out", "port": "audio"}}
+  ]
+}

@@ -46,7 +46,7 @@ Port types split into three layers: abstract theory (what notes are allowed), ma
 | Scale | Root plus a set of pitch classes that repeats every octave, with spelling; supports degree arithmetic | D Dorian, C major pentatonic | Theory | teal circle |
 | Chord | A finite set of absolute pitches (a voicing), with optional root and symbol | Cmaj7 as C3 E3 G3 B3 | Theory | amber circle |
 | Rhythm | A looping pattern of onsets, each with offset, duration, velocity (accent) and a chance of playing (up to three dice rolls and a truth table over them, so combining rhythms keeps which hits play; a hit that never plays is a dropped hit, still counted by the nodes that step along a rhythm) | Euclidean 5 of 8 over 1 bar | Material | pink square |
-| Notes | Concrete events: start, duration, pitch, velocity, voice number | A pad part for 8 bars | Material | blue square |
+| Notes | Concrete events: start, duration, pitch, velocity, voice number, and an optional pitch expression (a starting offset, up to two glides and vibrato) | A pad part for 8 bars | Material | blue square |
 | Control | A number over time: constant, LFO, ramp or steps | Filter cutoff ramp | Signal | violet triangle |
 | Audio | A stereo sample stream inside the built-in sound engine | Synth output | Signal | lime triangle |
 
@@ -77,7 +77,7 @@ Nodes are small, single-purpose and grouped into categories that follow the type
 | Rhythm | Make and bend patterns: step grids, Euclidean and polyrhythms, combining, rotating, ratchets, swing, accents, probability | → Rhythm |
 | Melody | Turn harmony and rhythm into lines (arpeggios, degree sequences, random walks, Markov chains, contours), or reshape a melody (retrograde, inversion, augmentation) | Chord, Scale, Rhythm, Notes → Notes |
 | Parts | The usual jobs of a band's parts: block chords, basslines, drum hits | Chord, Rhythm → Notes |
-| Notes | Operate on note streams: octave, quantize, velocity, humanize, legato, delay, filter, split, repeat, merge | Notes → Notes |
+| Notes | Operate on note streams: octave, quantize, velocity, humanize, legato, delay, filter, split, repeat, merge, pitch shape (bends and vibrato) | Notes → Notes |
 | Counterpoint | Write voices that obey the rules (see below), or harmonize a line in the key | Notes, Chord → Notes |
 | Control | Numbers over time for automation: LFOs, ramps, steps | → Control |
 | Input | Notes recorded from the MIDI input, and live notes, held chords and controllers | → Notes, Chord, Control |
@@ -145,6 +145,7 @@ Every part ends in an output node, and each part chooses independently between t
 - Mono synth with glide and legato, for bass and lead.
 - String synth: 16 plucked-string voices (extended Karplus-Strong), tuned exactly through a fractional-delay allpass. Hardness and pick position shape the pluck, Decay sets a per-note T60, Damping how fast it darkens, Mute how quickly a note-off stops it; an optional attack bend and a resonant body (small, medium or large).
 - Mallet synth: 16 struck-bar voices (modal synthesis), each a few resonators at the modes of a wooden or metal bar (1 : 4 : 10, marimba- and vibraphone-like), an untuned bar (glockenspiel-like) or a tine (kalimba-like). The mallet is a short pulse, so a harder mallet excites the upper modes more; Decay, Mute and a shared tremolo as on a vibraphone.
+- The pitched instruments (poly, mono, string and mallet synths) follow each note's pitch expression, retuning every 16 samples while it moves: the string synth changes its loop delay, the mallet synth its resonators. The drum kit ignores it.
 - Drum synth: synthesized kick, snare, clap, hats, toms, cymbals, rim, cowbell and shaker on General MIDI keys; no samples required.
 - Effects as nodes: filter (low, high or band-pass), drive, chorus, tempo-synced delay (ping-pong), reverb (fully wet at Mix 100%), a three-band EQ (low shelf, peak, high shelf), a soft-knee compressor and a brickwall limiter that looks 5 ms ahead.
 - Mixer: eight inputs, each with level, pan and a post-fader send. Its Send output is a second audio output carrying the sends, for one shared effect; the rack addresses a module's outputs by index, so any sound node could have several. Several Audio out nodes are added together.
@@ -155,6 +156,7 @@ Every part ends in an output node, and each part chooses independently between t
 **MIDI out**
 
 - Per-part port, channel and program change; one Notes stream can split by voice to several channels (one per counterpoint voice).
+- Pitch expression (from Pitch shape) is sent as pitch bend every 10 ms while it moves, over the port's bend range (default ±2 semitones), recentred before a flat note and on Stop. Bend acts on a whole channel, so only one bent note at a time per channel plays as written. MIDI file export writes the same bends.
 - MIDI CC out turns a Control stream into control changes, pitch bend or channel pressure on a port and channel, read every sixteenth and sent only when the value changes.
 - MIDI clock out (24 PPQN) with start and stop, to one port.
 - Clock in: follow the tempo, start, continue and stop of incoming MIDI clock from one input. The tempo map is re-anchored on every beat, so playback stays in phase, not just in tempo; section tempos are ignored while following.
@@ -216,7 +218,7 @@ These patches double as acceptance tests: v1 is done when each can be built in u
 
 1. **Modal explorer.** Scale (D Dorian) → Mode rotate (degree 1–7) → Degree sequencer (up and down two octaves) → Poly synth, with a Circle of fifths node. Turning the degree walks through all seven modes of the same pitch set.
 2. **Progression to pads.** Scale (C major) → Progression (I–vi–IV–V) → Voice (4 notes, C3–C5) → Voice lead → Poly synth. Toggling Voice lead off shows the jumpier, unled voicings.
-3. **Bass and lead from one harmony (Full band).** One progression feeds pads, a bassline from Chord root on a Euclidean rhythm, an arpeggiated lead and drums, all on the built-in synths. *Full band (MIDI)* sends the same parts to MIDI ports. *Plucked strings* plays two String synths in D Hirajoshi: a picked random-walk melody over a soft harp-like figure. *Mallets* plays vibraphone chords over a marimba arpeggio. *Game loop* is six gentle parts on the Harmonic context (pad, bass, two String synths, marimba, light percussion) through a shared reverb and a limiter: background music for a game, and the CPU benchmark (about 1% of one core at 48 kHz).
+3. **Bass and lead from one harmony (Full band).** One progression feeds pads, a bassline from Chord root on a Euclidean rhythm, an arpeggiated lead and drums, all on the built-in synths. *Full band (MIDI)* sends the same parts to MIDI ports. *Plucked strings* plays two String synths in D Hirajoshi: a picked random-walk melody over a soft harp-like figure. *Mallets* plays vibraphone chords over a marimba arpeggio. *Bends* shows Pitch shape: a koto-like String synth pressing and releasing notes over a flute-like Mono synth with scoops and vibrato. *Game loop* is six gentle parts on the Harmonic context (pad, bass, two String synths, marimba, light percussion) through a shared reverb and a limiter: background music for a game, and the CPU benchmark (about 1% of one core at 48 kHz).
 4. **First-species counterpoint.** A cantus firmus typed into a Degree sequencer + Counterpoint node (bass fixed, soprano free, 1st species) → Split voices → two synths, with the violation overlay in the Piano roll. *Chorale* writes four voices over a progression.
 5. **Full song.** Template parts (drums, bass, pads, lead) with an arrangement of Intro 8 / A 16 / B 16 / A 16 / Outro 8; B transposes up a 4th and switches to a denser drum pattern. Export to MIDI file and WAV.
 

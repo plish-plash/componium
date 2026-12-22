@@ -462,6 +462,7 @@ mod tests {
             freq: 0.0,
             key,
             velocity: 127,
+            shape: crate::PitchShape::FLAT,
         });
         let mut l = vec![0.0; 48_000];
         let mut r = vec![0.0; 48_000];
@@ -501,6 +502,7 @@ mod tests {
             freq: 0.0,
             key: 46,
             velocity: 127,
+            shape: crate::PitchShape::FLAT,
         });
         kit.render(&mut l, &mut r);
         kit.note(&NoteEvent::On {
@@ -508,6 +510,7 @@ mod tests {
             freq: 0.0,
             key: 42,
             velocity: 127,
+            shape: crate::PitchShape::FLAT,
         });
         for _ in 0..3 {
             kit.render(&mut l, &mut r);

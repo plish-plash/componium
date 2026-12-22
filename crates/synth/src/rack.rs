@@ -583,6 +583,7 @@ mod tests {
                 freq: 220.0,
                 key: 57,
                 velocity: 110,
+                shape: crate::PitchShape::FLAT,
             },
         }
     }
@@ -715,6 +716,7 @@ mod tests {
                 freq: 0.0,
                 key: 36,
                 velocity: 127,
+                shape: crate::PitchShape::FLAT,
             },
         };
         rack.handle(AudioMsg::Events(vec![kick(0.05)]));
@@ -777,6 +779,7 @@ mod tests {
                 freq: 0.0,
                 key: 38,
                 velocity: 100,
+                shape: crate::PitchShape::FLAT,
             },
         }]));
         rack
@@ -875,6 +878,7 @@ mod tests {
                 freq: 220.0,
                 key: 57,
                 velocity: 127,
+                shape: crate::PitchShape::FLAT,
             },
         }]));
         let mut out = vec![0.0; 2 * 8_000];

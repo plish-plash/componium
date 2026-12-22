@@ -82,6 +82,16 @@ pub fn part_name(engine: &Engine, node: &str) -> String {
     })
 }
 
+/// The tempo in force at `tick`, from a tempo map of (tick, bpm) in order.
+fn tempo_at(tempos: &[(Ticks, f64)], tick: Ticks) -> f64 {
+    tempos
+        .iter()
+        .take_while(|(t, _)| *t <= tick)
+        .last()
+        .or(tempos.first())
+        .map_or(120.0, |&(_, bpm)| bpm)
+}
+
 /// Encodes the whole arrangement (or `bars` bars without one) as a format-1 MIDI file,
 /// as the engine's current salt plays it (what the previews show). Built-in instruments
 /// get channels of their own (drums on channel 10); MIDI outputs keep their channel and
@@ -99,6 +109,7 @@ pub fn export(engine: &Engine, bars: u32) -> Vec<u8> {
         conductor.meta(tick, 0x51, &us.to_be_bytes()[1..]);
     }
     let end = engine.song_length().max(bars * meter.ticks_per_bar());
+    let tempos = engine.tempo_map();
     tracks.push(conductor);
 
     let mut next_channel = 0u8;
@@ -113,8 +124,14 @@ pub fn export(engine: &Engine, bars: u32) -> Vec<u8> {
     for part in parts {
         let node = engine.doc().nodes.iter().find(|n| n.id == part.node);
         let kind = node.map(|n| n.kind.as_str()).unwrap_or("");
+        let mut bend_range = 2.0;
         let (channel, program) = match &part.sink {
-            Sink::Midi { channel, .. } => {
+            Sink::Midi {
+                channel,
+                bend_range: range,
+                ..
+            } => {
+                bend_range = *range as f32;
                 let program = match node.and_then(|n| n.params.get("program")) {
                     Some(ParamValue::Number(p)) if *p >= 1.0 => Some((*p as u8 - 1).min(127)),
                     _ => None,
@@ -130,6 +147,7 @@ pub fn export(engine: &Engine, bars: u32) -> Vec<u8> {
         if let Some(p) = program {
             track.push(0, 1, vec![0xc0 | channel, p]);
         }
+        let mut bent = false;
         for n in &part.notes {
             let (key, _) = n.pitch.tuning().to_midi(n.pitch.step());
             if !(0..=127).contains(&key) {
@@ -137,6 +155,18 @@ pub fn export(engine: &Engine, bars: u32) -> Vec<u8> {
             }
             let key = key as u8;
             let off = n.end().min(end.max(n.start + 1));
+            // Pitch expression as bends, timed at the tempo where the note plays.
+            if bent || !n.expression.is_flat() {
+                let seconds_per_tick = 60.0 / (tempo_at(&tempos, n.start) * PPQ as f64);
+                let shape = crate::bend::pitch_shape(&n.expression, seconds_per_tick);
+                let length = (off - n.start) as f64 * seconds_per_tick;
+                let curve = crate::bend::bend_curve(&shape, length, bend_range);
+                for &(t, value) in &curve {
+                    let tick = n.start + (t / seconds_per_tick).round() as Ticks;
+                    track.push(tick, 2, crate::bend::bend_message(channel, value));
+                }
+                bent = curve.last().is_some_and(|c| c.1 != crate::bend::CENTRE);
+            }
             track.push(
                 n.start,
                 3,
@@ -203,5 +233,34 @@ mod tests {
         assert!(has(&[0xff, 0x51, 0x03, 0x06, 0x1a, 0x80]));
         assert!(has(&[0xc2, 4]), "program 5 on channel 3");
         assert!(has(&[0x99, 36]), "kick on channel 10");
+        assert!(
+            !bytes.iter().any(|&b| b & 0xf0 == 0xe0 && b != 0xff),
+            "no bends without expression"
+        );
+    }
+
+    #[test]
+    fn pitch_expression_exports_as_bends() {
+        let doc = parse_graph(
+            &Json::parse(
+                r#"{"nodes":[
+                  {"id":"s","type":"scale","params":{}},
+                  {"id":"q","type":"sequencer","params":{"degrees":"1"}},
+                  {"id":"b","type":"pitch_shape","params":{"by":"Cents","cents":200,"at":0,"time":10}},
+                  {"id":"o","type":"midi_out","params":{"channel":2}}],
+                 "wires":[{"from":{"node":"s","port":"scale"},"to":{"node":"q","port":"scale"}},
+                          {"from":{"node":"q","port":"notes"},"to":{"node":"b","port":"notes"}},
+                          {"from":{"node":"b","port":"notes"},"to":{"node":"o","port":"notes"}}]}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let mut e = Engine::new();
+        e.set_graph(&doc);
+        e.set_bpm(0.0, 100.0);
+        let bytes = export(&e, 1);
+        let has = |pat: &[u8]| bytes.windows(pat.len()).any(|w| w == pat);
+        assert!(has(&[0xe1, 0x00, 0x40]), "centre on channel 2");
+        assert!(has(&[0xe1, 0x7f, 0x7f]), "bent up the whole range");
     }
 }

@@ -105,6 +105,7 @@ fn on(at: f64, module: u64, id: u64, freq: f32, key: u8) -> TimedEvent {
             freq,
             key,
             velocity: 100,
+            shape: pm_synth::PitchShape::FLAT,
         },
     }
 }

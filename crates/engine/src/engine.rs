@@ -360,6 +360,9 @@ pub struct Engine {
     /// The last control message sent for each (port, channel, kind), so unchanged values
     /// aren't sent again.
     controls_sent: HashMap<(String, u8, ControlMessage), Vec<u8>>,
+    /// The last pitch bend scheduled on each MIDI port and channel (for notes with pitch
+    /// expression), so a flat note after a bent one recentres it.
+    bends_sent: HashMap<(String, u8), u16>,
     /// Following incoming MIDI clock: its tempo and transport drive playback.
     clock_in: Option<ClockIn>,
     /// What unlocked random nodes mix in: new for each Play (unless the project is
@@ -434,6 +437,7 @@ impl Engine {
             clock_ports: Vec::new(),
             latency: HashMap::new(),
             controls_sent: HashMap::new(),
+            bends_sent: HashMap::new(),
             clock_in: None,
             salt: 0,
             salt_played: false,
@@ -1522,6 +1526,15 @@ impl Engine {
                 bytes: vec![0x80 | channel, key, 0],
             });
         }
+        // Queued bends were dropped: recentre every channel that has bent.
+        let mut bent: Vec<_> = self.bends_sent.drain().map(|(k, _)| k).collect();
+        bent.sort();
+        for (port, channel) in bent {
+            out.push(MidiMessage {
+                port,
+                bytes: crate::bend::bend_message(channel, crate::bend::CENTRE),
+            });
+        }
         for port in &self.clock_ports {
             out.push(MidiMessage {
                 port: port.clone(),
@@ -1694,6 +1707,8 @@ impl Engine {
         let id = self.next_note_id;
         self.next_note_id += 1;
         let (key, _) = note.pitch.tuning().to_midi(note.pitch.step());
+        // Glide positions are in ticks: time them as this note actually plays.
+        let seconds_per_tick = (off - on) / note.duration.max(1) as f64;
         [
             TimedEvent {
                 at: on,
@@ -1703,6 +1718,7 @@ impl Engine {
                     freq: note.pitch.frequency() as f32,
                     key: key.clamp(0, 127) as u8,
                     velocity: note.velocity.clamp(1, 127),
+                    shape: crate::bend::pitch_shape(&note.expression, seconds_per_tick),
                 },
             },
             TimedEvent {
@@ -1738,8 +1754,12 @@ impl Engine {
 
     /// Queues a sink's output from a window starting at time `at` (seconds).
     fn queue_sink(&mut self, sink: SinkOutput, at: f64) {
-        let (port, channel) = match sink.sink {
-            Sink::Midi { port, channel } => (port, channel & 0x0f),
+        let (port, channel, bend_range) = match sink.sink {
+            Sink::Midi {
+                port,
+                channel,
+                bend_range,
+            } => (port, channel & 0x0f, bend_range),
             Sink::Control {
                 port,
                 channel,
@@ -1786,6 +1806,7 @@ impl Engine {
             let key = key as u8;
             let velocity = note.velocity.clamp(1, 127);
             let port = port.clone();
+            self.queue_bends(&port, channel, bend_range, &note);
             self.push(
                 self.time_of(note.start),
                 Event::On {
@@ -1804,6 +1825,34 @@ impl Engine {
                     .push(Sounding::Midi { port, channel, key });
             }
         }
+    }
+
+    /// Pitch bends for a note on a MIDI channel: its expression as it plays, or a return to
+    /// the centre if an earlier note left the channel bent. Bends act on the whole
+    /// channel, so overlapping notes there bend together.
+    fn queue_bends(&mut self, port: &str, channel: u8, range: u8, note: &Note) {
+        let (on, off) = (self.time_of(note.start), self.time_of(note.end()));
+        let shape =
+            crate::bend::pitch_shape(&note.expression, (off - on) / note.duration.max(1) as f64);
+        let curve = crate::bend::bend_curve(&shape, off - on, range as f32);
+        let key = (port.to_string(), channel);
+        let last = self.bends_sent.get(&key).copied();
+        if curve.len() == 1 && last.unwrap_or(crate::bend::CENTRE) == curve[0].1 {
+            return;
+        }
+        for (i, &(t, value)) in curve.iter().enumerate() {
+            // The starting bend goes just before the note-on.
+            let at = if i == 0 { on - 0.001 } else { on + t };
+            self.push(
+                at,
+                Event::Raw(MidiMessage {
+                    port: port.to_string(),
+                    bytes: crate::bend::bend_message(channel, value),
+                }),
+            );
+        }
+        self.bends_sent
+            .insert(key, curve.last().map_or(crate::bend::CENTRE, |c| c.1));
     }
 
     /// Ends the notes of a released key at play tick `off`.
@@ -2146,6 +2195,75 @@ mod tests {
         );
         assert!(e.poll(10.0).is_empty());
         assert!(e.stop().is_empty());
+    }
+
+    #[test]
+    fn pitch_shapes_become_midi_pitch_bends() {
+        let mut e = Engine::new();
+        let mut d = doc("sequencer", &[("degrees", ParamValue::Text("1".into()))]);
+        let node = |id: &str, kind: &str, params: &[(&str, ParamValue)]| NodeDoc {
+            id: id.into(),
+            kind: kind.into(),
+            params: params
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
+        };
+        let wire = |a: &str, ap: &str, b: &str, bp: &str| WireDoc {
+            from_node: a.into(),
+            from_port: ap.into(),
+            to_node: b.into(),
+            to_port: bp.into(),
+        };
+        d.nodes.push(node("s", "scale", &[]));
+        // Up a whole tone (the bend range) halfway through every note.
+        d.nodes.push(node(
+            "b",
+            "pitch_shape",
+            &[
+                ("by", ParamValue::Text("Cents".into())),
+                ("cents", ParamValue::Number(200.0)),
+                ("at", ParamValue::Number(50.0)),
+                ("time", ParamValue::Number(50.0)),
+            ],
+        ));
+        d.wires.retain(|w| w.to_node != "o");
+        d.wires.push(wire("s", "scale", "d", "scale"));
+        d.wires.push(wire("d", "notes", "b", "notes"));
+        d.wires.push(wire("b", "notes", "o", "notes"));
+        assert!(e.set_graph(&d).issues.is_empty());
+        e.set_bpm(0.0, 120.0);
+        e.play(0.0, 1);
+        let sent = run(&mut e, 1.2);
+        let value = |b: &[u8]| b[1] as u16 | (b[2] as u16) << 7;
+        let bends: Vec<(f64, u16)> = sent
+            .iter()
+            .filter(|(_, b)| b[0] == 0xe9)
+            .map(|(t, b)| (*t, value(b)))
+            .collect();
+        let ons: Vec<f64> = sent
+            .iter()
+            .filter(|(_, b)| b[0] == 0x99)
+            .map(|(t, _)| *t)
+            .collect();
+        assert!(ons.len() >= 2, "{sent:?}");
+        // Each note starts centred (sent just before its note-on), then rises to the top.
+        for &on in &ons[..2] {
+            let before = bends.iter().rfind(|(t, _)| *t <= on).unwrap();
+            assert_eq!(before.1, crate::bend::CENTRE, "centred at the note-on");
+            let during: Vec<u16> = bends
+                .iter()
+                .filter(|(t, _)| *t > on && *t < on + 0.45)
+                .map(|b| b.1)
+                .collect();
+            assert_eq!(during.last(), Some(&16383), "reaches the top");
+            assert!(during.windows(2).all(|w| w[1] >= w[0]));
+        }
+        // Stopping recentres the channel.
+        let stop = e.stop();
+        assert!(stop
+            .iter()
+            .any(|m| m.bytes == crate::bend::bend_message(9, crate::bend::CENTRE)));
     }
 
     #[test]

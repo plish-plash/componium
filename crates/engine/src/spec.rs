@@ -171,6 +171,14 @@ static CONDITIONS: &[(&str, &str, &str, &[&str])] = &[
     ("transpose", "semitones", "by", &["Semitones"]),
     ("transpose", "steps", "by", &["Scale steps"]),
     ("midi_cc", "cc", "message", &["Control change"]),
+    ("pitch_shape", "steps", "by", &["Scale steps"]),
+    ("pitch_shape", "cents", "by", &["Cents"]),
+    (
+        "pitch_shape",
+        "at",
+        "shape",
+        &["Fall", "Bend up", "Bend down", "Bend and return", "Release"],
+    ),
     (
         "string_synth",
         "body_mix",

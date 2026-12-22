@@ -129,6 +129,7 @@ pub fn build_recorded(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                         velocity,
                         voice: 0,
                         held: 0,
+                        expression: Default::default(),
                     });
                 }
                 t += length;
@@ -217,6 +218,7 @@ impl NodeImpl for MidiIn {
                 velocity: n.velocity,
                 voice: 0,
                 held,
+                expression: Default::default(),
             });
         }
         out.sort_by_key(|n| (n.start, n.pitch));

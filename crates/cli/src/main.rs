@@ -324,6 +324,7 @@ fn render_midi(pads: &Progression, loops: u32, bpm: f64) -> Vec<u8> {
                     velocity: 70,
                     voice: v as u8,
                     held: 0,
+                    expression: Default::default(),
                 };
                 pad_track.note(0, &note);
             }
@@ -347,6 +348,7 @@ fn render_midi(pads: &Progression, loops: u32, bpm: f64) -> Vec<u8> {
                 velocity: onset.velocity,
                 voice: 0,
                 held: 0,
+                expression: Default::default(),
             };
             bass_track.note(1, &note);
         }
@@ -370,6 +372,7 @@ fn render_midi(pads: &Progression, loops: u32, bpm: f64) -> Vec<u8> {
                 velocity: onset.velocity,
                 voice: 0,
                 held: 0,
+                expression: Default::default(),
             };
             drum_track.note(9, &note);
         });

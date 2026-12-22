@@ -401,6 +401,7 @@ impl NodeImpl for CounterpointNode {
                         velocity: self.velocity,
                         voice: voice_map[slot.voice] as u8,
                         held: 0,
+                        expression: Default::default(),
                     });
                 }
             }

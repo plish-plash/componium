@@ -6,9 +6,12 @@
 //! own decay; the material sets the modes' frequency ratios, levels and relative decays.
 
 use crate::dsp::TAU;
-use crate::NoteEvent;
+use crate::expression::ShapeClock;
+use crate::{NoteEvent, Start};
 
 const MODES: usize = 4;
+/// Samples between pitch updates while a note bends.
+const CONTROL_RATE: u32 = 16;
 /// A voice goes idle once its output stays below this level for a block, after the strike.
 const SILENT: f32 = 1e-4;
 
@@ -106,17 +109,26 @@ struct Mode {
     b: f32,
     y1: f32,
     y2: f32,
+    /// Frequency (radians per sample) at the written pitch.
     w: f32,
+    /// Pole radius (sets the decay).
+    r: f32,
     level: f32,
     decay: f32,
 }
 
 impl Mode {
-    /// Sets the pole radius for a T60 of `t60` seconds, keeping the frequency.
-    fn set_decay(&mut self, t60: f32, sr: f32) {
-        let r = 10f32.powf(-3.0 / (t60.max(0.005) * sr));
-        self.a1 = 2.0 * r * self.w.cos();
-        self.a2 = r * r;
+    /// Sets the pole radius for a T60 of `t60` seconds, at the pitch `ratio` gives.
+    fn set_decay(&mut self, t60: f32, sr: f32, ratio: f32) {
+        self.r = 10f32.powf(-3.0 / (t60.max(0.005) * sr));
+        self.retune(ratio);
+    }
+
+    /// Moves the mode by a frequency ratio (for bends), keeping its decay.
+    fn retune(&mut self, ratio: f32) {
+        let w = (self.w * ratio).min(0.95 * std::f32::consts::PI);
+        self.a1 = 2.0 * self.r * w.cos();
+        self.a2 = self.r * self.r;
     }
 }
 
@@ -133,16 +145,27 @@ struct Voice {
     pulse_height: f32,
     t60: f32,
     quiet: u32,
+    /// The note's pitch movement (bends, vibrato).
+    pitch: ShapeClock,
+    counter: u32,
 }
 
 impl Voice {
-    fn start(&mut self, id: u64, freq: f32, velocity: u8, p: &MalletParams, sr: f32) {
+    fn start(&mut self, n: Start, p: &MalletParams, sr: f32) {
+        let Start {
+            id,
+            freq,
+            velocity,
+            shape,
+        } = n;
         let vel = velocity as f32 / 127.0;
         let m = p.material.modes();
         self.id = id;
         self.active = true;
         self.released = false;
         self.quiet = 0;
+        self.counter = 0;
+        self.pitch = ShapeClock::start(shape);
         self.t60 = p.t60(freq);
         for k in 0..MODES {
             let f = freq * m.ratio[k];
@@ -156,7 +179,7 @@ impl Voice {
             mode.level = m.level[k];
             mode.decay = m.decay[k];
             mode.b = m.level[k] * mode.w.sin();
-            mode.set_decay(self.t60 * m.decay[k], sr);
+            mode.set_decay(self.t60 * m.decay[k], sr, self.pitch.ratio);
         }
         // Contact time: about 3 ms for a soft mallet down to 0.2 ms for a hard one, a
         // little shorter when struck harder. A raised cosine of unit area.
@@ -175,34 +198,47 @@ impl Voice {
         let mute = p.mute.clamp(0.0, 1.0);
         if mute > 0.0 {
             let t60 = (self.t60.ln() * (1.0 - mute) + 0.04f32.ln() * mute).exp();
+            let ratio = self.pitch.ratio;
             for mode in self.modes.iter_mut().filter(|m| m.level > 0.0) {
-                mode.set_decay(t60 * mode.decay, sr);
+                mode.set_decay(t60 * mode.decay, sr, ratio);
             }
         }
     }
 
-    fn render_add(&mut self, out: &mut [f32]) {
+    fn render_add(&mut self, out: &mut [f32], sr: f32) {
         if !self.active {
             return;
         }
         let mut peak = 0.0f32;
-        for sample in out.iter_mut() {
-            let x = if self.pulse_pos < self.pulse_len {
-                let phase = (self.pulse_pos as f32 + 0.5) / self.pulse_len as f32;
-                self.pulse_pos += 1;
-                0.5 * self.pulse_height * (1.0 - (TAU * phase).cos())
-            } else {
-                0.0
-            };
-            let mut y = 0.0;
-            for m in self.modes.iter_mut() {
-                let v = m.a1 * m.y1 - m.a2 * m.y2 + m.b * x;
-                m.y2 = m.y1;
-                m.y1 = v;
-                y += v;
+        // Pitch moves once per chunk, so the per-sample loop stays tight.
+        for chunk in out.chunks_mut(CONTROL_RATE as usize) {
+            if self.counter > 0 && self.pitch.advance(chunk.len() as f32 / sr) {
+                let ratio = self.pitch.ratio;
+                for m in self.modes.iter_mut().filter(|m| m.level > 0.0) {
+                    m.retune(ratio);
+                }
             }
-            *sample += y;
-            peak = peak.max(y.abs());
+            self.counter = self.counter.wrapping_add(chunk.len() as u32);
+            let mut modes = self.modes;
+            for sample in chunk.iter_mut() {
+                let x = if self.pulse_pos < self.pulse_len {
+                    let phase = (self.pulse_pos as f32 + 0.5) / self.pulse_len as f32;
+                    self.pulse_pos += 1;
+                    0.5 * self.pulse_height * (1.0 - (TAU * phase).cos())
+                } else {
+                    0.0
+                };
+                let mut y = 0.0;
+                for m in modes.iter_mut() {
+                    let v = m.a1 * m.y1 - m.a2 * m.y2 + m.b * x;
+                    m.y2 = m.y1;
+                    m.y1 = v;
+                    y += v;
+                }
+                *sample += y;
+                peak = peak.max(y.abs());
+            }
+            self.modes = modes;
         }
         if peak < SILENT && self.pulse_pos >= self.pulse_len {
             self.quiet += 1;
@@ -250,14 +286,24 @@ impl MalletSynth {
     pub fn note(&mut self, event: &NoteEvent) {
         match *event {
             NoteEvent::On {
-                id, freq, velocity, ..
+                id,
+                freq,
+                velocity,
+                shape,
+                ..
             } => {
                 self.age += 1;
                 let i = self.pick_voice();
                 let (p, sr, age) = (self.params, self.sr, self.age);
                 let v = &mut self.voices[i];
                 v.age = age;
-                v.start(id, freq, velocity, &p, sr);
+                let n = Start {
+                    id,
+                    freq,
+                    velocity,
+                    shape,
+                };
+                v.start(n, &p, sr);
             }
             NoteEvent::Off { id } => {
                 let (p, sr) = (self.params, self.sr);
@@ -299,7 +345,7 @@ impl MalletSynth {
     pub fn render(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         for v in self.voices.iter_mut() {
-            v.render_add(out);
+            v.render_add(out, self.sr);
         }
         let p = self.params;
         let depth = p.tremolo.clamp(0.0, 1.0);
@@ -329,6 +375,7 @@ mod tests {
             freq,
             key,
             velocity,
+            shape: crate::PitchShape::FLAT,
         });
         (s, freq)
     }
@@ -393,6 +440,43 @@ mod tests {
             let c = cents(peak_near(&x, f), f);
             assert!(c.abs() < 1.0, "key {key}: {c:.2} cents");
         }
+    }
+
+    #[test]
+    fn follows_a_pitch_bend() {
+        let mut s = MalletSynth::new(
+            MalletParams {
+                material: Material::Metal,
+                decay: 4.0,
+                ..Default::default()
+            },
+            SR,
+        );
+        let freq = 440.0;
+        s.note(&NoteEvent::On {
+            id: 1,
+            freq,
+            key: 69,
+            velocity: 100,
+            shape: crate::PitchShape {
+                start: 0.0,
+                glides: [
+                    crate::expression::ShapeGlide {
+                        on: true,
+                        at: 0.05,
+                        to: 200.0,
+                        time: 0.05,
+                    },
+                    Default::default(),
+                ],
+                ..crate::PitchShape::FLAT
+            },
+        });
+        render(&mut s, 0.2);
+        let x = render(&mut s, 0.4);
+        let bent = freq * (200.0f32 / 1200.0).exp2();
+        let cents = 1200.0 * (peak_near(&x, bent) / bent).log2();
+        assert!(cents.abs() < 2.0, "{cents:.2} cents off the bent pitch");
     }
 
     #[test]
@@ -480,6 +564,7 @@ mod tests {
                 freq: 300.0 + id as f32 * 20.0,
                 key: 60,
                 velocity: 127,
+                shape: crate::PitchShape::FLAT,
             });
         }
         assert_eq!(s.active_voices(), MALLET_VOICES);

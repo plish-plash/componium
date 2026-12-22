@@ -53,7 +53,7 @@ The first build downloads and compiles Tauri, which takes a few minutes.
 Then:
 
 - **File ▾ › Examples** loads the demo patches: *Full song*, *Modal explorer*,
-  *Progression to pads*, *Full band*, *Plucked strings*, *Mallets*, *Game loop*,
+  *Progression to pads*, *Full band*, *Plucked strings*, *Mallets*, *Bends*, *Game loop*,
   *First species*, *Chorale* (all on the built-in synths) and *Full band (MIDI)*. Press **Space** to play.
 - **File ▾ › New song** starts from a template: drums, bass, pads and lead as groups,
   following one key and progression, with a short arrangement. **New empty patch** gives
@@ -112,7 +112,7 @@ The examples play through the built-in instruments on your default audio output.
 | **Voicing** | *Voice*, *Voice lead*, *Drop voicing*, *Invert*, *Spread* (bass kept, the rest spread over some octaves) and *Close / open*. |
 | **Melody** (one note per rhythm hit) | The *Arpeggiator* runs through each chord's tones. *Degree sequencer*, *Random walk*, *Markov* (learns which degree follows which from a melody, typed as degrees or wired into Train, and improvises in its style) and *Contour* (a line that rises, falls, arches or waves over each phrase) play from a scale. *Motif transform* plays each phrase of a melody backwards, upside down (in the key), stretched or squeezed. |
 | **Rhythm** | *Pattern*, *Euclidean*, *Polyrhythm* (3 against 4 and the like), *Combine* (or, and, xor, A not B, and Drop, which turns A's hits where B hits into dropped hits), *Rotate*, *Subdivide* (ratchets), *Swing*, *Accent* (an accent pattern over the hits) and *Probability* (each hit plays with some chance, rolled again every pass; unwired, it thins out sixteenths). A **dropped hit** (`o` in a Pattern) doesn't play but still counts as a hit, so a Degree sequencer steps past it rather than waiting; a hit that loses its roll works the same way. Combining keeps the rolls: And plays exactly where both rhythms play. Hits with a chance show faded in the step grid, dropped hits as outlines. |
-| **Notes** | *Octave*, *Quantize to scale*, *Velocity* (with a curve), *Humanize* (small random timing and loudness), *Legato* (hold each note to the next), *Note delay* (with echoes), *Note filter*, *Rhythm gate* (and/or/xor/drop notes with a rhythm's hits, like Combine, or replace their rhythm), *Split by range*, *Repeat bars* (loop the first bars of every block into a riff), *Merge* and *Split voices*. *Harmonizer* adds a parallel third or sixth in the key. |
+| **Notes** | *Octave*, *Quantize to scale*, *Velocity* (with a curve), *Humanize* (small random timing and loudness), *Legato* (hold each note to the next), *Note delay* (with echoes), *Note filter*, *Rhythm gate* (and/or/xor/drop notes with a rhythm's hits, like Combine, or replace their rhythm), *Split by range*, *Repeat bars* (loop the first bars of every block into a riff), *Merge* and *Split voices*. *Harmonizer* adds a parallel third or sixth in the key. *Pitch shape* bends notes while they sound (scoops, falls, bends partway, releases from above) by scale steps or cents, and adds vibrato; the built-in instruments follow it. |
 | **Analysis** (follow the harmony as it plays; unwired, they show the Harmonic context) | *Circle of fifths* (the key on the rim, the chord as a shape, the path of the roots), *Tonnetz* (the chord's triads on the grid of fifths and thirds) and *Interval matrix* (every interval in the chord, and its interval-class vector). |
 
 Parts (*Play chords*, *Chord root*, *Drum hit*), control, structure, MIDI input, sound
@@ -221,8 +221,10 @@ line or progression.
 
 ### MIDI and export
 
-To drive external synths, end a chain in **MIDI out** and pick the port. **MIDI CC out**
-sends a Control (an LFO, Ramp or Steps) as control changes, pitch bend or channel pressure.
+To drive external synths, end a chain in **MIDI out** and pick the port. Notes with a
+Pitch shape are sent as pitch bend, over the synth's **Bend range** (±2 semitones unless
+set otherwise); bend moves the whole channel, so give a bent line a channel of its own.
+**MIDI CC out** sends a Control (an LFO, Ramp or Steps) as control changes, pitch bend or channel pressure.
 The **MIDI ▾** menu holds the rest of the MIDI setup:
 
 - **Clock out** sends MIDI clock and start/stop to a port.

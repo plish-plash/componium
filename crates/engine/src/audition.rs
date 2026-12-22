@@ -78,6 +78,7 @@ pub fn notes(value: &Value, meter: Meter) -> Result<Vec<(u64, Note)>, String> {
         velocity,
         voice: 0,
         held: 0,
+        expression: Default::default(),
     };
     let mut out = Vec::new();
     match value {

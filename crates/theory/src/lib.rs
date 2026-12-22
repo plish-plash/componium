@@ -31,7 +31,7 @@ pub mod voicing;
 pub use chance::{Chance, MAX_ROLLS};
 pub use chord::{Chord, ChordName, ChordQuality, QUALITIES};
 pub use fixed::{CapacityError, FixedVec};
-pub use note::Note;
+pub use note::{Expression, Glide, Note, Vibrato};
 pub use pcset::PcSet;
 pub use pitch::{Interval, Pitch};
 pub use progression::{Progression, ProgressionStep};

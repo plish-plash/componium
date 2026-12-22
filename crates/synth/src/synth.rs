@@ -1,7 +1,8 @@
 //! Subtractive synthesizers: a 16-voice poly synth and a mono synth with glide.
 
 use crate::dsp::{Adsr, FilterMode, Osc, Svf, Wave};
-use crate::NoteEvent;
+use crate::expression::{PitchShape, ShapeClock};
+use crate::{NoteEvent, Start};
 
 /// Sound parameters shared by the poly and mono synths. Times in seconds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,6 +60,8 @@ struct Voice {
     amp: Adsr,
     fenv: Adsr,
     counter: u32,
+    /// The note's pitch movement (bends, vibrato).
+    pitch: ShapeClock,
 }
 
 impl Voice {
@@ -68,16 +71,15 @@ impl Voice {
             .set(p.attack.min(0.05), p.filter_decay, 0.0, p.release, sr);
     }
 
-    fn start(
-        &mut self,
-        id: u64,
-        freq: f32,
-        velocity: u8,
-        p: &SynthParams,
-        sr: f32,
-        glide: Option<f32>,
-    ) {
+    fn start(&mut self, n: Start, p: &SynthParams, sr: f32, glide: Option<f32>) {
+        let Start {
+            id,
+            freq,
+            velocity,
+            shape,
+        } = n;
         self.id = id;
+        self.pitch = ShapeClock::start(shape);
         self.velocity = velocity as f32 / 127.0;
         self.target_log_freq = freq.max(1.0).log2();
         match glide {
@@ -97,8 +99,9 @@ impl Voice {
     }
 
     /// Moves to a new pitch without retriggering the envelopes (legato).
-    fn glide_to(&mut self, id: u64, freq: f32, seconds: f32, sr: f32) {
+    fn glide_to(&mut self, id: u64, freq: f32, seconds: f32, sr: f32, pitch: ShapeClock) {
         self.id = id;
+        self.pitch = pitch;
         self.target_log_freq = freq.max(1.0).log2();
         self.glide_coef = if seconds > 0.0 {
             crate::dsp::time_coef(seconds / 3.0, sr)
@@ -136,12 +139,15 @@ impl Voice {
                 self.freq = self.log_freq.exp2();
             }
             if self.counter.is_multiple_of(CONTROL_RATE) {
+                if self.counter > 0 {
+                    self.pitch.advance(CONTROL_RATE as f32 / sr);
+                }
                 let fe = self.fenv.level;
                 let cutoff = p.cutoff * (p.env_amount * fe * (0.4 + 0.6 * self.velocity)).exp2();
                 self.filter.set(cutoff, p.resonance, sr);
             }
             self.counter = self.counter.wrapping_add(1);
-            let inc = self.freq / sr;
+            let inc = self.freq * self.pitch.ratio / sr;
             let mut s = self.osc1.next(p.wave, inc);
             if detune > 0.0 {
                 s = 0.5 * (s + self.osc2.next(p.wave, inc * detune));
@@ -190,13 +196,23 @@ impl PolySynth {
     pub fn note(&mut self, event: &NoteEvent) {
         match *event {
             NoteEvent::On {
-                id, freq, velocity, ..
+                id,
+                freq,
+                velocity,
+                shape,
+                ..
             } => {
                 self.age += 1;
                 let i = self.pick_voice();
                 let v = &mut self.voices[i];
                 v.age = self.age;
-                v.start(id, freq, velocity, &self.params, self.sr, None);
+                let n = Start {
+                    id,
+                    freq,
+                    velocity,
+                    shape,
+                };
+                v.start(n, &self.params, self.sr, None);
             }
             NoteEvent::Off { id } => {
                 for v in self
@@ -279,7 +295,7 @@ pub struct MonoSynth {
     sr: f32,
     voice: Voice,
     /// Held notes, most recent last: (id, freq, velocity).
-    held: Vec<(u64, f32, u8)>,
+    held: Vec<(u64, f32, u8, PitchShape)>,
 }
 
 impl MonoSynth {
@@ -305,19 +321,34 @@ impl MonoSynth {
     pub fn note(&mut self, event: &NoteEvent) {
         match *event {
             NoteEvent::On {
-                id, freq, velocity, ..
+                id,
+                freq,
+                velocity,
+                shape,
+                ..
             } => {
                 let sounding = !self.held.is_empty() && !self.voice.amp.is_released();
                 if self.held.len() == self.held.capacity() {
                     self.held.remove(0);
                 }
-                self.held.push((id, freq, velocity));
+                self.held.push((id, freq, velocity, shape));
                 if sounding && self.mono.legato {
-                    self.voice.glide_to(id, freq, self.mono.glide, self.sr);
+                    let pitch = ShapeClock::start(shape);
+                    self.voice
+                        .glide_to(id, freq, self.mono.glide, self.sr, pitch);
                 } else {
                     let glide = (!self.voice.amp.is_idle()).then_some(self.mono.glide);
-                    self.voice
-                        .start(id, freq, velocity, &self.params, self.sr, glide);
+                    self.voice.start(
+                        Start {
+                            id,
+                            freq,
+                            velocity,
+                            shape,
+                        },
+                        &self.params,
+                        self.sr,
+                        glide,
+                    );
                 }
             }
             NoteEvent::Off { id } => {
@@ -327,8 +358,12 @@ impl MonoSynth {
                     return;
                 }
                 match self.held.last() {
-                    Some(&(prev_id, freq, _)) => {
-                        self.voice.glide_to(prev_id, freq, self.mono.glide, self.sr)
+                    Some(&(prev_id, freq, _, shape)) => {
+                        // Back to a held note: its bends are over, its vibrato goes on.
+                        let mut pitch = ShapeClock::start(shape);
+                        pitch.advance(10.0);
+                        self.voice
+                            .glide_to(prev_id, freq, self.mono.glide, self.sr, pitch)
                     }
                     None => self.voice.release(),
                 }
@@ -368,11 +403,72 @@ mod tests {
             freq,
             key: 60,
             velocity: 100,
+            shape: crate::PitchShape::FLAT,
         }
     }
 
     fn rms(buf: &[f32]) -> f32 {
         (buf.iter().map(|x| x * x).sum::<f32>() / buf.len() as f32).sqrt()
+    }
+
+    /// Frequency from upward zero crossings (for a sine).
+    fn zero_crossing_freq(x: &[f32]) -> f32 {
+        let ups: Vec<usize> = (1..x.len())
+            .filter(|&i| x[i - 1] < 0.0 && x[i] >= 0.0)
+            .collect();
+        let (first, last) = (ups[0], *ups.last().unwrap());
+        SR * (ups.len() - 1) as f32 / (last - first) as f32
+    }
+
+    #[test]
+    fn voices_follow_a_pitch_bend() {
+        let params = SynthParams {
+            wave: Wave::Sine,
+            detune: 0.0,
+            cutoff: 16_000.0,
+            env_amount: 0.0,
+            sustain: 1.0,
+            ..SynthParams::default()
+        };
+        let shape = crate::PitchShape {
+            start: 0.0,
+            glides: [
+                crate::expression::ShapeGlide {
+                    on: true,
+                    at: 0.05,
+                    to: 200.0,
+                    time: 0.05,
+                },
+                Default::default(),
+            ],
+            ..crate::PitchShape::FLAT
+        };
+        let bent = 220.0 * (200.0f32 / 1200.0).exp2();
+        let on = NoteEvent::On {
+            id: 1,
+            freq: 220.0,
+            key: 57,
+            velocity: 100,
+            shape,
+        };
+        let check = |x: &[f32]| {
+            let f = zero_crossing_freq(&x[(0.2 * SR) as usize..]);
+            let cents = 1200.0 * (f / bent).log2();
+            assert!(cents.abs() < 3.0, "{cents:.2} cents off the bent pitch");
+        };
+        let mut x = vec![0.0; (0.5 * SR) as usize];
+        let mut poly = PolySynth::new(params, SR);
+        poly.note(&on);
+        for chunk in x.chunks_mut(64) {
+            poly.render(chunk);
+        }
+        check(&x);
+        let mut mono = MonoSynth::new(params, MonoParams::default(), SR);
+        mono.note(&on);
+        for chunk in x.chunks_mut(64) {
+            mono.render(chunk);
+        }
+        check(&x);
     }
 
     #[test]

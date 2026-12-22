@@ -847,7 +847,7 @@ impl Graph {
         for (i, node) in self.nodes.iter().enumerate() {
             let text = if let Some(out) = eval.sinks.iter().find(|s| s.node == node.id) {
                 match &out.sink {
-                    Sink::Midi { port, channel } => {
+                    Sink::Midi { port, channel, .. } => {
                         let port = if port.is_empty() {
                             "Default port"
                         } else {
@@ -1259,7 +1259,8 @@ pub(crate) mod tests {
             out[0].sink,
             Sink::Midi {
                 port: String::new(),
-                channel: 0
+                channel: 0,
+                bend_range: 2
             }
         );
         let notes = &out[0].notes;

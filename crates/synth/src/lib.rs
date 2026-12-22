@@ -10,6 +10,7 @@
 
 pub mod drums;
 pub mod dsp;
+pub mod expression;
 pub mod fx;
 pub mod mallet;
 pub mod master;
@@ -18,10 +19,21 @@ pub mod string;
 pub mod synth;
 pub mod wav;
 
+pub use expression::PitchShape;
 pub use rack::{AudioMsg, ModuleDesc, ModuleKind, Rack, RackDesc, TimedEvent, TimedSet};
 
+/// What a voice starts a note from: the parts of a note-on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Start {
+    pub id: u64,
+    pub freq: f32,
+    pub velocity: u8,
+    pub shape: PitchShape,
+}
+
 /// A note for an instrument. `id` pairs each note-off with its note-on; `freq` is exact
-/// (any tuning); `key` is the nearest MIDI key, used by the drum kit.
+/// (any tuning); `key` is the nearest MIDI key, used by the drum kit; `shape` moves the
+/// pitch while the note sounds (pitched instruments follow it).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum NoteEvent {
     On {
@@ -29,6 +41,7 @@ pub enum NoteEvent {
         freq: f32,
         key: u8,
         velocity: u8,
+        shape: PitchShape,
     },
     Off {
         id: u64,
