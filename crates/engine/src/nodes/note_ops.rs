@@ -250,9 +250,9 @@ pub static LEGATO: NodeSpec = NodeSpec {
     kind: "legato",
     title: "Legato",
     category: "Notes",
-    help:
-        "Holds each note until the next one in its voice starts (up to a bar), for smooth lines. \
-           Over 100% the notes overlap a little, which makes a mono synth glide.",
+    help: "Holds each note until the next one in its voice starts, up to a bar (a note with \
+           nothing after it within a bar is held for a bar), for smooth lines. Over 100% the \
+           notes overlap a little, which makes a mono synth glide.",
     inputs: &[port("notes", PortType::Notes)],
     outputs: &[port("notes", PortType::Notes)],
     params: &[ParamSpec {
@@ -271,17 +271,24 @@ pub fn build_legato(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     let pct = p.number("length");
     windowed(
         |ctx| (ctx.start, ctx.end + ctx.meter.ticks_per_bar()),
-        move |ins, _| {
+        move |ins, ctx| {
+            // Only the next bar counts, so the result doesn't depend on how far past the
+            // window this evaluation happens to see.
+            let bar = ctx.meter.ticks_per_bar();
             let mut notes = ins.notes(0).to_vec();
             notes.sort_by_key(|n| (n.voice, n.start));
             let starts: Vec<(u8, Ticks)> = notes.iter().map(|n| (n.voice, n.start)).collect();
             for (i, n) in notes.iter_mut().enumerate() {
                 let next = starts[i + 1..]
                     .iter()
-                    .find(|(v, s)| *v == n.voice && *s > n.start);
-                if let Some((_, s)) = next {
-                    n.duration = ((((s - n.start) as f64) * pct / 100.0).round() as Ticks).max(1);
-                }
+                    .find(|(v, s)| *v == n.voice && *s > n.start)
+                    .map(|&(_, s)| s - n.start)
+                    .filter(|&gap| gap <= bar);
+                let held = |gap: Ticks| ((gap as f64 * pct / 100.0).round() as Ticks).max(1);
+                n.duration = match next {
+                    Some(gap) => held(gap),
+                    None => n.duration.max(held(bar)),
+                };
             }
             Ok(notes)
         },
@@ -1107,6 +1114,13 @@ mod tests {
             legato.iter().map(|n| n.duration).collect::<Vec<_>>(),
             [480, 3520]
         );
+        // With the next note over a bar away, a note is held for a bar, whether the
+        // evaluation sees that next note (a whole block) or not (one sixteenth).
+        let sparse = || Some(Value::Notes(vec![note(0, "C4"), note(BAR * 2, "D4")]));
+        let block = run("legato", &[], vec![sparse()], 0, BAR * 4);
+        let slice = run("legato", &[], vec![sparse()], 0, BAR / 16);
+        assert_eq!(block[0].duration, BAR);
+        assert_eq!(slice[0].duration, BAR);
 
         let delayed = run("note_delay", &[("steps", num(3.0))], vec![line()], 0, BAR);
         assert_eq!(
