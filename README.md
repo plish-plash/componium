@@ -31,7 +31,7 @@ ahead of the playhead, so you can rewire and retune while the music plays.
   own tempos and settings, and Perform mode cues sections live.
 - **Theory views.** Circle of fifths, Tonnetz and interval matrix nodes follow the
   harmony as it plays.
-- **Sound and MIDI.** Built-in poly, mono, plucked-string, mallet and drum synths with effects, or MIDI out per
+- **Sound and MIDI.** Built-in poly, mono, plucked-string, mallet, wind and drum synths with effects, or MIDI out per
   part, with CC, clock in and out, and latency compensation. Play chords, scales and
   melodies in from a keyboard, record parts, or play live in Perform mode. Export to WAV
   or a standard MIDI file.
@@ -296,7 +296,7 @@ handy for working on the editor.
 | Path | What it is |
 | --- | --- |
 | `crates/theory` (`pm-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading. No dependencies; builds without `std`. |
-| `crates/synth` (`pm-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
+| `crates/synth` (`pm-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a wind synth, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
 | `crates/counterpoint` (`pm-counterpoint`) | The counterpoint solver: species rhythms, the rule set, beam search with local improvement, and explanations (which rules each note bends, and the next-best note). Depends only on `pm-theory`. |
 | `crates/engine` (`pm-engine`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the three crates above. |
 | `crates/cli` (`pm`) | Command-line theory demo that writes MIDI files. |

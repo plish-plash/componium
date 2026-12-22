@@ -1,5 +1,5 @@
 //! Built-in instruments and effects: subtractive poly and mono synths, a plucked-string
-//! synth, a mallet synth, a synthesized drum kit, delay, reverb, chorus, filter, drive, EQ, compressor,
+//! synth, a mallet synth, a wind synth, a synthesized drum kit, delay, reverb, chorus, filter, drive, EQ, compressor,
 //! limiter and a mixer with a send bus, wired together by a [`Rack`] that renders stereo
 //! audio from timed note events.
 //!
@@ -18,6 +18,7 @@ pub mod rack;
 pub mod string;
 pub mod synth;
 pub mod wav;
+pub mod wind;
 
 pub use expression::PitchShape;
 pub use rack::{AudioMsg, ModuleDesc, ModuleKind, Rack, RackDesc, TimedEvent, TimedSet};

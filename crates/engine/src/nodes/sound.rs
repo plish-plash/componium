@@ -11,6 +11,7 @@ use pm_synth::mallet::{MalletParams, Material};
 use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
 use pm_synth::string::{Body, StringParams};
 use pm_synth::synth::{MonoParams, SynthParams};
+use pm_synth::wind::{Bore, WindParams};
 use pm_synth::ModuleKind;
 
 use super::{Inputs, NodeImpl, Sink};
@@ -152,7 +153,10 @@ pub static STRING_SYNTH: NodeSpec = NodeSpec {
     kind: "string_synth",
     title: "String synth",
     category: "Sound",
-    help: "A 16-voice plucked string. Hardness and Pick position shape the attack (soft and            round to hard and thin), Decay is how long a note rings, Damping how fast it            darkens, and Mute how quickly a note-off stops it. Attack bend starts each note            sharp and settles. Body adds a wooden resonance.",
+    help: "A 16-voice plucked string. Hardness and Pick position shape the attack (soft and \
+           round to hard and thin), Decay is how long a note rings, Damping how fast it \
+           darkens, and Mute how quickly a note-off stops it. Attack bend starts each note \
+           sharp and settles. Body adds a wooden resonance.",
     inputs: NOTES_IN,
     outputs: AUDIO_PORT,
     params: &[
@@ -179,7 +183,10 @@ pub static MALLET_SYNTH: NodeSpec = NodeSpec {
     kind: "mallet_synth",
     title: "Mallet synth",
     category: "Sound",
-    help: "A 16-voice struck bar: Wood (marimba-like), Metal (vibraphone-like), Glass            (glockenspiel-like) or Tine (kalimba-like). Hardness is the mallet, from soft yarn            to hard plastic; Decay is how long a note rings, and Mute how quickly a note-off            damps it. Tremolo pulses the level, like a vibraphone's motor.",
+    help: "A 16-voice struck bar: Wood (marimba-like), Metal (vibraphone-like), Glass \
+           (glockenspiel-like) or Tine (kalimba-like). Hardness is the mallet, from soft yarn \
+           to hard plastic; Decay is how long a note rings, and Mute how quickly a note-off \
+           damps it. Tremolo pulses the level, like a vibraphone's motor.",
     inputs: NOTES_IN,
     outputs: AUDIO_PORT,
     params: &[
@@ -196,6 +203,44 @@ pub static MALLET_SYNTH: NodeSpec = NodeSpec {
         num("mute", "Mute %", 0.0, 100.0, 1.0, 0.0),
         num("tremolo", "Tremolo %", 0.0, 100.0, 1.0, 0.0),
         log("rate", "Tremolo Hz", 0.5, 12.0, 5.0),
+        num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
+    ],
+};
+
+pub static WIND_SYNTH: NodeSpec = NodeSpec {
+    kind: "wind_synth",
+    title: "Wind synth",
+    category: "Sound",
+    help: "A breathy one-voice wind instrument: flute, shakuhachi, pan pipes or ocarina. Breath \
+           is the air around the tone and Tone its brightness (low for an ocarina); a Closed \
+           bore sounds hollow, like pan pipes. Chiff is the puff of a tongued attack. The \
+           newest note wins; with Legato on, overlapping notes slide into each other over \
+           Slide. Vibrato arrives after the attack, and Wander adds a player's unsteadiness.",
+    inputs: NOTES_IN,
+    outputs: AUDIO_PORT,
+    params: &[
+        ParamSpec {
+            name: "bore",
+            label: "Bore",
+            kind: ParamKind::Choice {
+                options: &["Open", "Closed"],
+                default: "Open",
+            },
+        },
+        num("breath", "Breath %", 0.0, 100.0, 1.0, 35.0),
+        num("tone", "Tone %", 0.0, 100.0, 1.0, 40.0),
+        num("chiff", "Chiff %", 0.0, 100.0, 1.0, 40.0),
+        log("attack", "Attack ms", 5.0, 3000.0, 80.0),
+        log("release", "Release ms", 5.0, 5000.0, 150.0),
+        num("slide", "Slide ms", 0.0, 1000.0, 5.0, 80.0),
+        ParamSpec {
+            name: "legato",
+            label: "Legato",
+            kind: ParamKind::Bool { default: true },
+        },
+        num("vibrato", "Vibrato %", 0.0, 100.0, 1.0, 30.0),
+        log("rate", "Vibrato Hz", 1.0, 10.0, 5.0),
+        num("wander", "Wander %", 0.0, 100.0, 1.0, 30.0),
         num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
     ],
 };
@@ -219,7 +264,10 @@ pub static MIXER: NodeSpec = NodeSpec {
     kind: "mixer",
     title: "Mixer",
     category: "Sound",
-    help: "Mixes up to eight audio signals, each with its own level and pan. Send sets how much            of each channel (after its level and pan) goes to the Send output, for one shared            effect such as a fully wet reverb; bring the effect back in on another Mixer or an            Audio out.",
+    help: "Mixes up to eight audio signals, each with its own level and pan. Send sets how much \
+           of each channel (after its level and pan) goes to the Send output, for one shared \
+           effect such as a fully wet reverb; bring the effect back in on another Mixer or an \
+           Audio out.",
     inputs: &[
         optional("a", PortType::Audio),
         optional("b", PortType::Audio),
@@ -230,7 +278,10 @@ pub static MIXER: NodeSpec = NodeSpec {
         optional("g", PortType::Audio),
         optional("h", PortType::Audio),
     ],
-    outputs: &[port("audio", PortType::Audio), port("send", PortType::Audio)],
+    outputs: &[
+        port("audio", PortType::Audio),
+        port("send", PortType::Audio),
+    ],
     params: &[
         num("level_a", "A level dB", -60.0, 6.0, 0.5, 0.0),
         num("pan_a", "A pan", -100.0, 100.0, 1.0, 0.0),
@@ -353,7 +404,8 @@ pub static FX_EQ: NodeSpec = NodeSpec {
     kind: "fx_eq",
     title: "EQ",
     category: "Effects",
-    help: "A three-band EQ: a low shelf, a peak and a high shelf, each boosting or cutting by            its dB. Q sets the peak's width (higher is narrower).",
+    help: "A three-band EQ: a low shelf, a peak and a high shelf, each boosting or cutting by \
+           its dB. Q sets the peak's width (higher is narrower).",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
     params: &[
@@ -371,7 +423,9 @@ pub static FX_COMPRESSOR: NodeSpec = NodeSpec {
     kind: "fx_compressor",
     title: "Compressor",
     category: "Effects",
-    help: "Turns down whatever rises above the threshold, by the ratio (4 means 4 dB over            comes out as 1). Attack and release set how quickly it reacts and lets go; makeup            turns the result back up. Gentle settings glue a mix together.",
+    help: "Turns down whatever rises above the threshold, by the ratio (4 means 4 dB over \
+           comes out as 1). Attack and release set how quickly it reacts and lets go; makeup \
+           turns the result back up. Gentle settings glue a mix together.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
     params: &[
@@ -387,7 +441,8 @@ pub static FX_LIMITER: NodeSpec = NodeSpec {
     kind: "fx_limiter",
     title: "Limiter",
     category: "Effects",
-    help: "Keeps the audio under the ceiling, looking 5 ms ahead so peaks are caught smoothly.            Gain raises the level into it, for a louder mix. Put it last, before Audio out.",
+    help: "Keeps the audio under the ceiling, looking 5 ms ahead so peaks are caught smoothly. \
+           Gain raises the level into it, for a louder mix. Put it last, before Audio out.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
     params: &[
@@ -495,6 +550,26 @@ pub fn build(kind: &str, p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 mute: pct(p, "mute"),
                 tremolo: pct(p, "tremolo"),
                 rate: p.number("rate") as f32,
+                level: db(p.number("level") as f32),
+            }),
+            true,
+        ),
+        "wind_synth" => (
+            ModuleKind::Wind(WindParams {
+                breath: pct(p, "breath"),
+                tone: pct(p, "tone"),
+                chiff: pct(p, "chiff"),
+                attack: (p.number("attack") / 1000.0) as f32,
+                release: (p.number("release") / 1000.0) as f32,
+                slide: (p.number("slide") / 1000.0) as f32,
+                legato: p.flag("legato"),
+                bore: match p.text("bore").as_str() {
+                    "Closed" => Bore::Closed,
+                    _ => Bore::Open,
+                },
+                vibrato: pct(p, "vibrato"),
+                rate: p.number("rate") as f32,
+                wander: pct(p, "wander"),
                 level: db(p.number("level") as f32),
             }),
             true,

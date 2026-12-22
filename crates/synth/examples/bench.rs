@@ -1,6 +1,6 @@
 //! Rough CPU checks for the rack, at 48 kHz in 512-frame buffers (use a release build):
 //!
-//! 1. Worst case: every instrument playing all 16 voices at once, through every effect.
+//! 1. Worst case: every instrument playing all its voices at once, through every effect.
 //! 2. Decaying tails: after one burst of notes, the cost while every sound and effect
 //!    tail fades to silence, against the same rack never played. A large ratio means
 //!    denormal numbers (tiny values left in feedback loops) are slowing the CPU down.
@@ -12,13 +12,14 @@ use pm_synth::mallet::MalletParams;
 use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
 use pm_synth::string::StringParams;
 use pm_synth::synth::{MonoParams, SynthParams};
+use pm_synth::wind::WindParams;
 use pm_synth::*;
 use std::time::Instant;
 
 const SR: f32 = 48_000.0;
 const BUF: usize = 512;
 
-/// Instruments 1-5 into a mixer (send to a wet reverb), then a master chain.
+/// Instruments 1-5 and 16 into a mixer (send to a wet reverb), then a master chain.
 fn rack() -> Rack {
     let instrument = |id, kind| ModuleDesc {
         id,
@@ -46,6 +47,7 @@ fn rack() -> Rack {
                 5,
                 ModuleKind::Mono(SynthParams::default(), MonoParams::default()),
             ),
+            instrument(16, ModuleKind::Wind(WindParams::default())),
             fx(6, ModuleKind::Chorus(ChorusParams::default()), 1, 0),
             fx(7, ModuleKind::Delay(DelayParams::default()), 3, 0),
             ModuleDesc {
@@ -57,6 +59,7 @@ fn rack() -> Rack {
                     Some((7, 0)),
                     Some((4, 0)),
                     Some((5, 0)),
+                    Some((16, 0)),
                 ],
             },
             fx(
@@ -138,6 +141,7 @@ fn main() {
         }
     }
     events.push(on(0.0, 5, 0, 55.0, 33));
+    events.push(on(0.0, 16, 0, 660.0, 76));
     for b in 0..80 {
         for key in [36u8, 42] {
             events.push(on(b as f64 * 0.125, 2, 0, 0.0, key));
@@ -158,7 +162,7 @@ fn main() {
     let mut events = Vec::new();
     for i in 0..16u64 {
         let freq = 220.0 * (1.0 + i as f32 * 0.25);
-        for module in [1, 3, 4, 5] {
+        for module in [1, 3, 4, 5, 16] {
             events.push(on(0.0, module, i, freq, 60));
             events.push(TimedEvent {
                 at: 0.5,
