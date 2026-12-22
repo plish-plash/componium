@@ -6,6 +6,8 @@ version = 4
 name = "pm-cli"
 version = "0.1.0"
 dependencies = [
+ "pm-engine",
+ "pm-synth",
  "pm-theory",
 ]
 

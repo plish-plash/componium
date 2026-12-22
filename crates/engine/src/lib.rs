@@ -14,6 +14,7 @@ pub mod bend;
 pub mod control;
 mod engine;
 mod graph;
+pub mod inspect;
 pub mod json;
 pub mod live;
 mod nodes;

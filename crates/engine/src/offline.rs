@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use pm_synth::Rack;
+use pm_synth::{AudioMsg, Rack};
 
 use crate::audition;
 use crate::engine::{Engine, LoopMode};
@@ -34,6 +34,37 @@ impl RenderStats {
     }
 }
 
+/// How to render.
+#[derive(Clone, Debug)]
+pub struct RenderOptions {
+    /// Length without an arrangement (with one, the whole song plays and this is ignored).
+    pub bars: u32,
+    /// Seconds after the end for releases and echoes.
+    pub tail: f64,
+    pub sample_rate: u32,
+    /// Picks what unlocked random nodes play: pass the live engine's salt to render what
+    /// was heard.
+    pub salt: u64,
+    /// Time each sound node too (which adds a little overhead of its own).
+    pub profile: bool,
+    /// Play only this instrument (a node id, as flattened from groups), through the rest
+    /// of the patch as usual.
+    pub solo: Option<String>,
+}
+
+impl Default for RenderOptions {
+    fn default() -> Self {
+        RenderOptions {
+            bars: 8,
+            tail: 2.0,
+            sample_rate: 48_000,
+            salt: 7,
+            profile: false,
+            solo: None,
+        }
+    }
+}
+
 /// Renders the arrangement (or `bars` bars of a patch without one), plus `tail` seconds for releases and echoes, as
 /// interleaved stereo samples. `salt` picks what unlocked random nodes play: pass the live
 /// engine's salt to render what was heard.
@@ -45,21 +76,29 @@ pub fn render(
     sample_rate: u32,
     salt: u64,
 ) -> Vec<f32> {
-    render_with_stats(doc, bpm, bars, tail, sample_rate, salt, false).0
+    let options = RenderOptions {
+        bars,
+        tail,
+        sample_rate,
+        salt,
+        ..Default::default()
+    };
+    render_with(doc, bpm, &options).0
 }
 
-/// [`render`], also timing the graph and the audio separately, and each sound node when
-/// `profile` is set (which adds a little overhead of its own).
-pub fn render_with_stats(
-    doc: &GraphDoc,
-    bpm: f64,
-    bars: u32,
-    tail: f64,
-    sample_rate: u32,
-    salt: u64,
-    profile: bool,
-) -> (Vec<f32>, RenderStats) {
+/// [`render`] with options, also timing the graph and the audio separately (and each
+/// sound node with `profile`).
+pub fn render_with(doc: &GraphDoc, bpm: f64, options: &RenderOptions) -> (Vec<f32>, RenderStats) {
     const BLOCK: usize = 256;
+    let RenderOptions {
+        bars,
+        tail,
+        sample_rate,
+        salt,
+        profile,
+        ..
+    } = *options;
+    let solo = options.solo.as_deref().map(module_id);
     let sr = sample_rate as f64;
     let mut stats = RenderStats::default();
     let started = Instant::now();
@@ -94,7 +133,10 @@ pub fn render_with_stats(
         let messages = engine.take_audio();
         let scheduled = Instant::now();
         stats.graph += scheduled - started;
-        for msg in messages {
+        for mut msg in messages {
+            if let (Some(solo), AudioMsg::Events(events)) = (solo, &mut msg) {
+                events.retain(|e| e.module == solo);
+            }
             rack.handle(msg);
         }
         let n = BLOCK.min(total_frames + skip - frame);

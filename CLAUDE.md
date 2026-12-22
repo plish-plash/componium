@@ -13,8 +13,10 @@ cargo build -p pm-theory --no-default-features  # the theory core must stay no_s
 cargo check --manifest-path app/Cargo.toml      # the desktop app is a separate Cargo workspace
 cargo run --manifest-path app/Cargo.toml        # run the desktop app
 cargo run -p pm-engine --example dev_server     # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
-cargo run --release -p pm-engine --example render -- patch.pmpatch out.wav   # or out.mid; e.g. app/ui/patches/full-song.pmpatch
-                                                # prints the live CPU load; --profile adds time per sound node
+cargo run --release -p pm-cli -- check patch.pmpatch      # issues, parts that never play, loose outputs, sound not reaching Audio out
+cargo run --release -p pm-cli -- describe patch.pmpatch   # sections, harmony, each part's notes per bar and a text piano roll
+cargo run --release -p pm-cli -- render patch.pmpatch out.wav   # (or out.mid) render and measure: the mix, each part
+                                                # alone, RMS per bar, live CPU load; --solo node, --profile, --bars, --salt
 cargo run --release -p pm-synth --example bench # rack worst case, and a check that decaying tails don't hit denormals
 cargo fmt --all; cd app; cargo fmt --all          # default rustfmt settings, both workspaces; run before committing
 cargo clippy --workspace --all-targets          # keep at zero warnings (and `cargo clippy --all-targets` in app/)
@@ -23,6 +25,8 @@ cargo clippy --workspace --all-targets          # keep at zero warnings (and `ca
 Stop a running `dev_server` before `cargo test`/`build`, or linking fails on Windows because the exe is locked.
 
 The UI has no build step and no test runner (Node isn't installed). To check UI changes, run the dev server and drive `app/ui` in headless Edge (`msedge --headless=new --screenshot`, with a fresh `--user-data-dir`; draw results into an overlay on the page) using a temporary page in `app/ui` that loads `index.html` in an iframe; delete the page afterwards. `requestAnimationFrame` doesn't fire headless.
+
+After changing sound or a bundled patch, check it with `pm check`, `pm describe` and `pm render` rather than reasoning about it: compare levels per part and per bar, look at what each part plays, and check the harmony the parts follow.
 
 Shell is Windows PowerShell 5.1: edit files with the editor tools, not `Get-Content`/`Set-Content` (encoding problems).
 

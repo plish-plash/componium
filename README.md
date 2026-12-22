@@ -101,7 +101,8 @@ The examples play through the built-in instruments on your default audio output.
   Progression, so Bass, Pads and Lead follow along without wires.
 - A **Progression** reads Roman numerals or scale degrees ("1 4 5", as triads, 7ths or 9ths)
   in the key wired into its Key input (a Scale node, or the Harmonic context); change the
-  key and the chords follow. Chord symbols need no key.
+  key and the chords follow. Numerals need a seven-note key; degrees work in any (a
+  pentatonic, say). Chord symbols need no key.
 - A Scale node set to **Custom** gets a one-octave picker for its notes.
 
 ### The nodes
@@ -284,9 +285,18 @@ after its group) and the tempo changes.
 ```
 cargo test --workspace                           # theory, synth, counterpoint and engine tests
 cargo run -p pm-engine --example dev_server      # the editor in a browser at http://127.0.0.1:8765
-cargo run --release -p pm-engine --example render -- patch.pmpatch out.wav   # or out.mid
+cargo run --release -p pm-cli -- check patch.pmpatch          # what looks wrong
+cargo run --release -p pm-cli -- describe patch.pmpatch       # what each part plays
+cargo run --release -p pm-cli -- render patch.pmpatch out.wav # or out.mid; with levels
 cargo run -p pm-cli -- prog --key "C major" --out demo.mid "ii7 V7 Imaj7 -"
 ```
+
+`pm check` lists problems: issues, parts that never play, outputs nothing uses, and
+instruments whose sound never reaches an Audio out. `pm describe` prints the sections,
+the harmony every four bars and each part's notes (count per bar, ranges, a text piano
+roll). `pm render` writes the audio and measures it: peak, true peak, RMS, loudness
+(LUFS), crest, stereo width and spectral balance for the mix and for each part alone,
+plus every bar's level, so balance can be checked without listening.
 
 The dev server runs the real engine behind the UI but sends no MIDI, which makes it
 handy for working on the editor.
@@ -299,7 +309,7 @@ handy for working on the editor.
 | `crates/synth` (`pm-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a wind synth, a tuned drum, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
 | `crates/counterpoint` (`pm-counterpoint`) | The counterpoint solver: species rhythms, the rule set, beam search with local improvement, and explanations (which rules each note bends, and the next-best note). Depends only on `pm-theory`. |
 | `crates/engine` (`pm-engine`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the three crates above. |
-| `crates/cli` (`pm`) | Command-line theory demo that writes MIDI files. |
+| `crates/cli` (`pm`) | Command line: theory lookups that write MIDI files, and headless checks of patch files (check, describe, render with measurements). |
 | `app` (`pm-app`) | Tauri 2 desktop app: hosts the editor UI (`app/ui`, plain HTML/JS, no build step), runs the engine on a scheduler thread, plays audio with `cpal` and sends MIDI with `midir`. Its own Cargo workspace. |
 
 ## Design decisions in the code

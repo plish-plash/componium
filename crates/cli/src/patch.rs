@@ -1,0 +1,184 @@
+//! Commands on patch files (`.pmpatch`): check, describe and render.
+
+use pm_engine::api::parse_graph;
+use pm_engine::inspect;
+use pm_engine::json::Json;
+use pm_engine::offline::RenderOptions;
+use pm_engine::{smf, CompileReport, Engine};
+
+use crate::CmdResult;
+
+/// A loaded patch: the engine set up to play it, its compile report and tempo.
+struct Patch {
+    engine: Engine,
+    report: CompileReport,
+    bpm: f64,
+}
+
+/// Options shared by the patch commands.
+struct Options {
+    path: String,
+    out: Option<String>,
+    bars: u32,
+    salt: u64,
+    roll: u32,
+    solo: Option<String>,
+    parts: bool,
+    profile: bool,
+}
+
+fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
+    let mut o = Options {
+        path: String::new(),
+        out: None,
+        bars: 8,
+        salt: 7,
+        roll: 4,
+        solo: None,
+        parts: true,
+        profile: false,
+    };
+    let mut positional = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut value = |name: &str| {
+            it.next()
+                .cloned()
+                .ok_or_else(|| format!("{name} needs a value"))
+        };
+        let number = |v: String, name: &str| {
+            v.parse::<u64>()
+                .map_err(|_| format!("{name} needs a whole number, not '{v}'"))
+        };
+        match a.as_str() {
+            "--bars" => o.bars = number(value("--bars")?, "--bars")?.clamp(1, 4096) as u32,
+            "--salt" => o.salt = number(value("--salt")?, "--salt")?,
+            "--roll" => o.roll = number(value("--roll")?, "--roll")?.min(64) as u32,
+            "--solo" => o.solo = Some(value("--solo")?),
+            "--no-parts" => o.parts = false,
+            "--profile" => o.profile = true,
+            flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
+            _ => positional.push(a.clone()),
+        }
+    }
+    let mut positional = positional.into_iter();
+    o.path = positional.next().ok_or("missing patch file")?;
+    if wants_out {
+        o.out = Some(positional.next().ok_or("missing output file")?);
+    }
+    if let Some(extra) = positional.next() {
+        return Err(format!("unexpected argument '{extra}'"));
+    }
+    Ok(o)
+}
+
+fn load(o: &Options) -> Result<Patch, String> {
+    let text =
+        std::fs::read_to_string(&o.path).map_err(|e| format!("can't read {}: {e}", o.path))?;
+    let json = Json::parse(&text).map_err(|e| format!("{}: {e}", o.path))?;
+    let doc = parse_graph(&json)?;
+    let bpm = json.get("bpm").and_then(Json::as_f64).unwrap_or(110.0);
+    let mut engine = Engine::new();
+    engine.synchronous = true;
+    let report = engine.set_graph(&doc);
+    engine.set_bpm(0.0, bpm);
+    engine.set_salt(o.salt);
+    Ok(Patch {
+        engine,
+        report,
+        bpm,
+    })
+}
+
+/// The flattened node id for `name`: itself, or the one node whose id ends in `/name`.
+fn find_node(engine: &Engine, name: &str) -> Result<String, String> {
+    let nodes = &engine.doc().nodes;
+    if nodes.iter().any(|n| n.id == name) {
+        return Ok(name.to_string());
+    }
+    let suffix = format!("/{name}");
+    let matches: Vec<&str> = nodes
+        .iter()
+        .filter(|n| n.id.ends_with(&suffix))
+        .map(|n| n.id.as_str())
+        .collect();
+    match matches.as_slice() {
+        [one] => Ok(one.to_string()),
+        [] => Err(format!("no node '{name}'")),
+        many => Err(format!("'{name}' could be any of {}", many.join(", "))),
+    }
+}
+
+pub fn cmd_check(args: &[String]) -> CmdResult {
+    let o = parse_options(args, false)?;
+    let p = load(&o)?;
+    let problems = inspect::check(&p.engine, &p.report, o.bars);
+    if problems.is_empty() {
+        println!("no problems");
+        return Ok(());
+    }
+    for problem in &problems {
+        println!("{problem}");
+    }
+    Err(format!("{} problem(s)", problems.len()))
+}
+
+pub fn cmd_describe(args: &[String]) -> CmdResult {
+    let o = parse_options(args, false)?;
+    let p = load(&o)?;
+    for issue in &p.report.issues {
+        println!("issue: {}: {}", issue.node, issue.message);
+    }
+    print!("{}", inspect::describe(&p.engine, o.bars, o.roll));
+    Ok(())
+}
+
+pub fn cmd_render(args: &[String]) -> CmdResult {
+    let o = parse_options(args, true)?;
+    let p = load(&o)?;
+    for issue in &p.report.issues {
+        println!("issue: {}: {}", issue.node, issue.message);
+    }
+    let out = o.out.as_deref().unwrap_or_default();
+    let started = std::time::Instant::now();
+    if out.ends_with(".mid") {
+        let bytes = smf::export(&p.engine, o.bars);
+        std::fs::write(out, &bytes).map_err(|e| format!("can't write {out}: {e}"))?;
+        println!("{} bytes of MIDI", bytes.len());
+        return Ok(());
+    }
+    let options = RenderOptions {
+        bars: o.bars,
+        salt: o.salt,
+        profile: o.profile,
+        solo: o
+            .solo
+            .as_deref()
+            .map(|s| find_node(&p.engine, s))
+            .transpose()?,
+        ..Default::default()
+    };
+    let (audio, stats, report) = inspect::levels(&p.engine, p.bpm, &options, o.parts);
+    let wav = pm_synth::wav::encode_stereo(&audio, options.sample_rate);
+    std::fs::write(out, wav).map_err(|e| format!("can't write {out}: {e}"))?;
+    println!(
+        "{:.1} s of audio (measured in {:.1} s); live at {} kHz: audio {:.2}% of one core, \
+         graph {:.2}%",
+        stats.audio_seconds,
+        started.elapsed().as_secs_f64(),
+        options.sample_rate / 1000,
+        100.0 * stats.audio_load(),
+        100.0 * stats.graph_load()
+    );
+    if o.profile {
+        println!("time in each sound node (% of one core):");
+        for (name, spent) in &stats.modules {
+            println!(
+                "  {:>6.3}%  {name}",
+                100.0 * spent.as_secs_f64() / stats.audio_seconds
+            );
+        }
+    }
+    print!("\n{report}");
+    Ok(())
+}

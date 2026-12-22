@@ -180,6 +180,8 @@ Clock in and MIDI in can share a port: each input is opened once and its message
 
 **Export.** Standard MIDI file (one track per part, named after its group, with the tempo changes), and WAV render of the internal engine (offline, faster than real time). Exports use the current random salt, so they match what was heard. MIDI CC out streams and live MIDI input are not written to the file. Notation export (MusicXML) is out of scope; MIDI files cover handoff to notation software.
 
+**Headless inspection.** The `pm` command line checks a patch file without the editor, so work can be verified by reading rather than listening (by an agent, or in a script): `check` lists issues, parts that never play, outputs nothing uses and instruments whose sound never reaches an Audio out; `describe` prints the sections, the harmony by 4-bar block and each part's notes as playback evaluates them (counts per bar, ranges, a text piano roll); `render` writes the WAV and measures the mix and each instrument soloed through the rest of the patch (peak, 4x-oversampled true peak, RMS, gated integrated loudness per ITU-R BS.1770, crest, stereo width, spectral centroid and balance) with every bar's level. The measurements live in `pm_synth::analysis`, the reports in `pm_engine::inspect`.
+
 **After v1**
 
 - Sampler: WAV files and SoundFont (SF2) instruments for realistic timbres.

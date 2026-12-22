@@ -8,6 +8,7 @@
 // DSP objects use `next()` for "the next sample"; they are not iterators.
 #![allow(clippy::should_implement_trait)]
 
+pub mod analysis;
 pub mod drums;
 pub mod dsp;
 pub mod expression;

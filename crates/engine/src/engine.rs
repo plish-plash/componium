@@ -570,6 +570,18 @@ impl Engine {
         } else {
             (self.cursor, 0)
         };
+        self.target_at(song, tick, lap, Some(p as i64))
+    }
+
+    /// The 4-bar block holding song tick `tick`, on a lap of the transport, as the
+    /// previews would show it. `live_offset` is the play tick of tick 0 for live input.
+    fn target_at<'a>(
+        &'a self,
+        song: &Song,
+        tick: Ticks,
+        lap: u64,
+        live_offset: Option<i64>,
+    ) -> PreviewTarget<'a> {
         let section = song.locate(tick);
         let (graph, local, key, repeat) = match section {
             Some(i) => {
@@ -589,7 +601,7 @@ impl Engine {
                 sync: self.synchronous,
                 section: key,
                 repeat,
-                live: self.live_ctx(p as i64 - local as i64),
+                live: live_offset.and_then(|p| self.live_ctx(p - local as i64)),
                 ..EvalContext::new(
                     start,
                     start + window,
@@ -661,6 +673,15 @@ impl Engine {
             describe(&value, self.meter),
             value_view(&value, self.meter, t.ctx.start, t.ctx.end - t.ctx.start),
         ))
+    }
+
+    /// What is on one of a node's outputs in the 4-bar block holding song tick `tick`
+    /// (the first time round), as text.
+    pub fn probe_at(&self, node: &str, port: Option<&str>, tick: Ticks) -> Result<String, String> {
+        let song = self.pending_song.as_ref().unwrap_or(&self.song);
+        let t = self.target_at(song, tick, 0, None);
+        let value = song.graphs[t.graph].output_value(node, port, &t.ctx, t.focus)?;
+        Ok(describe(&value, self.meter))
     }
 
     /// The seed that, with Lock on, makes a random node keep playing what the previews

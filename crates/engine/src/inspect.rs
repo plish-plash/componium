@@ -1,0 +1,571 @@
+//! Headless inspection of a patch, for checking work without the editor or ears: what is
+//! wrong with it ([`check`]), what each part plays ([`describe`]) and how its render
+//! measures, as a whole and part by part ([`levels`]).
+
+use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::fmt::Write;
+
+use pm_synth::analysis::{self, Levels};
+use pm_theory::{Ticks, PPQ};
+
+use crate::engine::Engine;
+use crate::graph::{CompileReport, GraphDoc, SinkOutput};
+use crate::nodes::{spec_for, Sink};
+use crate::offline::{self, RenderOptions};
+
+/// Below this a bar counts as silent, in dBFS.
+const SILENT_DB: f64 = -70.0;
+
+/// The song's length in ticks: the arrangement, or `bars` bars without one.
+pub fn length(engine: &Engine, bars: u32) -> Ticks {
+    match engine.song_length() {
+        0 => bars.max(1) * engine.meter().ticks_per_bar(),
+        n => n,
+    }
+}
+
+/// Seconds from the start of the song to `tick`, through the tempo map.
+pub fn seconds_at(engine: &Engine, tick: Ticks) -> f64 {
+    let map = engine.tempo_map();
+    let mut seconds = 0.0;
+    for (i, &(start, bpm)) in map.iter().enumerate() {
+        if start >= tick {
+            break;
+        }
+        let end = map.get(i + 1).map_or(tick, |&(t, _)| t.min(tick));
+        seconds += (end - start) as f64 * 60.0 / (bpm * PPQ as f64);
+    }
+    seconds
+}
+
+/// A short label for a part: its group's title, else its node id.
+pub fn label(engine: &Engine, node: &str) -> String {
+    engine
+        .doc()
+        .parts
+        .get(node)
+        .cloned()
+        .unwrap_or_else(|| node.to_string())
+}
+
+fn kind_of<'a>(doc: &'a GraphDoc, node: &str) -> &'a str {
+    doc.nodes
+        .iter()
+        .find(|n| n.id == node)
+        .map_or("", |n| n.kind.as_str())
+}
+
+/// The parts that play notes (instruments and MIDI outputs), as playback evaluates them.
+fn note_parts(engine: &Engine, bars: u32) -> Vec<SinkOutput> {
+    engine
+        .song_notes(bars, true)
+        .into_iter()
+        .filter(|p| !matches!(p.sink, Sink::Control { .. }))
+        .collect()
+}
+
+/// Everything that looks wrong: the compile report's issues, parts that never play,
+/// outputs that go nowhere, and instruments whose sound never reaches an Audio out.
+pub fn check(engine: &Engine, report: &CompileReport, bars: u32) -> Vec<String> {
+    let doc = engine.doc();
+    let mut problems: Vec<String> = report
+        .issues
+        .iter()
+        .map(|i| format!("{}: {}", i.node, i.message))
+        .collect();
+    let parts = note_parts(engine, bars);
+    for p in &parts {
+        if p.notes.is_empty() {
+            problems.push(format!("{}: plays no notes", p.node));
+        }
+    }
+    for n in &doc.nodes {
+        let Some(spec) = spec_for(&n.kind) else {
+            continue;
+        };
+        let used = doc.wires.iter().any(|w| w.from_node == n.id);
+        if !spec.outputs.is_empty() && !used && n.kind != "context" {
+            problems.push(format!(
+                "{}: nothing uses its output ({})",
+                n.id, spec.title
+            ));
+        }
+    }
+    for p in parts.iter().filter(|p| matches!(p.sink, Sink::Instrument)) {
+        if !reaches_output(doc, &p.node) {
+            problems.push(format!("{}: its sound never reaches an Audio out", p.node));
+        }
+    }
+    problems
+}
+
+/// Whether audio from `node` reaches an `audio_out`, following wires forward.
+fn reaches_output(doc: &GraphDoc, node: &str) -> bool {
+    let mut seen = HashSet::new();
+    let mut queue = VecDeque::from([node.to_string()]);
+    while let Some(n) = queue.pop_front() {
+        if kind_of(doc, &n) == "audio_out" {
+            return true;
+        }
+        for w in doc.wires.iter().filter(|w| w.from_node == n) {
+            if seen.insert(w.to_node.clone()) {
+                queue.push_back(w.to_node.clone());
+            }
+        }
+    }
+    false
+}
+
+/// What the patch plays, as text: tempo, meter and sections, the harmony every four
+/// bars, then each part's notes (count per bar, pitch, velocity and length ranges, most
+/// notes at once) and a piano roll of its first `roll_bars` bars.
+pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
+    let mut out = String::new();
+    let meter = engine.meter();
+    let bar = meter.ticks_per_bar();
+    let len = length(engine, bars);
+    let total_bars = len.div_ceil(bar);
+    let _ = writeln!(
+        out,
+        "{} bpm, {}/{}, {} bars, {:.1} s",
+        engine.bpm(),
+        meter.beats,
+        meter.unit,
+        total_bars,
+        seconds_at(engine, len)
+    );
+    for s in engine.sections() {
+        let _ = writeln!(
+            out,
+            "  section {} (time {}): bars {}-{}{}",
+            s.name,
+            s.repeat,
+            s.start / bar + 1,
+            s.end() / bar,
+            s.bpm.map_or(String::new(), |b| format!(", {b} bpm"))
+        );
+    }
+
+    if let Some(ctx) = engine.doc().nodes.iter().find(|n| n.kind == "context") {
+        let _ = writeln!(out, "\nHarmony (the Harmonic context, by 4-bar block):");
+        // Each block's key and chords; a run of identical blocks prints once.
+        let block = 4 * bar;
+        let mut runs: Vec<(Ticks, Ticks, String)> = Vec::new();
+        let mut tick = 0;
+        while tick < len {
+            let mut text = String::new();
+            for port in ["key", "chords"] {
+                if let Ok(t) = engine.probe_at(&ctx.id, Some(port), tick) {
+                    if !t.is_empty() {
+                        let _ = write!(text, "\n    {port}: {}", one_line(&t));
+                    }
+                }
+            }
+            match runs.last_mut() {
+                Some(run) if run.2 == text => run.1 = tick + block,
+                _ => runs.push((tick, tick + block, text)),
+            }
+            tick += block;
+        }
+        for (from, to, text) in runs {
+            let _ = writeln!(
+                out,
+                "  bars {}-{}:{text}",
+                from / bar + 1,
+                to.min(len).div_ceil(bar)
+            );
+        }
+    }
+
+    for p in note_parts(engine, bars) {
+        let kind = kind_of(engine.doc(), &p.node);
+        let _ = writeln!(
+            out,
+            "\n{} ({kind}, node {})",
+            label(engine, &p.node),
+            p.node
+        );
+        let notes: Vec<_> = p.notes.iter().filter(|n| n.start < len).collect();
+        if notes.is_empty() {
+            let _ = writeln!(out, "  no notes");
+            continue;
+        }
+        let mut per_bar = vec![0usize; total_bars as usize];
+        for n in &notes {
+            per_bar[(n.start / bar) as usize] += 1;
+        }
+        let _ = writeln!(
+            out,
+            "  {} notes; per bar: {}",
+            notes.len(),
+            bar_counts(&per_bar)
+        );
+        let silent: Vec<usize> = (0..per_bar.len()).filter(|&i| per_bar[i] == 0).collect();
+        if !silent.is_empty() && silent.len() < per_bar.len() {
+            let _ = writeln!(out, "  no notes start in bars {}", bar_ranges(&silent));
+        }
+        let key = |n: &&&pm_theory::Note| n.pitch.tuning().to_midi(n.pitch.step()).0;
+        let low = notes.iter().min_by_key(key).unwrap();
+        let high = notes.iter().max_by_key(key).unwrap();
+        let vel = |f: fn(u8, u8) -> u8| notes.iter().map(|n| n.velocity).reduce(f).unwrap();
+        let sixteenths = |t: Ticks| t as f64 / (PPQ / 4) as f64;
+        let durations = notes.iter().map(|n| n.duration);
+        let _ = writeln!(
+            out,
+            "  pitch {}-{}, velocity {}-{}, length {:.1}-{:.1} sixteenths, up to {} at once",
+            low.pitch,
+            high.pitch,
+            vel(u8::min),
+            vel(u8::max),
+            sixteenths(durations.clone().min().unwrap()),
+            sixteenths(durations.max().unwrap()),
+            max_overlap(&notes)
+        );
+        if roll_bars > 0 {
+            out.push_str(&roll(&notes, bar, roll_bars.min(total_bars)));
+        }
+    }
+    out
+}
+
+/// A value's description on one line. Timeline lines ("bar  name  notes...") become
+/// "bar: name (notes)", separated by dots.
+fn one_line(text: &str) -> String {
+    let lines: Vec<String> = text
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            let words: Vec<&str> = l.split_whitespace().collect();
+            match words.as_slice() {
+                [bar, name, notes @ ..] if bar.parse::<u32>().is_ok() && !notes.is_empty() => {
+                    format!("{bar}: {name} ({})", notes.join(" "))
+                }
+                _ => words.join(" "),
+            }
+        })
+        .collect();
+    lines.join(" · ")
+}
+
+/// Notes per bar, as a list for a few bars, or as runs ("bars 1-8: 4 · 9-24: 16").
+fn bar_counts(per_bar: &[usize]) -> String {
+    let mut runs: Vec<(usize, usize, usize)> = Vec::new();
+    for (i, &n) in per_bar.iter().enumerate() {
+        match runs.last_mut() {
+            Some(r) if r.2 == n => r.1 = i,
+            _ => runs.push((i, i, n)),
+        }
+    }
+    if per_bar.len() <= 16 && runs.len() > 2 {
+        return per_bar
+            .iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join(" ");
+    }
+    let runs: Vec<String> = runs
+        .iter()
+        .map(|&(a, b, n)| {
+            if a == b {
+                format!("{}: {n}", a + 1)
+            } else {
+                format!("{}-{}: {n}", a + 1, b + 1)
+            }
+        })
+        .collect();
+    format!("bars {}", runs.join(" · "))
+}
+
+/// Bar indexes (from 0) as numbered ranges: "1-8, 57-64".
+fn bar_ranges(bars: &[usize]) -> String {
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+    for &b in bars {
+        match ranges.last_mut() {
+            Some(r) if r.1 + 1 == b => r.1 = b,
+            _ => ranges.push((b, b)),
+        }
+    }
+    ranges
+        .iter()
+        .map(|&(a, b)| {
+            if a == b {
+                (a + 1).to_string()
+            } else {
+                format!("{}-{}", a + 1, b + 1)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The most notes sounding at once.
+fn max_overlap(notes: &[&pm_theory::Note]) -> usize {
+    let mut edges: Vec<(Ticks, i32)> = notes
+        .iter()
+        .flat_map(|n| [(n.start, 1), (n.end(), -1)])
+        .collect();
+    // Ends before starts at the same tick: back-to-back notes don't overlap.
+    edges.sort();
+    let mut now = 0;
+    let mut most = 0;
+    for (_, d) in edges {
+        now += d;
+        most = most.max(now);
+    }
+    most as usize
+}
+
+/// A text piano roll over the first `bars` bars: one row per pitch played (highest
+/// first), one column per sixteenth. `X` starts a loud note (velocity 100 or more), `x` a
+/// softer one, `-` holds it, `|` marks bar lines.
+fn roll(notes: &[&pm_theory::Note], bar: Ticks, bars: u32) -> String {
+    let step = PPQ / 4;
+    let columns = (bar / step) as usize;
+    let end = bars * bar;
+    let mut rows: BTreeMap<i32, (String, Vec<u8>)> = BTreeMap::new();
+    for n in notes.iter().filter(|n| n.start < end) {
+        let key = n.pitch.tuning().to_midi(n.pitch.step()).0;
+        let row = rows
+            .entry(key)
+            .or_insert_with(|| (n.pitch.to_string(), vec![b'.'; columns * bars as usize]));
+        let first = (n.start / step) as usize;
+        let last = (n.end().min(end).saturating_sub(1) / step) as usize;
+        for c in first..=last.max(first) {
+            if c < row.1.len() && row.1[c] == b'.' {
+                row.1[c] = b'-';
+            }
+        }
+        if first < row.1.len() {
+            row.1[first] = if n.velocity >= 100 { b'X' } else { b'x' };
+        }
+    }
+    let mut out = String::new();
+    for (name, cells) in rows.values().rev() {
+        let line: Vec<String> = cells
+            .chunks(columns)
+            .map(|c| String::from_utf8_lossy(c).into_owned())
+            .collect();
+        let _ = writeln!(out, "  {name:>5} |{}|", line.join("|"));
+    }
+    out
+}
+
+/// One line of measurements.
+fn levels_line(l: &Levels) -> String {
+    format!(
+        "peak {:.1} dBFS (true {:.1}), RMS {:.1}, loudness {:.1} LUFS, crest {:.1} dB, \
+         width {:.2}, centroid {:.0} Hz, low/mid/high {:.0}/{:.0}/{:.0}%, clipped {}",
+        l.peak,
+        l.true_peak,
+        l.rms,
+        l.lufs,
+        l.crest,
+        l.width,
+        l.centroid,
+        l.bands[0] * 100.0,
+        l.bands[1] * 100.0,
+        l.bands[2] * 100.0,
+        l.clipped
+    )
+}
+
+/// RMS in dBFS of each bar of interleaved audio whose start is song tick 0.
+fn bar_levels(engine: &Engine, audio: &[f32], sample_rate: u32, bars: u32) -> Vec<f64> {
+    let bar = engine.meter().ticks_per_bar();
+    let total = length(engine, bars).div_ceil(bar);
+    (0..total)
+        .map(|b| {
+            let frame = |t: Ticks| {
+                ((seconds_at(engine, t) * sample_rate as f64) as usize).min(audio.len() / 2)
+            };
+            let (from, to) = (frame(b * bar), frame((b + 1) * bar));
+            analysis::db(analysis::rms(&audio[2 * from..2 * to]))
+        })
+        .collect()
+}
+
+/// Renders the patch and measures it: the mix, then (with `parts`) each instrument
+/// played alone through the rest of the patch, and every bar's level for each. Returns
+/// the mix and the report.
+pub fn levels(
+    engine: &Engine,
+    bpm: f64,
+    options: &RenderOptions,
+    parts: bool,
+) -> (Vec<f32>, offline::RenderStats, String) {
+    let doc = engine.doc();
+    let sr = options.sample_rate;
+    let (mix, stats) = offline::render_with(doc, bpm, options);
+    let mut out = String::new();
+    let what = options
+        .solo
+        .as_deref()
+        .map_or("Mix".to_string(), |s| format!("Solo {s}"));
+    let _ = writeln!(out, "{what}: {}", levels_line(&analysis::analyze(&mix, sr)));
+
+    let mut columns = vec![(what.clone(), bar_levels(engine, &mix, sr, options.bars))];
+    if parts && options.solo.is_none() {
+        let instruments: Vec<String> = note_parts(engine, options.bars)
+            .into_iter()
+            .filter(|p| matches!(p.sink, Sink::Instrument))
+            .map(|p| p.node)
+            .collect();
+        if !instruments.is_empty() {
+            let _ = writeln!(out, "\nEach part alone, through the rest of the patch:");
+        }
+        for node in instruments {
+            let solo = RenderOptions {
+                solo: Some(node.clone()),
+                profile: false,
+                ..options.clone()
+            };
+            let (audio, _) = offline::render_with(doc, bpm, &solo);
+            let name = label(engine, &node);
+            let _ = writeln!(
+                out,
+                "  {name}: {}",
+                levels_line(&analysis::analyze(&audio, sr))
+            );
+            columns.push((name, bar_levels(engine, &audio, sr, options.bars)));
+        }
+    }
+
+    let _ = writeln!(out, "\nRMS per bar (dBFS; - is silent):");
+    let width = |name: &str| name.chars().count().clamp(5, 12);
+    let mut header = String::from("  bar");
+    for (name, _) in &columns {
+        let short: String = name.chars().take(12).collect();
+        let _ = write!(header, "  {short:>w$}", w = width(name));
+    }
+    let _ = writeln!(out, "{header}");
+    let rows = columns.first().map_or(0, |c| c.1.len());
+    for b in 0..rows {
+        let mut line = format!("  {:>3}", b + 1);
+        for (name, levels) in &columns {
+            let v = levels[b];
+            let cell = if v < SILENT_DB {
+                "-".to_string()
+            } else {
+                format!("{v:.0}")
+            };
+            let _ = write!(line, "  {cell:>w$}", w = width(name));
+        }
+        let _ = writeln!(out, "{line}");
+    }
+    (mix, stats, out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::parse_graph;
+    use crate::json::Json;
+
+    fn engine(patch: &str) -> (Engine, CompileReport) {
+        let doc = parse_graph(&Json::parse(patch).unwrap()).unwrap();
+        let mut e = Engine::new();
+        e.synchronous = true;
+        let report = e.set_graph(&doc);
+        e.set_bpm(0.0, 120.0);
+        (e, report)
+    }
+
+    const TWO_PARTS: &str = r#"{"nodes":[
+      {"id":"s","type":"scale","params":{}},
+      {"id":"q","type":"sequencer","params":{"degrees":"1 3 5 8"}},
+      {"id":"a","type":"poly_synth","params":{}},
+      {"id":"r","type":"pattern","params":{"pattern":"x...............","step":"1/16"}},
+      {"id":"d","type":"drum","params":{}},
+      {"id":"k","type":"drum_synth","params":{}},
+      {"id":"m","type":"mixer","params":{}},
+      {"id":"o","type":"audio_out","params":{}},
+      {"id":"spare","type":"scale","params":{}}],
+     "wires":[{"from":{"node":"s","port":"scale"},"to":{"node":"q","port":"scale"}},
+              {"from":{"node":"q","port":"notes"},"to":{"node":"a","port":"notes"}},
+              {"from":{"node":"r","port":"rhythm"},"to":{"node":"d","port":"rhythm"}},
+              {"from":{"node":"d","port":"notes"},"to":{"node":"k","port":"notes"}},
+              {"from":{"node":"a","port":"audio"},"to":{"node":"m","port":"a"}},
+              {"from":{"node":"m","port":"audio"},"to":{"node":"o","port":"audio"}}]}"#;
+
+    #[test]
+    fn check_finds_loose_ends() {
+        let (e, report) = engine(TWO_PARTS);
+        let problems = check(&e, &report, 2);
+        assert!(problems
+            .iter()
+            .any(|p| p.starts_with("spare: nothing uses")));
+        assert!(problems.iter().any(|p| p.starts_with("k: nothing uses")));
+        assert!(problems
+            .iter()
+            .any(|p| p == "k: its sound never reaches an Audio out"));
+        assert!(
+            !problems.iter().any(|p| p.starts_with("a:")),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn describe_lists_parts_with_a_roll() {
+        let (e, _) = engine(TWO_PARTS);
+        let text = describe(&e, 2, 1);
+        assert!(text.starts_with("120 bpm, 4/4, 2 bars"), "{text}");
+        assert!(
+            text.contains("\nk (drum_synth, node k)\n  2 notes; per bar: bars 1-2: 1"),
+            "{text}"
+        );
+        assert!(text.contains("   C2 |x...............|"), "{text}");
+        assert!(text.contains("   C5 |...x...x...x...x|"), "{text}");
+        assert!(text.contains("a (poly_synth, node a)"));
+    }
+
+    #[test]
+    fn levels_measure_the_mix_parts_and_bars() {
+        let (e, _) = engine(TWO_PARTS);
+        let options = RenderOptions {
+            bars: 2,
+            tail: 0.5,
+            ..Default::default()
+        };
+        let (mix, _, text) = levels(&e, 120.0, &options, true);
+        assert!(!mix.is_empty());
+        assert!(text.starts_with("Mix: peak"), "{text}");
+        assert!(text.contains("\n  a: peak"), "{text}");
+        // The drums never reach the output, so alone they are silent.
+        assert!(text.contains("\n  k: peak -120.0"), "{text}");
+        let table = text.split("RMS per bar").nth(1).unwrap();
+        let rows: Vec<Vec<&str>> = table
+            .lines()
+            .map(|l| l.split_whitespace().collect::<Vec<_>>())
+            .filter(|cells| cells.first().is_some_and(|c| c.parse::<u32>().is_ok()))
+            .collect();
+        assert_eq!(rows.len(), 2, "{table}");
+        for row in rows {
+            // bar, mix, k (silent), a
+            assert_eq!(row[2], "-", "{table}");
+            assert!(row[1].parse::<f64>().unwrap() > -40.0);
+        }
+    }
+
+    #[test]
+    fn timelines_read_on_one_line() {
+        assert_eq!(
+            one_line("   1  Dm  D3 F3 A3\n   3  Bb  Bb3 D4 F4\n"),
+            "1: Dm (D3 F3 A3) · 3: Bb (Bb3 D4 F4)"
+        );
+        assert_eq!(one_line("D Minor · D E F"), "D Minor · D E F");
+    }
+
+    #[test]
+    fn counts_and_ranges_compress() {
+        assert_eq!(bar_counts(&[1, 0, 2, 1]), "1 0 2 1");
+        assert_eq!(bar_counts(&[4, 4, 4, 0, 0]), "bars 1-3: 4 · 4-5: 0");
+        assert_eq!(bar_ranges(&[0, 1, 2, 5, 7, 8]), "1-3, 6, 8-9");
+    }
+
+    #[test]
+    fn seconds_follow_the_tempo_map() {
+        let (mut e, _) = engine(TWO_PARTS);
+        e.set_bpm(0.0, 60.0);
+        assert!((seconds_at(&e, 4 * PPQ) - 4.0).abs() < 1e-9);
+    }
+}

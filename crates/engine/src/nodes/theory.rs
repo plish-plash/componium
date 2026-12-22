@@ -173,8 +173,9 @@ pub static PROGRESSION: NodeSpec = NodeSpec {
     category: "Theory",
     help: "Chords over time, as Roman numerals in the key (ii7 V7 Imaj7), scale degrees (1 4 5, \
            each chord built in thirds on that degree, as in Chord from degree) or chord symbols \
-           (Dm7 G7 Cmaj7). Numerals and degrees follow the Key input as it changes. '-' holds the \
-           previous chord one more step; '|' is ignored.",
+           (Dm7 G7 Cmaj7). Numerals and degrees follow the Key input as it changes; numerals \
+           need a seven-note key, degrees work in any. '-' holds the previous chord one more \
+           step; '|' is ignored.",
     inputs: &[optional("key", PortType::Scale)],
     outputs: &[port("chords", PortType::Chord)],
     params: &[
@@ -272,21 +273,31 @@ pub fn build_progression(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         )?;
         Ok(vec![Some(Value::Chord(roman_in_keys(
             &text, &shape, keys, duration, octave,
-        )))])
+        )?))])
     })
 }
 
 /// The numerals of `text` read in the key sounding at each chord. `shape` is the same
 /// progression in any key (for its step lengths). With a changing key, the result runs as
 /// long as the progression and the key together (or one pass of the progression, if that
-/// would be very long).
+/// would be very long). Numerals need a seven-note key in twelve-tone tuning.
 fn roman_in_keys(
     text: &str,
     shape: &Progression,
     keys: &Timeline<Scale>,
     duration: Ticks,
     octave: i32,
-) -> Timeline<Chord> {
+) -> Result<Timeline<Chord>, String> {
+    if let Some(key) = keys
+        .values()
+        .find(|k| k.len() != 7 || !k.tuning().is_twelve())
+    {
+        return Err(format!(
+            "Roman numerals need a seven-note key, and {key} has {} notes: use chord \
+             symbols, or Degrees (which work in any key)",
+            key.len()
+        ));
+    }
     let mut parsed: Vec<(Scale, Progression)> = Vec::new();
     let mut in_key = |key: &Scale| -> Option<Progression> {
         if let Some((_, p)) = parsed.iter().find(|(k, _)| k == key) {
@@ -297,7 +308,7 @@ fn roman_in_keys(
         Some(p)
     };
     if keys.is_constant() {
-        return chord_timeline(&in_key(keys.at(0).value).unwrap_or(*shape));
+        return Ok(chord_timeline(&in_key(keys.at(0).value).unwrap_or(*shape)));
     }
     let total = span_with_keys(shape.length(), keys);
     let mut steps = Vec::new();
@@ -309,7 +320,7 @@ fn roman_in_keys(
             t += s.duration;
         }
     }
-    Timeline::from_steps(steps).expect("non-empty")
+    Ok(Timeline::from_steps(steps).expect("non-empty"))
 }
 
 /// How long a progression of `length` runs against a changing key: the two together, or
@@ -1274,6 +1285,13 @@ mod tests {
         }
         // No key: a problem to fix, not silence.
         assert!(n.eval(&Inputs { values: vec![None] }, &ctx).is_err());
+        // A five-note key can't read numerals: a problem too, not C major.
+        let pentatonic = Timeline::constant(Scale::parse("D minor pentatonic").unwrap());
+        let ins = Inputs {
+            values: vec![Some(Value::Scale(pentatonic))],
+        };
+        let err = n.eval(&ins, &ctx).unwrap_err();
+        assert!(err.contains("seven-note key"), "{err}");
     }
 
     #[test]

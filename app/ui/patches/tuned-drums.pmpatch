@@ -2,7 +2,7 @@
   "version": 2,
   "bpm": 92,
   "nodes": [
-    {"id": "key", "type": "scale", "x": 40, "y": 40, "params": {"root": "D", "scale": "Minor pentatonic"}},
+    {"id": "key", "type": "scale", "x": 40, "y": 40, "params": {"root": "D", "scale": "Minor"}},
     {"id": "prog", "type": "progression", "x": 326, "y": 40, "params": {"chords": "i i VI VII", "notation": "Roman numerals", "bars": 2, "octave": 3}},
     {"id": "ctx", "type": "context", "x": 656, "y": 18, "params": {}},
     {"id": "big_r", "type": "pattern", "x": 680, "y": 222, "params": {"pattern": "X.......x...x...X.......x.x.x...", "step": "1/16"}},

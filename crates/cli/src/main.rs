@@ -1,15 +1,33 @@
-//! `pm`: a command-line demo of the procedural music theory core.
+//! `pm`: the procedural music theory core from the command line, and headless checks of
+//! patch files (problems, what each part plays, and how the render measures).
 
 mod midi;
+mod patch;
 
 use std::process::ExitCode;
 
 use pm_theory::{voicing, Chord, Meter, Note, Pitch, Progression, Rhythm, Scale, Tuning, PPQ};
 
 const HELP: &str = "\
-pm - procedural music theory demo
+pm - procedural music from the command line
 
-USAGE
+PATCHES (.pmpatch files, as the app saves them)
+  pm check <patch>                problems: issues, parts that never play, outputs that go
+                                  nowhere, sound that never reaches an Audio out (exit 1 if any)
+  pm describe <patch>             tempo, sections, harmony every 4 bars, and each part's notes
+                                  with a piano roll of its first bars
+  pm render <patch> <out.wav>     render and measure: the mix, each part alone, every bar's
+                                  level (or <out.mid> for a MIDI file)
+
+PATCH OPTIONS
+  --bars <n>        length without an arrangement (default 8)
+  --salt <n>        what unlocked random nodes play (default 7)
+  --roll <n>        describe: bars of piano roll per part (default 4, 0 for none)
+  --solo <node>     render: only this instrument (a node id; inside a group, its id there)
+  --no-parts        render: measure the mix only
+  --profile         render: time each sound node
+
+THEORY
   pm scale <name>                 e.g. pm scale \"Bb dorian\"
   pm chord <symbol>               e.g. pm chord F#m7b5
   pm edo <divisions> <steps>      e.g. pm edo 19 3,3,2,3,3,3,2
@@ -35,6 +53,9 @@ fn main() -> ExitCode {
         Some("rhythm") => cmd_rhythm(&args[1..]),
         Some("euclid") => cmd_euclid(&args[1..]),
         Some("prog") => cmd_prog(&args[1..]),
+        Some("check") => patch::cmd_check(&args[1..]),
+        Some("describe") => patch::cmd_describe(&args[1..]),
+        Some("render") => patch::cmd_render(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             print!("{HELP}");
             Ok(())
