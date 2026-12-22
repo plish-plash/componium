@@ -77,6 +77,7 @@ pub fn part_name(engine: &Engine, node: &str) -> String {
             "string_synth" => format!("String synth {node}"),
             "mallet_synth" => format!("Mallet synth {node}"),
             "wind_synth" => format!("Wind synth {node}"),
+            "tuned_drum" => format!("Tuned drum {node}"),
             "drum_synth" => format!("Drums {node}"),
             _ => format!("MIDI out {node}"),
         }

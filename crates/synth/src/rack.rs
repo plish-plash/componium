@@ -15,6 +15,7 @@ use crate::fx::{
 };
 use crate::mallet::{MalletParams, MalletSynth};
 use crate::master::{Compressor, CompressorParams, Eq, EqParams, Limiter, LimiterParams};
+use crate::membrane::{MembraneParams, MembraneSynth};
 use crate::string::{StringParams, StringSynth};
 use crate::synth::{MonoParams, MonoSynth, PolySynth, SynthParams};
 use crate::wind::{WindParams, WindSynth};
@@ -48,6 +49,7 @@ pub enum ModuleKind {
     String(StringParams),
     Mallet(MalletParams),
     Wind(WindParams),
+    Membrane(MembraneParams),
     /// Outputs the mix, then the send bus.
     Mixer([ChannelParams; MIXER_CHANNELS]),
     Filter(FilterParams),
@@ -74,6 +76,7 @@ impl ModuleKind {
                 | ModuleKind::String(_)
                 | ModuleKind::Mallet(_)
                 | ModuleKind::Wind(_)
+                | ModuleKind::Membrane(_)
         )
     }
 
@@ -122,6 +125,7 @@ enum Proc {
     String(Box<StringSynth>),
     Mallet(Box<MalletSynth>),
     Wind(Box<WindSynth>),
+    Membrane(Box<MembraneSynth>),
     Mixer([ChannelParams; MIXER_CHANNELS]),
     Filter(Box<FilterFx>),
     Delay(Box<Delay>),
@@ -143,6 +147,7 @@ impl Proc {
             ModuleKind::String(p) => Proc::String(Box::new(StringSynth::new(*p, sr))),
             ModuleKind::Mallet(p) => Proc::Mallet(Box::new(MalletSynth::new(*p, sr))),
             ModuleKind::Wind(p) => Proc::Wind(Box::new(WindSynth::new(*p, sr))),
+            ModuleKind::Membrane(p) => Proc::Membrane(Box::new(MembraneSynth::new(*p, sr))),
             ModuleKind::Mixer(c) => Proc::Mixer(*c),
             ModuleKind::Filter(p) => Proc::Filter(Box::new(FilterFx::new(*p, sr))),
             ModuleKind::Delay(p) => Proc::Delay(Box::new(Delay::new(*p, sr))),
@@ -164,6 +169,7 @@ impl Proc {
             (Proc::String(s), ModuleKind::String(p)) => s.set_params(*p),
             (Proc::Mallet(s), ModuleKind::Mallet(p)) => s.set_params(*p),
             (Proc::Wind(s), ModuleKind::Wind(p)) => s.set_params(*p),
+            (Proc::Membrane(s), ModuleKind::Membrane(p)) => s.set_params(*p),
             (Proc::Mixer(c), ModuleKind::Mixer(n)) => *c = *n,
             (Proc::Filter(f), ModuleKind::Filter(p)) => f.set_params(*p),
             (Proc::Delay(d), ModuleKind::Delay(p)) => d.set_params(*p),
@@ -186,6 +192,7 @@ impl Proc {
             Proc::String(s) => s.note(e),
             Proc::Mallet(s) => s.note(e),
             Proc::Wind(s) => s.note(e),
+            Proc::Membrane(s) => s.note(e),
             _ => {}
         }
     }
@@ -198,6 +205,7 @@ impl Proc {
             Proc::String(s) => s.release_all(),
             Proc::Mallet(s) => s.release_all(),
             Proc::Wind(s) => s.release_all(),
+            Proc::Membrane(s) => s.release_all(),
             _ => {}
         }
     }
@@ -510,6 +518,11 @@ impl Rack {
                     r.copy_from_slice(&self.scratch[..n]);
                 }
                 Proc::Wind(s) => {
+                    s.render(&mut self.scratch[..n]);
+                    l.copy_from_slice(&self.scratch[..n]);
+                    r.copy_from_slice(&self.scratch[..n]);
+                }
+                Proc::Membrane(s) => {
                     s.render(&mut self.scratch[..n]);
                     l.copy_from_slice(&self.scratch[..n]);
                     r.copy_from_slice(&self.scratch[..n]);

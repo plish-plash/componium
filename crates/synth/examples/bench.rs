@@ -10,6 +10,7 @@
 use pm_synth::fx::{ChannelParams, ChorusParams, DelayParams, ReverbParams, MIXER_CHANNELS};
 use pm_synth::mallet::MalletParams;
 use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
+use pm_synth::membrane::MembraneParams;
 use pm_synth::string::StringParams;
 use pm_synth::synth::{MonoParams, SynthParams};
 use pm_synth::wind::WindParams;
@@ -19,7 +20,7 @@ use std::time::Instant;
 const SR: f32 = 48_000.0;
 const BUF: usize = 512;
 
-/// Instruments 1-5 and 16 into a mixer (send to a wet reverb), then a master chain.
+/// Instruments 1-5, 16 and 17 into a mixer (send to a wet reverb), then a master chain.
 fn rack() -> Rack {
     let instrument = |id, kind| ModuleDesc {
         id,
@@ -48,6 +49,7 @@ fn rack() -> Rack {
                 ModuleKind::Mono(SynthParams::default(), MonoParams::default()),
             ),
             instrument(16, ModuleKind::Wind(WindParams::default())),
+            instrument(17, ModuleKind::Membrane(MembraneParams::default())),
             fx(6, ModuleKind::Chorus(ChorusParams::default()), 1, 0),
             fx(7, ModuleKind::Delay(DelayParams::default()), 3, 0),
             ModuleDesc {
@@ -60,6 +62,7 @@ fn rack() -> Rack {
                     Some((4, 0)),
                     Some((5, 0)),
                     Some((16, 0)),
+                    Some((17, 0)),
                 ],
             },
             fx(
@@ -130,12 +133,12 @@ fn main() {
     let mut events = Vec::new();
     for i in 0..16u64 {
         let freq = 110.0 * (1.0 + i as f32 * 0.25);
-        for module in [1, 3, 4] {
+        for module in [1, 3, 4, 17] {
             events.push(on(0.0, module, i, freq, 60));
         }
-        // Restrike strings and bars every second so they keep sounding.
+        // Restrike strings, bars and drums every second so they keep sounding.
         for s in 1..10 {
-            for module in [3, 4] {
+            for module in [3, 4, 17] {
                 events.push(on(s as f64, module, 100 * s + i, freq, 60));
             }
         }
@@ -162,7 +165,7 @@ fn main() {
     let mut events = Vec::new();
     for i in 0..16u64 {
         let freq = 220.0 * (1.0 + i as f32 * 0.25);
-        for module in [1, 3, 4, 5, 16] {
+        for module in [1, 3, 4, 5, 16, 17] {
             events.push(on(0.0, module, i, freq, 60));
             events.push(TimedEvent {
                 at: 0.5,

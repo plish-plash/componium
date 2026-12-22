@@ -9,6 +9,7 @@ use pm_synth::fx::{
 };
 use pm_synth::mallet::{MalletParams, Material};
 use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
+use pm_synth::membrane::MembraneParams;
 use pm_synth::string::{Body, StringParams};
 use pm_synth::synth::{MonoParams, SynthParams};
 use pm_synth::wind::{Bore, WindParams};
@@ -241,6 +242,29 @@ pub static WIND_SYNTH: NodeSpec = NodeSpec {
         num("vibrato", "Vibrato %", 0.0, 100.0, 1.0, 30.0),
         log("rate", "Vibrato Hz", 1.0, 10.0, 5.0),
         num("wander", "Wander %", 0.0, 100.0, 1.0, 30.0),
+        num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
+    ],
+};
+
+pub static TUNED_DRUM: NodeSpec = NodeSpec {
+    kind: "tuned_drum",
+    title: "Tuned drum",
+    category: "Sound",
+    help: "A 16-voice drum tuned to each note: taiko, toms, frame drums or, with Harmonic up, \
+           timpani. Strike position runs from the centre (a round boom) to near the rim (thinner, \
+           with more ringing overtones); Hardness is the beater, from soft to a hard stick. Hard \
+           hits start sharp by up to Pitch drop and settle. Skin is the slap of the stick on the \
+           head. A note on a head still ringing strikes it again.",
+    inputs: NOTES_IN,
+    outputs: AUDIO_PORT,
+    params: &[
+        num("harmonic", "Harmonic %", 0.0, 100.0, 1.0, 0.0),
+        num("hardness", "Hardness %", 0.0, 100.0, 1.0, 40.0),
+        num("position", "Strike position %", 0.0, 100.0, 1.0, 30.0),
+        log("decay", "Decay s", 0.1, 10.0, 1.2),
+        num("drop", "Pitch drop ¢", 0.0, 1200.0, 5.0, 60.0),
+        num("skin", "Skin %", 0.0, 100.0, 1.0, 30.0),
+        num("mute", "Mute %", 0.0, 100.0, 1.0, 0.0),
         num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
     ],
 };
@@ -570,6 +594,19 @@ pub fn build(kind: &str, p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 vibrato: pct(p, "vibrato"),
                 rate: p.number("rate") as f32,
                 wander: pct(p, "wander"),
+                level: db(p.number("level") as f32),
+            }),
+            true,
+        ),
+        "tuned_drum" => (
+            ModuleKind::Membrane(MembraneParams {
+                harmonic: pct(p, "harmonic"),
+                hardness: pct(p, "hardness"),
+                position: pct(p, "position"),
+                decay: p.number("decay") as f32,
+                drop: p.number("drop") as f32,
+                skin: pct(p, "skin"),
+                mute: pct(p, "mute"),
                 level: db(p.number("level") as f32),
             }),
             true,

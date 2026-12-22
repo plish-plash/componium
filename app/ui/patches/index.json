@@ -31,6 +31,11 @@
     "file": "bends.pmpatch"
   },
   {
+    "name": "Tuned drums",
+    "description": "Three Tuned drums on the chord roots of a D minor pentatonic progression: a deep, centre-struck drum that drops in pitch on accents, a mid drum on the fifth and a tight high drum thinned by Probability, under a breathy Wind synth.",
+    "file": "tuned-drums.pmpatch"
+  },
+  {
     "name": "Game loop",
     "description": "Six gentle parts that loop and keep changing, for game background music: pad, bass, a harp-like arpeggio and a picked melody (String synths), marimba and light percussion, with a shared reverb and a limiter. Also the CPU benchmark patch.",
     "file": "game-loop.pmpatch"
