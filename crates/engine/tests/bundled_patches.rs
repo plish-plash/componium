@@ -1,0 +1,57 @@
+//! The examples and song template bundled with the UI (`app/ui/patches`) must load and
+//! compile without issues, and the example index must list exactly the example files.
+
+use std::path::PathBuf;
+
+use pm_engine::api::parse_graph;
+use pm_engine::json::Json;
+use pm_engine::Engine;
+
+fn patches_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/ui/patches")
+}
+
+fn read_json(name: &str) -> Json {
+    let path = patches_dir().join(name);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
+    Json::parse(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+#[test]
+fn every_bundled_patch_compiles_cleanly() {
+    let mut files: Vec<String> = std::fs::read_dir(patches_dir())
+        .expect("app/ui/patches")
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|f| f.ends_with(".pmpatch"))
+        .collect();
+    files.sort();
+    assert!(files.len() > 1, "found {files:?}");
+    for file in &files {
+        let json = read_json(file);
+        let doc = parse_graph(&json).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let mut engine = Engine::new();
+        let report = engine.set_graph(&doc);
+        assert!(report.issues.is_empty(), "{file}: {:?}", report.issues);
+    }
+
+    // The index lists every example once, and nothing else but the template is left over.
+    let index = read_json("index.json");
+    let mut listed: Vec<String> = index
+        .as_array()
+        .iter()
+        .map(|e| {
+            assert!(e
+                .get("name")
+                .and_then(Json::as_str)
+                .is_some_and(|n| !n.is_empty()));
+            assert!(e.get("description").and_then(Json::as_str).is_some());
+            e.get("file")
+                .and_then(Json::as_str)
+                .expect("file")
+                .to_string()
+        })
+        .collect();
+    listed.push("song-template.pmpatch".into());
+    listed.sort();
+    assert_eq!(listed, files);
+}

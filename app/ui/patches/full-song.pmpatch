@@ -1,0 +1,191 @@
+{
+  "version": 2,
+  "bpm": 104,
+  "nodes": [
+    {"id": "key", "type": "scale", "x": 40, "y": 40, "params": {"root": "Eb", "scale": "Major"}},
+    {"id": "prog", "type": "progression", "x": 326, "y": 40, "params": {"chords": "ii7 V7 Imaj7 vi7", "notation": "Roman numerals", "bars": 1, "octave": 4}},
+    {"id": "ctx", "type": "context", "x": 656, "y": 18, "params": {}},
+    {
+      "id": "pads",
+      "type": "group",
+      "title": "Pads",
+      "x": 920,
+      "y": 40,
+      "params": {},
+      "graph": {
+        "nodes": [
+          {"id": "v", "type": "voice", "x": 0, "y": 0, "params": {"notes": 4, "low": "G3", "high": "G5"}},
+          {"id": "vl", "type": "voice_lead", "x": 230, "y": 0, "params": {"low": "G3", "high": "G5"}},
+          {"id": "pc", "type": "play_chords", "x": 460, "y": 0, "params": {"gate": 98, "velocity": 80}},
+          {"id": "syn", "type": "poly_synth", "x": 690, "y": 0, "params": {"wave": "Saw", "detune": 14, "cutoff": 1100, "resonance": 10, "env_amount": 1.2, "filter_decay": 1500, "attack": 450, "decay": 1200, "sustain": 80, "release": 1400, "level": -7}},
+          {"id": "fx", "type": "fx_chorus", "x": 920, "y": 0, "params": {"rate": 0.5, "depth": 50, "mix": 40}}
+        ],
+        "wires": [
+          {"from": {"node": "v", "port": "chords"}, "to": {"node": "vl", "port": "chords"}},
+          {"from": {"node": "vl", "port": "chords"}, "to": {"node": "pc", "port": "chords"}},
+          {"from": {"node": "pc", "port": "notes"}, "to": {"node": "syn", "port": "notes"}},
+          {"from": {"node": "syn", "port": "audio"}, "to": {"node": "fx", "port": "audio"}},
+          {"from": {"node": "fx", "port": "audio"}, "to": {"node": "@out", "port": "audio"}}
+        ],
+        "exposed": ["syn.cutoff", "fx.mix"],
+        "labels": {"fx.mix": "Chorus %"},
+        "inputs": [],
+        "outputs": [{"name": "audio", "type": "audio"}],
+        "io": {"in": {"x": -280, "y": 0}, "out": {"x": 1150, "y": 0}}
+      }
+    },
+    {
+      "id": "bass",
+      "type": "group",
+      "title": "Bass",
+      "x": 920,
+      "y": 210,
+      "params": {},
+      "graph": {
+        "nodes": [
+          {"id": "r", "type": "euclid", "x": 0, "y": 22, "params": {"hits": 5, "steps": 8, "rotate": 0, "step": "1/8"}},
+          {"id": "root", "type": "chord_root", "x": 286, "y": 0, "params": {"tone": "Root", "octave": 2, "gate": 80, "velocity": 110}},
+          {"id": "syn", "type": "mono_synth", "x": 516, "y": 0, "params": {"wave": "Saw", "detune": 4, "cutoff": 380, "resonance": 35, "env_amount": 2.6, "filter_decay": 160, "attack": 2, "decay": 220, "sustain": 55, "release": 90, "glide": 30, "legato": true, "level": -3}}
+        ],
+        "wires": [
+          {"from": {"node": "r", "port": "rhythm"}, "to": {"node": "root", "port": "rhythm"}},
+          {"from": {"node": "root", "port": "notes"}, "to": {"node": "syn", "port": "notes"}},
+          {"from": {"node": "syn", "port": "audio"}, "to": {"node": "@out", "port": "audio"}}
+        ],
+        "exposed": ["r.hits", "syn.cutoff"],
+        "labels": {"r.hits": "Notes per bar"},
+        "inputs": [],
+        "outputs": [{"name": "audio", "type": "audio"}],
+        "io": {"in": {"x": -280, "y": 0}, "out": {"x": 746, "y": 0}}
+      }
+    },
+    {
+      "id": "lead",
+      "type": "group",
+      "title": "Lead",
+      "x": 920,
+      "y": 380,
+      "params": {},
+      "graph": {
+        "nodes": [
+          {"id": "r", "type": "euclid", "x": 0, "y": 22, "params": {"hits": 7, "steps": 16, "rotate": 2, "step": "1/16"}},
+          {"id": "arp", "type": "arp", "x": 286, "y": 0, "params": {"pattern": "Up-down", "octave": 5, "range": 1, "gate": 70, "velocity": 85}},
+          {"id": "sec", "type": "section", "x": 0, "y": 160, "params": {"values": "A = 1, B = 1", "default": 0}},
+          {"id": "sel", "type": "select_notes", "x": 516, "y": 0, "params": {"input": 1}, "pins": {"params": ["input"]}},
+          {"id": "syn", "type": "poly_synth", "x": 802, "y": 0, "params": {"wave": "Square", "detune": 0, "cutoff": 1800, "resonance": 20, "env_amount": 1.8, "filter_decay": 140, "attack": 2, "decay": 180, "sustain": 20, "release": 160, "level": -9}},
+          {"id": "fx", "type": "fx_delay", "x": 1032, "y": 0, "params": {"time": "1/8 dotted", "feedback": 40, "mix": 30, "ping_pong": true, "tone": 3000}}
+        ],
+        "wires": [
+          {"from": {"node": "r", "port": "rhythm"}, "to": {"node": "arp", "port": "rhythm"}},
+          {"from": {"node": "arp", "port": "notes"}, "to": {"node": "sel", "port": "1"}},
+          {"from": {"node": "sec", "port": "control"}, "to": {"node": "sel", "port": "param.input"}},
+          {"from": {"node": "sel", "port": "out"}, "to": {"node": "syn", "port": "notes"}},
+          {"from": {"node": "syn", "port": "audio"}, "to": {"node": "fx", "port": "audio"}},
+          {"from": {"node": "fx", "port": "audio"}, "to": {"node": "@out", "port": "audio"}}
+        ],
+        "exposed": ["sec.values", "arp.pattern", "r.hits"],
+        "labels": {"sec.values": "Plays in", "r.hits": "Notes per bar"},
+        "inputs": [],
+        "outputs": [{"name": "audio", "type": "audio"}],
+        "io": {"in": {"x": -280, "y": 0}, "out": {"x": 1262, "y": 0}}
+      }
+    },
+    {
+      "id": "drums",
+      "type": "group",
+      "title": "Drums",
+      "x": 920,
+      "y": 588,
+      "params": {},
+      "graph": {
+        "nodes": [
+          {"id": "k", "type": "pattern", "x": 0, "y": 0, "params": {"pattern": "X...x...X..x.x..", "step": "1/16"}},
+          {"id": "s", "type": "pattern", "x": 0, "y": 110, "params": {"pattern": "....X.......X..x", "step": "1/16"}},
+          {"id": "h", "type": "pattern", "x": 0, "y": 220, "params": {"pattern": "x.x.x.x.x.x.x.X.", "step": "1/16"}},
+          {"id": "kd", "type": "drum", "x": 286, "y": 0, "params": {"sound": "Kick", "note": 0, "velocity": 110}},
+          {"id": "sd", "type": "drum", "x": 286, "y": 110, "params": {"sound": "Snare", "note": 0, "velocity": 100}},
+          {"id": "hd", "type": "drum", "x": 286, "y": 220, "params": {"sound": "Closed hat", "note": 0, "velocity": 70}},
+          {"id": "m", "type": "merge", "x": 516, "y": 88, "params": {}},
+          {"id": "kit", "type": "drum_synth", "x": 746, "y": 88, "params": {"tune": 0, "decay": 100, "level": -4}}
+        ],
+        "wires": [
+          {"from": {"node": "k", "port": "rhythm"}, "to": {"node": "kd", "port": "rhythm"}},
+          {"from": {"node": "s", "port": "rhythm"}, "to": {"node": "sd", "port": "rhythm"}},
+          {"from": {"node": "h", "port": "rhythm"}, "to": {"node": "hd", "port": "rhythm"}},
+          {"from": {"node": "kd", "port": "notes"}, "to": {"node": "m", "port": "a"}},
+          {"from": {"node": "sd", "port": "notes"}, "to": {"node": "m", "port": "b"}},
+          {"from": {"node": "hd", "port": "notes"}, "to": {"node": "m", "port": "c"}},
+          {"from": {"node": "m", "port": "notes"}, "to": {"node": "kit", "port": "notes"}},
+          {"from": {"node": "kit", "port": "audio"}, "to": {"node": "@out", "port": "audio"}}
+        ],
+        "exposed": ["k.pattern", "s.pattern", "h.pattern", "kit.level"],
+        "labels": {"k.pattern": "Kick", "s.pattern": "Snare", "h.pattern": "Hats"},
+        "inputs": [],
+        "outputs": [{"name": "audio", "type": "audio"}],
+        "io": {"in": {"x": -280, "y": 0}, "out": {"x": 976, "y": 88}}
+      }
+    },
+    {"id": "mix", "type": "mixer", "x": 1206, "y": 300, "params": {"level_a": -5, "send_a": -15, "level_b": -1, "level_c": -6, "send_c": -14, "level_d": 0, "send_d": -22}},
+    {"id": "verb", "type": "fx_reverb", "x": 1436, "y": 420, "params": {"size": 72, "damping": 45, "mix": 100, "width": 100}},
+    {"id": "master", "type": "mixer", "x": 1666, "y": 300, "params": {}},
+    {"id": "lim", "type": "fx_limiter", "x": 1896, "y": 300, "params": {"gain": 0, "ceiling": -1, "release": 120}},
+    {"id": "out", "type": "audio_out", "x": 2126, "y": 300, "params": {"level": 0}}
+  ],
+  "wires": [
+    {"from": {"node": "key", "port": "scale"}, "to": {"node": "prog", "port": "key"}},
+    {"from": {"node": "key", "port": "scale"}, "to": {"node": "ctx", "port": "key"}},
+    {"from": {"node": "prog", "port": "chords"}, "to": {"node": "ctx", "port": "chords"}},
+    {"from": {"node": "pads", "port": "audio"}, "to": {"node": "mix", "port": "a"}},
+    {"from": {"node": "bass", "port": "audio"}, "to": {"node": "mix", "port": "b"}},
+    {"from": {"node": "lead", "port": "audio"}, "to": {"node": "mix", "port": "c"}},
+    {"from": {"node": "drums", "port": "audio"}, "to": {"node": "mix", "port": "d"}},
+    {"from": {"node": "mix", "port": "audio"}, "to": {"node": "master", "port": "a"}},
+    {"from": {"node": "mix", "port": "send"}, "to": {"node": "verb", "port": "audio"}},
+    {"from": {"node": "verb", "port": "audio"}, "to": {"node": "master", "port": "b"}},
+    {"from": {"node": "master", "port": "audio"}, "to": {"node": "lim", "port": "audio"}},
+    {"from": {"node": "lim", "port": "audio"}, "to": {"node": "out", "port": "audio"}}
+  ],
+  "arrangement": {
+    "sections": [
+      {
+        "id": "s1",
+        "name": "Intro",
+        "bars": 8,
+        "bpm": null,
+        "overrides": {
+          "drums/k": {"pattern": "X.......X......."},
+          "drums/s": {"pattern": "................"},
+          "drums/h": {"pattern": "....x.......x..."},
+          "mix": {"level_b": -60}
+        }
+      },
+      {"id": "s2", "name": "A", "bars": 16, "bpm": null, "overrides": {}},
+      {
+        "id": "s3",
+        "name": "B",
+        "bars": 16,
+        "bpm": null,
+        "overrides": {
+          "key": {"root": "Ab", "scale": "Major"},
+          "drums/k": {"pattern": "X..xX...X..xX.x."},
+          "drums/s": {"pattern": "....X..x....X.xx"},
+          "drums/h": {"pattern": "xxxxxxxXxxxxxxxX"},
+          "bass/r": {"hits": 7}
+        }
+      },
+      {"id": "s4", "name": "A", "bars": 16, "bpm": null, "overrides": {}},
+      {
+        "id": "s5",
+        "name": "Outro",
+        "bars": 8,
+        "bpm": 96,
+        "overrides": {
+          "drums/k": {"pattern": "X.......X......."},
+          "drums/s": {"pattern": "................"},
+          "drums/h": {"pattern": "....x.......x..."},
+          "pads/syn": {"cutoff": 700}
+        }
+      }
+    ]
+  }
+}

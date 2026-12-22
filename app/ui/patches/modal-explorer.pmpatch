@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "bpm": 112,
+  "nodes": [
+    {"id": "n1", "type": "scale", "x": 40, "y": 410, "params": {"root": "D", "scale": "Dorian"}},
+    {"id": "n2", "type": "mode", "x": 326, "y": 410, "params": {"degree": 1}},
+    {"id": "n3", "type": "pattern", "x": 40, "y": 585, "params": {"pattern": "x.xx.xx.x.xx.x.x", "step": "1/16"}},
+    {"id": "n4", "type": "sequencer", "x": 606, "y": 410, "params": {"degrees": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 14 13 12 11 10 9 8 7 6 5 4 3 2", "octave": 4, "gate": 80, "velocity": 100}},
+    {"id": "n5", "type": "poly_synth", "x": 836, "y": 410, "params": {"wave": "Saw", "detune": 6, "cutoff": 800, "resonance": 25, "env_amount": 3, "filter_decay": 200, "attack": 2, "decay": 300, "sustain": 20, "release": 300, "level": 2}},
+    {"id": "n6", "type": "fx_delay", "x": 1066, "y": 410, "params": {"time": "1/8 dotted", "feedback": 35, "mix": 25, "ping_pong": true, "tone": 3500}},
+    {"id": "n7", "type": "fx_reverb", "x": 1296, "y": 410, "params": {"size": 70, "damping": 45, "mix": 18, "width": 100}},
+    {"id": "n8", "type": "audio_out", "x": 1526, "y": 410, "params": {"level": 0}},
+    {"id": "n9", "type": "circle_of_fifths", "x": 606, "y": 40, "params": {}}
+  ],
+  "wires": [
+    {"from": {"node": "n1", "port": "scale"}, "to": {"node": "n2", "port": "scale"}},
+    {"from": {"node": "n2", "port": "scale"}, "to": {"node": "n4", "port": "scale"}},
+    {"from": {"node": "n2", "port": "scale"}, "to": {"node": "n9", "port": "key"}},
+    {"from": {"node": "n3", "port": "rhythm"}, "to": {"node": "n4", "port": "rhythm"}},
+    {"from": {"node": "n4", "port": "notes"}, "to": {"node": "n5", "port": "notes"}},
+    {"from": {"node": "n5", "port": "audio"}, "to": {"node": "n6", "port": "audio"}},
+    {"from": {"node": "n6", "port": "audio"}, "to": {"node": "n7", "port": "audio"}},
+    {"from": {"node": "n7", "port": "audio"}, "to": {"node": "n8", "port": "audio"}}
+  ]
+}

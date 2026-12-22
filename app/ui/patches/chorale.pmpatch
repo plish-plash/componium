@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "bpm": 76,
+  "nodes": [
+    {"id": "n1", "type": "scale", "x": 40, "y": 84, "params": {"root": "G", "scale": "Major"}},
+    {"id": "n2", "type": "progression", "x": 326, "y": 84, "params": {"chords": "I IV vi V IV ii V I", "notation": "Roman numerals", "bars": 1, "octave": 4}},
+    {"id": "n3", "type": "counterpoint", "x": 656, "y": 40, "params": {"species": "1st: note against note", "soprano": "Free", "alto": "Free", "tenor": "Free", "bass": "Free", "bars": 8}},
+    {"id": "n4", "type": "poly_synth", "x": 1090, "y": 40, "params": {"wave": "Saw", "detune": 14, "cutoff": 1100, "resonance": 10, "env_amount": 1.2, "filter_decay": 1500, "attack": 120, "decay": 1200, "sustain": 80, "release": 900, "level": -6}},
+    {"id": "n5", "type": "fx_reverb", "x": 1320, "y": 40, "params": {"size": 85, "damping": 35, "mix": 30, "width": 100}},
+    {"id": "n6", "type": "audio_out", "x": 1550, "y": 40, "params": {"level": 0}}
+  ],
+  "wires": [
+    {"from": {"node": "n1", "port": "scale"}, "to": {"node": "n2", "port": "key"}},
+    {"from": {"node": "n1", "port": "scale"}, "to": {"node": "n3", "port": "key"}},
+    {"from": {"node": "n2", "port": "chords"}, "to": {"node": "n3", "port": "chords"}},
+    {"from": {"node": "n3", "port": "notes"}, "to": {"node": "n4", "port": "notes"}},
+    {"from": {"node": "n4", "port": "audio"}, "to": {"node": "n5", "port": "audio"}},
+    {"from": {"node": "n5", "port": "audio"}, "to": {"node": "n6", "port": "audio"}}
+  ]
+}

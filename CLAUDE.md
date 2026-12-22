@@ -13,7 +13,7 @@ cargo build -p pm-theory --no-default-features  # the theory core must stay no_s
 cargo check --manifest-path app/Cargo.toml      # the desktop app is a separate Cargo workspace
 cargo run --manifest-path app/Cargo.toml        # run the desktop app
 cargo run -p pm-engine --example dev_server     # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
-cargo run --release -p pm-engine --example render -- patch.pmpatch out.wav   # or out.mid
+cargo run --release -p pm-engine --example render -- patch.pmpatch out.wav   # or out.mid; e.g. app/ui/patches/full-song.pmpatch
 cargo fmt --all; cd app; cargo fmt --all          # default rustfmt settings, both workspaces; run before committing
 ```
 
@@ -37,15 +37,15 @@ Crates (dependency order): `pm-theory` (pitches, scales, chords, rhythms, voicin
 
 **Automation:** pinning a number param creates an input port `param.<name>` of type Control; `ParamSpec::automatable` decides which can (not seeds). Automated nodes are rebuilt per value (cached variants).
 
-**UI** (`app/ui`, ES modules): `api.js` calls the engine through Tauri `invoke`, or HTTP `POST /api/<command>` on the dev server; commands are handled in `crates/engine/src/api.rs`. `editor.js` is the canvas and document model, `inspector.js` the side panel, `views.js` the preview renderers, `timeline.js` the arrangement, `main.js` the wiring and toolbar, `templates.js`/`examples.js` the built-in patches. The UI is spec-driven: `specs_json()` sends every node's ports and params (with kinds such as `pitchset`, and `when` show-if conditions from the `CONDITIONS` table in spec.rs), so most node work needs no UI changes.
+**UI** (`app/ui`, ES modules): `api.js` calls the engine through Tauri `invoke`, or HTTP `POST /api/<command>` on the dev server; commands are handled in `crates/engine/src/api.rs`. `editor.js` is the canvas and document model, `inspector.js` the side panel, `views.js` the preview renderers, `timeline.js` the arrangement, `main.js` the wiring and toolbar, `patches.js` loads the built-in patches. The examples and the song template are ordinary project files in `app/ui/patches/` (`index.json` gives the examples' menu order, names and descriptions); the `bundled_patches` test compiles each one. The UI is spec-driven: `specs_json()` sends every node's ports and params (with kinds such as `pitchset`, and `when` show-if conditions from the `CONDITIONS` table in spec.rs), so most node work needs no UI changes.
 
 ## Adding or changing a node
 
 1. Define a `NodeSpec` and a `build_*` fn in the matching `crates/engine/src/nodes/<category>.rs` (closure nodes via `theory::node`, or a struct implementing `NodeImpl` for sinks, views or wider input windows). Put pure music logic in `pm-theory` with unit tests.
 2. Register it in `SPECS` (menu order) and the `build` match in `crates/engine/src/nodes/mod.rs`. `every_spec_builds_with_defaults` checks defaults.
 3. Keep `help` concise and about that node only: don't explain pinning/automation, Lock/Seed, the Harmonic context, previews, or sections restarting time (documented once, globally).
-4. If ports or params change, update the bundled examples (`app/ui/examples.js`) and template (`app/ui/templates.js`) so they still load without issues.
+4. If ports or params change, update the bundled patches in `app/ui/patches/` (examples and `song-template.pmpatch`) so they still load without issues; `cargo test -p pm-engine --test bundled_patches` checks them. The Full song example and the template share their four parts, so change both.
 
 Saved projects don't need backward compatibility yet: rename or remove params and kinds freely, without migration code. Keep the version-keyed framework in `app/ui/editor.js` (`DOC_VERSION`, `MIGRATIONS`, `migrateDoc`) for later.
 
-Example layout convention (comment in examples.js): left-to-right flow, 50px between nodes. Most nodes' first port sits 46px below their top and the second 68px, so nodes joined by first ports share a top edge, and a rhythm feeding a second input sits 22px lower.
+Patch layout convention: left-to-right flow, 50px between nodes. Most nodes' first port sits 46px below their top and the second 68px, so nodes joined by first ports share a top edge, and a rhythm feeding a second input sits 22px lower.

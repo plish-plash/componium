@@ -1,8 +1,7 @@
 import * as api from './api.js';
 import { Editor, isTyping, el } from './editor.js';
-import { EXAMPLES } from './examples.js';
 import { Inspector } from './inspector.js';
-import { songTemplate } from './templates.js';
+import { loadExamples, songTemplate } from './patches.js';
 import { Timeline } from './timeline.js';
 
 const $ = (id) => document.getElementById(id);
@@ -693,12 +692,12 @@ function dropdown(buttonId, menuId, items) {
 async function newProject(template) {
   if (!confirmDiscard()) return;
   const bpm = Number($('bpm').value) || 110;
-  await load(template ? songTemplate(bpm) : { version: 2, bpm, nodes: [], wires: [] });
+  await load(template ? await songTemplate(bpm) : { version: 2, bpm, nodes: [], wires: [] });
   setStatus(template ? 'New song from the template: four parts, each a group you can open' : 'New empty patch', true);
 }
 
 async function init() {
-  const specs = await api.call('specs');
+  const [specs, EXAMPLES] = await Promise.all([api.call('specs'), loadExamples()]);
   editor = new Editor({
     canvas: $('canvas'),
     world: $('world'),
@@ -762,7 +761,7 @@ async function init() {
     saved = null;
   }
   if (saved?.doc) await load(saved.doc, saved.path ?? null, !!saved.dirty);
-  else await load(structuredClone(EXAMPLES.find((e) => e.name === 'Full song')?.doc ?? EXAMPLES[1].doc));
+  else await load(structuredClone(EXAMPLES.find((e) => e.name === 'Full song')?.doc ?? EXAMPLES[0].doc));
 
   $('btn-play').addEventListener('click', togglePlay);
   $('btn-ports').addEventListener('click', refreshPorts);

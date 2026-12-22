@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "bpm": 84,
+  "nodes": [
+    {"id": "n0", "type": "scale", "x": 40, "y": 40, "params": {"root": "C", "scale": "Major"}},
+    {"id": "n1", "type": "progression", "x": 326, "y": 40, "params": {"chords": "I vi IV V", "notation": "Roman numerals", "bars": 1, "octave": 4}},
+    {"id": "n2", "type": "voice", "x": 656, "y": 40, "params": {"notes": 4, "low": "C3", "high": "C5"}},
+    {"id": "n3", "type": "voice_lead", "x": 886, "y": 40, "params": {"low": "C3", "high": "C5"}},
+    {"id": "n4", "type": "play_chords", "x": 1116, "y": 40, "params": {"gate": 98, "velocity": 90}},
+    {"id": "n5", "type": "poly_synth", "x": 1346, "y": 40, "params": {"wave": "Saw", "detune": 14, "cutoff": 1100, "resonance": 10, "env_amount": 1.2, "filter_decay": 1500, "attack": 450, "decay": 1200, "sustain": 80, "release": 1400, "level": -7}},
+    {"id": "n6", "type": "fx_chorus", "x": 1576, "y": 40, "params": {"rate": 0.4, "depth": 60, "mix": 45}},
+    {"id": "n7", "type": "fx_reverb", "x": 1806, "y": 40, "params": {"size": 88, "damping": 35, "mix": 32, "width": 100}},
+    {"id": "n8", "type": "audio_out", "x": 2036, "y": 40, "params": {"level": 0}}
+  ],
+  "wires": [
+    {"from": {"node": "n0", "port": "scale"}, "to": {"node": "n1", "port": "key"}},
+    {"from": {"node": "n1", "port": "chords"}, "to": {"node": "n2", "port": "chords"}},
+    {"from": {"node": "n2", "port": "chords"}, "to": {"node": "n3", "port": "chords"}},
+    {"from": {"node": "n3", "port": "chords"}, "to": {"node": "n4", "port": "chords"}},
+    {"from": {"node": "n4", "port": "notes"}, "to": {"node": "n5", "port": "notes"}},
+    {"from": {"node": "n5", "port": "audio"}, "to": {"node": "n6", "port": "audio"}},
+    {"from": {"node": "n6", "port": "audio"}, "to": {"node": "n7", "port": "audio"}},
+    {"from": {"node": "n7", "port": "audio"}, "to": {"node": "n8", "port": "audio"}}
+  ]
+}
