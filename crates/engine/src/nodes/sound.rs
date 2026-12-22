@@ -7,6 +7,7 @@ use pm_synth::dsp::{db, FilterMode, Wave};
 use pm_synth::fx::{
     ChannelParams, ChorusParams, DelayParams, DriveParams, FilterParams, ReverbParams,
 };
+use pm_synth::mallet::{MalletParams, Material};
 use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
 use pm_synth::string::{Body, StringParams};
 use pm_synth::synth::{MonoParams, SynthParams};
@@ -170,6 +171,31 @@ pub static STRING_SYNTH: NodeSpec = NodeSpec {
             },
         },
         num("body_mix", "Body %", 0.0, 100.0, 1.0, 50.0),
+        num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
+    ],
+};
+
+pub static MALLET_SYNTH: NodeSpec = NodeSpec {
+    kind: "mallet_synth",
+    title: "Mallet synth",
+    category: "Sound",
+    help: "A 16-voice struck bar: Wood (marimba-like), Metal (vibraphone-like), Glass            (glockenspiel-like) or Tine (kalimba-like). Hardness is the mallet, from soft yarn            to hard plastic; Decay is how long a note rings, and Mute how quickly a note-off            damps it. Tremolo pulses the level, like a vibraphone's motor.",
+    inputs: NOTES_IN,
+    outputs: AUDIO_PORT,
+    params: &[
+        ParamSpec {
+            name: "material",
+            label: "Material",
+            kind: ParamKind::Choice {
+                options: &["Wood", "Metal", "Glass", "Tine"],
+                default: "Wood",
+            },
+        },
+        num("hardness", "Hardness %", 0.0, 100.0, 1.0, 50.0),
+        log("decay", "Decay s", 0.1, 20.0, 1.5),
+        num("mute", "Mute %", 0.0, 100.0, 1.0, 0.0),
+        num("tremolo", "Tremolo %", 0.0, 100.0, 1.0, 0.0),
+        log("rate", "Tremolo Hz", 0.5, 12.0, 5.0),
         num("level", "Level dB", -40.0, 6.0, 0.5, -6.0),
     ],
 };
@@ -452,6 +478,23 @@ pub fn build(kind: &str, p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                     _ => Body::Medium,
                 },
                 body_mix: pct(p, "body_mix"),
+                level: db(p.number("level") as f32),
+            }),
+            true,
+        ),
+        "mallet_synth" => (
+            ModuleKind::Mallet(MalletParams {
+                material: match p.text("material").as_str() {
+                    "Metal" => Material::Metal,
+                    "Glass" => Material::Glass,
+                    "Tine" => Material::Tine,
+                    _ => Material::Wood,
+                },
+                hardness: pct(p, "hardness"),
+                decay: p.number("decay") as f32,
+                mute: pct(p, "mute"),
+                tremolo: pct(p, "tremolo"),
+                rate: p.number("rate") as f32,
                 level: db(p.number("level") as f32),
             }),
             true,

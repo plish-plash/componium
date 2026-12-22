@@ -1,0 +1,32 @@
+{
+  "version": 2,
+  "bpm": 92,
+  "nodes": [
+    {"id": "n0", "type": "scale", "x": 40, "y": 40, "params": {"root": "C", "scale": "Major"}},
+    {"id": "n1", "type": "progression", "x": 326, "y": 40, "params": {"chords": "Imaj7 vi7 IVmaj7 V7", "notation": "Roman numerals", "bars": 1, "octave": 4}},
+    {"id": "n2", "type": "voice", "x": 706, "y": 40, "params": {"notes": 4, "low": "E3", "high": "E5"}},
+    {"id": "n3", "type": "voice_lead", "x": 936, "y": 40, "params": {"low": "E3", "high": "E5"}},
+    {"id": "n4", "type": "play_chords", "x": 1166, "y": 40, "params": {"gate": 70, "velocity": 72}},
+    {"id": "n5", "type": "mallet_synth", "x": 1396, "y": 40, "params": {"material": "Metal", "hardness": 30, "decay": 4, "mute": 70, "tremolo": 35, "rate": 4.5, "level": -13}},
+    {"id": "n6", "type": "euclid", "x": 370, "y": 252, "params": {"hits": 7, "steps": 8, "rotate": 0, "step": "1/8"}},
+    {"id": "n7", "type": "arp", "x": 706, "y": 230, "params": {"pattern": "Up-down", "octave": 4, "range": 2, "gate": 80, "velocity": 92}},
+    {"id": "n8", "type": "mallet_synth", "x": 936, "y": 230, "params": {"material": "Wood", "hardness": 55, "decay": 1.2, "mute": 0, "tremolo": 0, "rate": 5, "level": -9}},
+    {"id": "n9", "type": "mixer", "x": 1626, "y": 40, "params": {"level_a": 0, "pan_a": -15, "level_b": 0, "pan_b": 15}},
+    {"id": "n10", "type": "fx_reverb", "x": 1856, "y": 40, "params": {"size": 78, "damping": 40, "mix": 22, "width": 100}},
+    {"id": "n11", "type": "audio_out", "x": 2086, "y": 40, "params": {"level": 0}}
+  ],
+  "wires": [
+    {"from": {"node": "n0", "port": "scale"}, "to": {"node": "n1", "port": "key"}},
+    {"from": {"node": "n1", "port": "chords"}, "to": {"node": "n2", "port": "chords"}},
+    {"from": {"node": "n2", "port": "chords"}, "to": {"node": "n3", "port": "chords"}},
+    {"from": {"node": "n3", "port": "chords"}, "to": {"node": "n4", "port": "chords"}},
+    {"from": {"node": "n4", "port": "notes"}, "to": {"node": "n5", "port": "notes"}},
+    {"from": {"node": "n1", "port": "chords"}, "to": {"node": "n7", "port": "chords"}},
+    {"from": {"node": "n6", "port": "rhythm"}, "to": {"node": "n7", "port": "rhythm"}},
+    {"from": {"node": "n7", "port": "notes"}, "to": {"node": "n8", "port": "notes"}},
+    {"from": {"node": "n5", "port": "audio"}, "to": {"node": "n9", "port": "a"}},
+    {"from": {"node": "n8", "port": "audio"}, "to": {"node": "n9", "port": "b"}},
+    {"from": {"node": "n9", "port": "audio"}, "to": {"node": "n10", "port": "audio"}},
+    {"from": {"node": "n10", "port": "audio"}, "to": {"node": "n11", "port": "audio"}}
+  ]
+}

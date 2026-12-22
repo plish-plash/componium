@@ -21,6 +21,11 @@
     "file": "plucked-strings.pmpatch"
   },
   {
+    "name": "Mallets",
+    "description": "Vibraphone chords (Mallet synth, Metal, with tremolo) over a marimba arpeggio (Wood), on one progression.",
+    "file": "mallets.pmpatch"
+  },
+  {
     "name": "First species",
     "description": "Fux's cantus firmus in D Dorian in the bass; the solver writes the soprano. Try other species, or switch rule groups off.",
     "file": "first-species.pmpatch"

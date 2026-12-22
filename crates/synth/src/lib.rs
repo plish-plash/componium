@@ -1,5 +1,5 @@
 //! Built-in instruments and effects: subtractive poly and mono synths, a plucked-string
-//! synth, a synthesized drum kit, delay, reverb, chorus, filter, drive, EQ, compressor,
+//! synth, a mallet synth, a synthesized drum kit, delay, reverb, chorus, filter, drive, EQ, compressor,
 //! limiter and a mixer with a send bus, wired together by a [`Rack`] that renders stereo
 //! audio from timed note events.
 //!
@@ -11,6 +11,7 @@
 pub mod drums;
 pub mod dsp;
 pub mod fx;
+pub mod mallet;
 pub mod master;
 pub mod rack;
 pub mod string;
