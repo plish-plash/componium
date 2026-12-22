@@ -99,7 +99,7 @@ export class Timeline {
   }
 
   build() {
-    this.addBtn = el('button', { title: 'Add a section after the selected one', onclick: () => this.addSection() }, '+ Section');
+    this.addBtn = el('button', { title: 'Add a section after the selected one. Sections arrange the patch into a song, each with its own length, tempo and settings.', onclick: () => this.addSection() }, '+ Section');
     this.nameIn = el('input', { type: 'text', class: 'tl-name', spellcheck: 'false', title: 'Section name: sections with the same name share a colour, and Section nodes match on it' });
     this.barsIn = el('input', { type: 'number', min: 1, max: 999, step: 1, class: 'tl-bars', title: 'Length in bars' });
     this.bpmIn = el('input', { type: 'number', min: 20, max: 400, step: 1, class: 'tl-bpm', placeholder: 'song', title: 'Tempo for this section (empty: the song tempo)' });
@@ -136,8 +136,6 @@ export class Timeline {
     this.labels = el('div', { class: 'tl-labels' });
     this.svg = svg('svg', { class: 'tl-svg' });
     this.scroll = el('div', { class: 'tl-scroll' }, this.svg);
-    this.empty = el('div', { class: 'tl-empty' },
-      'No sections yet: the graph plays continuously. Add sections to arrange a song; each can have its own length, tempo and settings.');
     const zoom = el('span', { class: 'tl-zoom' },
       el('button', { class: 'mini', title: 'Zoom out (Ctrl+wheel)', onclick: () => this.zoomBy(1 / 1.5) }, '−'),
       el('button', { class: 'mini', title: 'Fit the song to the width', onclick: () => this.fit() }, 'Fit'),
@@ -148,8 +146,7 @@ export class Timeline {
       this.grip,
       el('div', { class: 'tl-bar' }, el('strong', {}, 'Arrangement'), this.addBtn, this.selected,
         el('span', { class: 'tl-spacer' }), zoom, this.loopSel, this.info),
-      this.body,
-      this.empty);
+      this.body);
     this.body.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
     this.scroll.addEventListener('scroll', () => { this.labels.scrollTop = this.scroll.scrollTop; });
     this.setUpResize();
@@ -397,8 +394,6 @@ export class Timeline {
     const has = list.length > 0;
     const s = list[this.focus];
     this.selected.hidden = !s;
-    this.empty.hidden = has;
-    this.root.classList.toggle('no-sections', !has);
     if (s) {
       if (document.activeElement !== this.nameIn) this.nameIn.value = s.name;
       if (document.activeElement !== this.barsIn) this.barsIn.value = s.bars;

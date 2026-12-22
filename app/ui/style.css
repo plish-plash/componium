@@ -580,7 +580,6 @@ body.perform #timeline { display: none; }
 .tl-info { color: var(--text-3); font-size: 12px; font-family: var(--mono); }
 /* The lanes scroll both ways in .tl-scroll; the labels follow its vertical scroll. */
 .tl-body { display: flex; overflow: hidden; min-height: 0; flex: 1 1 auto; }
-#timeline.no-sections .tl-body { max-height: 120px; }
 .tl-labels { width: 120px; flex: none; border-right: 1px solid var(--line); overflow: hidden; }
 .tl-label { padding: 0 8px; font-size: 11.5px; color: var(--text-2); display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-label.sec { color: var(--text-3); }
@@ -625,8 +624,6 @@ body.perform #timeline { display: none; }
 .tl-staff-line { stroke: #4a5263; stroke-width: 1; }
 .tl-staff-len { stroke-width: 1.5; opacity: 0.35; }
 .tl-staff-acc { fill: #d9dee7; font-size: 10px; }
-.tl-empty { padding: 4px 12px 8px; color: var(--text-3); font-size: 12px; }
-.tl-empty[hidden] { display: none; }
 
 /* ---- Perform mode ------------------------------------------------------- */
 
