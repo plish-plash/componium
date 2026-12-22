@@ -59,6 +59,8 @@ pub static ARP: NodeSpec = NodeSpec {
     kind: "arp",
     title: "Arpeggiator",
     category: "Melody",
+
+    summary: "Plays each chord's tones in turn",
     help: "Plays each chord's tones one per rhythm hit, from its root in the chosen octave and up \
            through Octaves. The pattern restarts whenever the chord changes. To run up and down a \
            scale, use the Degree sequencer.",
@@ -178,6 +180,8 @@ pub static SEQUENCER: NodeSpec = NodeSpec {
     kind: "sequencer",
     title: "Degree sequencer",
     category: "Melody",
+
+    summary: "Steps through a list of scale degrees",
     help: "Steps through a list of scale degrees, one per rhythm hit (1 is the root; 8 the root an octave up; \
            negative numbers go below). '-' is a rest.",
     inputs: &[port("scale", PortType::Scale), optional("rhythm", PortType::Rhythm)],
@@ -242,6 +246,8 @@ pub static RANDOM_WALK: NodeSpec = NodeSpec {
     kind: "random_walk",
     title: "Random walk",
     category: "Melody",
+
+    summary: "A melody wandering by small steps",
     help: "A melody that wanders through the scale by small random steps, restarting from the root every phrase.",
     inputs: &[port("scale", PortType::Scale), optional("rhythm", PortType::Rhythm)],
     outputs: &[port("notes", PortType::Notes)],
@@ -342,6 +348,8 @@ pub static MARKOV: NodeSpec = NodeSpec {
     kind: "markov",
     title: "Markov",
     category: "Melody",
+
+    summary: "Improvises in the style of a melody",
     help: "Learns which scale degree tends to follow which from a training melody (typed as degrees, or \
            the notes wired into Train, from the first Learn bars), then improvises new phrases in that \
            style, one note per rhythm hit. Order 2 looks at the last two notes, so it copies longer \
@@ -497,6 +505,8 @@ pub static CONTOUR: NodeSpec = NodeSpec {
     kind: "contour",
     title: "Contour",
     category: "Melody",
+
+    summary: "A melody that follows a shape",
     help:
         "A melody that follows a shape over each phrase (rising, falling, an arch…), one note per \
            rhythm hit, spanning Range scale degrees up from the root.",
@@ -598,6 +608,8 @@ pub static MOTIF: NodeSpec = NodeSpec {
     kind: "motif",
     title: "Motif transform",
     category: "Melody",
+
+    summary: "Phrases backwards, inverted or stretched",
     help: "Transforms the notes of each phrase: Retrograde plays it backwards, Inversion turns it \
            upside down around its first note (in the key), Augmentation stretches its first half to \
            twice the length, Diminution squeezes it into half and plays it twice.",
@@ -713,6 +725,8 @@ pub static PLAY_CHORDS: NodeSpec = NodeSpec {
     kind: "play_chords",
     title: "Play chords",
     category: "Parts",
+
+    summary: "Plays each chord's notes together",
     help: "Plays each chord's notes together, on every rhythm hit. With no rhythm, each chord is held for its length \
            (a single chord is struck once per bar). Each note's voice number is its position in the chord, low to high.",
     inputs: &[port("chords", PortType::Chord), optional("rhythm", PortType::Rhythm)],
@@ -770,6 +784,8 @@ pub static CHORD_ROOT: NodeSpec = NodeSpec {
     kind: "chord_root",
     title: "Chord root",
     category: "Parts",
+
+    summary: "A bassline on each chord's root or fifth",
     help: "A bassline: plays one tone of each chord (its root, fifth or lowest note) in a fixed octave, \
            on every rhythm hit, or held for each chord with no rhythm.",
     inputs: &[port("chords", PortType::Chord), optional("rhythm", PortType::Rhythm)],
@@ -888,6 +904,8 @@ pub static DRUM: NodeSpec = NodeSpec {
     kind: "drum",
     title: "Drum hit",
     category: "Parts",
+
+    summary: "One drum sound on every rhythm hit",
     help: "Plays one General MIDI drum sound on every rhythm hit. Send it to MIDI channel 10 for GM drums.",
     inputs: &[port("rhythm", PortType::Rhythm)],
     outputs: &[port("notes", PortType::Notes)],

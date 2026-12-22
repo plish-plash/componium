@@ -50,7 +50,7 @@ Crates (dependency order): `pm-theory` (pitches, scales, chords, rhythms, voicin
 
 1. Define a `NodeSpec` and a `build_*` fn in the matching `crates/engine/src/nodes/<category>.rs` (closure nodes via `theory::node`, or a struct implementing `NodeImpl` for sinks, views or wider input windows). Put pure music logic in `pm-theory` with unit tests.
 2. Register it in `SPECS` (menu order) and the `build` match in `crates/engine/src/nodes/mod.rs`. `every_spec_builds_with_defaults` checks defaults.
-3. Keep `help` concise and about that node only: don't explain pinning/automation, Lock/Seed, the Harmonic context, previews, or sections restarting time (documented once, globally).
+3. Give it a `summary` (one short phrase for the add menu, 48 characters at most, no full stop; `every_spec_has_a_short_summary` checks) and a `help`. Keep `help` concise and about that node only: don't explain pinning/automation, Lock/Seed, the Harmonic context, previews, or sections restarting time (documented once, globally).
 4. If ports or params change, update the bundled patches in `app/ui/patches/` (examples and `song-template.pmpatch`) so they still load without issues; `cargo test -p pm-engine --test bundled_patches` checks them. The Full song example and the template share their four parts, so change both.
 
 Saved projects don't need backward compatibility yet: rename or remove params and kinds freely, without migration code. Keep the version-keyed framework in `app/ui/editor.js` (`DOC_VERSION`, `MIGRATIONS`, `migrateDoc`) for later.

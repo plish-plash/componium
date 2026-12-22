@@ -113,6 +113,8 @@ pub static COUNTERPOINT: NodeSpec = NodeSpec {
     kind: "counterpoint",
     title: "Counterpoint",
     category: "Counterpoint",
+
+    summary: "Up to four voices, by the rules",
     help: "Writes up to four voices (soprano, alto, tenor, bass) that follow the rules of counterpoint. \
            Each voice is Off, Free (written by the solver) or Fixed (the line wired into 'fixed', such as a \
            cantus firmus). With no fixed voice, it writes over the chords of a progression. Species set the \
@@ -497,6 +499,8 @@ pub static SPLIT: NodeSpec = NodeSpec {
     kind: "split_voices",
     title: "Split voices",
     category: "Notes",
+
+    summary: "Separates notes by voice number",
     help: "Separates notes by voice number, for sending each voice to its own instrument. Counterpoint numbers \
            voices from the top (soprano = 1); Play chords from the bottom note up.",
     inputs: &[port("notes", PortType::Notes)],
@@ -523,6 +527,8 @@ pub static PIANO_ROLL: NodeSpec = NodeSpec {
     kind: "piano_roll",
     title: "Piano roll",
     category: "Analysis",
+
+    summary: "Shows the notes on a wire",
     help: "Shows the notes on a wire as a piano roll, coloured by voice.",
     inputs: &[port("notes", PortType::Notes)],
     outputs: &[],

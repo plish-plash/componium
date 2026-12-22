@@ -59,6 +59,8 @@ pub static RECORDED: NodeSpec = NodeSpec {
     kind: "recorded",
     title: "Recorded notes",
     category: "Input",
+
+    summary: "Notes recorded from the MIDI input, looped",
     help: "Notes played on the MIDI input, looping every Bars. Press record and play: recording \
            starts where the loop does and lasts one pass. Quantize snaps them to a grid as they play.",
     inputs: &[],
@@ -146,6 +148,8 @@ pub static MIDI_IN: NodeSpec = NodeSpec {
     kind: "midi_in",
     title: "MIDI in",
     category: "Input",
+
+    summary: "Notes played live on the MIDI input",
     help:
         "Notes played on the MIDI input, in Perform mode. They sound a little late (Live lookahead \
            in the MIDI menu sets how much), or on the next Quantize step. Chord is the keys held \
@@ -251,6 +255,8 @@ pub static MIDI_IN_CC: NodeSpec = NodeSpec {
     kind: "midi_in_cc",
     title: "MIDI CC in",
     category: "Input",
+
+    summary: "A knob or fader on the MIDI input",
     help: "A knob, fader or wheel on the MIDI input (a control change number), in Perform mode, \
            as a value between Min and Max.",
     inputs: &[],

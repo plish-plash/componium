@@ -281,6 +281,8 @@ pub struct NodeSpec {
     pub kind: &'static str,
     pub title: &'static str,
     pub category: &'static str,
+    /// One short line for the add menu (the full `help` shows beside it).
+    pub summary: &'static str,
     pub help: &'static str,
     pub inputs: &'static [PortSpec],
     pub outputs: &'static [PortSpec],

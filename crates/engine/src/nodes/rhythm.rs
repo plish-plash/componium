@@ -20,6 +20,8 @@ pub static PATTERN: NodeSpec = NodeSpec {
     kind: "pattern",
     title: "Pattern",
     category: "Rhythm",
+
+    summary: "A step pattern: x for a hit, . for a rest",
     help: "A step pattern: x hit, X accent, o dropped hit (counts as a hit but doesn't play), . rest, \
            _ hold the previous hit. Spaces and | are ignored.",
     inputs: &[],
@@ -41,6 +43,8 @@ pub static EUCLID: NodeSpec = NodeSpec {
     kind: "euclid",
     title: "Euclidean",
     category: "Rhythm",
+
+    summary: "Hits spread evenly over the steps",
     help: "Spreads a number of hits as evenly as possible over a number of steps. E(3,8) is the tresillo.",
     inputs: &[],
     outputs: &[port("rhythm", PortType::Rhythm)],
@@ -67,6 +71,8 @@ pub static COMBINE: NodeSpec = NodeSpec {
     kind: "combine",
     title: "Combine",
     category: "Rhythm",
+
+    summary: "Joins two rhythms: or, and, xor, not",
     help: "Combines two rhythms: Or (either hits), And (both), Xor (exactly one), A not B. Drop keeps \
            A's hits where B hits as dropped hits: they don't play, but still count, so a Degree \
            sequencer steps past them instead of waiting. Rhythms of different lengths repeat until \
@@ -109,6 +115,8 @@ pub static SWING: NodeSpec = NodeSpec {
     kind: "swing",
     title: "Swing",
     category: "Rhythm",
+
+    summary: "Delays every second step",
     help: "Delays every second step. 50% is straight, 67% a triplet feel, 75% dotted.",
     inputs: &[port("rhythm", PortType::Rhythm)],
     outputs: &[port("rhythm", PortType::Rhythm)],
@@ -155,6 +163,8 @@ pub static PROBABILITY: NodeSpec = NodeSpec {
     kind: "probability",
     title: "Probability",
     category: "Rhythm",
+
+    summary: "Gives each hit a chance of playing",
     help: "Gives every hit a chance of playing, so a pattern thins out and varies. Accents can be \
            kept. With no rhythm, it thins out sixteenths.",
     inputs: &[optional("rhythm", PortType::Rhythm)],
@@ -212,6 +222,8 @@ pub static ACCENT: NodeSpec = NodeSpec {
     kind: "accent",
     title: "Accent",
     category: "Rhythm",
+
+    summary: "Accents from a pattern over the rhythm",
     help: "Sets loudness from an accent pattern laid over the rhythm, one character per step: \
            x or X accents hits on that step, . leaves them soft. The pattern repeats within the rhythm.",
     inputs: &[port("rhythm", PortType::Rhythm)],
@@ -261,6 +273,8 @@ pub static ROTATE: NodeSpec = NodeSpec {
     kind: "rotate",
     title: "Rotate",
     category: "Rhythm",
+
+    summary: "Shifts a rhythm later or earlier",
     help: "Shifts the rhythm later by a number of steps (negative: earlier); hits that fall off \
            the end wrap around to the start.",
     inputs: &[port("rhythm", PortType::Rhythm)],
@@ -296,6 +310,8 @@ pub static SUBDIVIDE: NodeSpec = NodeSpec {
     kind: "subdivide",
     title: "Subdivide",
     category: "Rhythm",
+
+    summary: "Splits hits into quick repeats",
     help: "Splits every hit into quick repeats (ratchets) that fill its length.",
     inputs: &[port("rhythm", PortType::Rhythm)],
     outputs: &[port("rhythm", PortType::Rhythm)],
@@ -330,6 +346,8 @@ pub static POLYRHYTHM: NodeSpec = NodeSpec {
     kind: "polyrhythm",
     title: "Polyrhythm",
     category: "Rhythm",
+
+    summary: "Two even pulses, such as 3 against 4",
     help: "Two even pulses over the same span, such as 3 against 4: A's hits, B's hits, and both \
            together (where they meet, the hit is accented).",
     inputs: &[],

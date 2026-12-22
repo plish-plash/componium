@@ -65,7 +65,10 @@ The examples play through the built-in instruments on your default audio output.
 
 ### Building a patch
 
-- Double-click the canvas (or press Tab) to add a node; type to search.
+- Double-click the canvas (or press Tab) to add a node. The menu lists categories on the
+  left (Recent first, the nodes you added last) and their nodes on the right, with the
+  highlighted node's description and ports below; ←/→ change category, ↑/↓ the node.
+  Type to search every node.
 - Drag from an output dot to an input dot to connect. Drop a wire on empty canvas to get
   a menu of nodes that accept it. Drag a connected input's dot to move or remove its wire.
 - Port colors: scale (teal), chord (amber), rhythm (pink), notes (blue), audio (lime

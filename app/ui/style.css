@@ -342,20 +342,35 @@ body.perform .head-buttons.rand .mini { font-size: 15px; padding: 2px 8px; }
 /* ---- Add-node menu ------------------------------------------------------ */
 
 #add-menu {
-  position: fixed; z-index: 100; width: 440px; max-height: 480px;
+  position: fixed; z-index: 100; width: 660px; height: 584px; max-height: calc(100vh - 16px);
   display: flex; flex-direction: column;
   background: var(--panel-2); border: 1px solid #3a4252; border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0,0,0,0.5); overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.5); overflow: hidden; color-scheme: dark;
 }
 #add-menu[hidden] { display: none; }
-#add-search { margin: 8px; padding: 6px 8px; }
-#add-list { overflow: auto; padding: 0 4px 6px; }
-#add-list .cat-label { padding: 6px 8px 2px; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
-#add-list .item { padding: 5px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
-#add-list .item > span { white-space: nowrap; flex: none; }
-#add-list .item small { color: var(--text-3); min-width: 0; }
-#add-list .item.active, #add-list .item:hover { background: #31394a; }
-#add-list .swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; align-self: flex-start; margin-top: 5px; }
+#add-search { margin: 8px; padding: 7px 9px; font-size: 13.5px; }
+.add-panes { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+#add-cats { width: 170px; flex: none; overflow-y: auto; padding: 4px; border-right: 1px solid var(--line); }
+#add-menu.searching #add-cats { display: none; }
+#add-cats .cat { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--text-2); }
+#add-cats .cat:hover { background: #2a3140; color: var(--text); }
+#add-cats .cat.active { background: #31394a; color: var(--text); }
+#add-cats .cat-name { flex: 1; }
+#add-cats .count { font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+#add-list { flex: 1; min-width: 0; overflow-y: auto; padding: 4px; }
+#add-list .item { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 6px; cursor: pointer; }
+#add-list .item.active { background: #31394a; }
+#add-list .item-title { flex: none; font-size: 13.5px; color: var(--text); }
+#add-list .item-summary { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#add-list .item-cat { flex: none; font-size: 11px; color: var(--text-3); }
+#add-menu .swatch { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.add-none { padding: 10px 8px; color: var(--text-3); font-size: 12.5px; }
+#add-detail { flex: none; height: 132px; overflow-y: auto; padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--panel); }
+#add-detail .detail-head { display: flex; align-items: baseline; gap: 8px; }
+#add-detail .detail-head strong { font-size: 13.5px; }
+#add-detail .detail-cat { font-size: 11px; color: var(--text-3); border-left: 3px solid var(--c); padding-left: 5px; }
+#add-detail .detail-ports { margin-top: 2px; font: 11.5px var(--mono); color: var(--text-3); }
+#add-detail p { margin: 5px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
 
 /* ---- Status bar --------------------------------------------------------- */
 

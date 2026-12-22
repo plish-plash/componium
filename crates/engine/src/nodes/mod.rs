@@ -406,6 +406,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_spec_has_a_short_summary() {
+        for spec in specs() {
+            let s = spec.summary;
+            assert!(!s.is_empty(), "{} has no summary", spec.kind);
+            assert!(
+                s.chars().count() <= 48,
+                "{}'s summary is too long: {s}",
+                spec.kind
+            );
+            assert!(
+                !s.ends_with('.'),
+                "{}'s summary is a phrase, not a sentence",
+                spec.kind
+            );
+        }
+    }
+
+    #[test]
     fn every_spec_builds_with_defaults() {
         let empty = HashMap::new();
         for spec in specs() {

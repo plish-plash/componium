@@ -72,6 +72,8 @@ pub static SCALE: NodeSpec = NodeSpec {
     kind: "scale",
     title: "Scale",
     category: "Theory",
+
+    summary: "A key: a root and a scale",
     help: "A root and a named scale, or Custom to pick the notes yourself. The notes repeat in every octave.",
     inputs: &[],
     outputs: &[port("scale", PortType::Scale)],
@@ -136,6 +138,8 @@ pub static CHORD: NodeSpec = NodeSpec {
     kind: "chord",
     title: "Chord",
     category: "Theory",
+
+    summary: "A chord from a symbol such as Cmaj7",
     help: "A chord from a symbol such as Cmaj7, F#m7b5 or G7/B.",
     inputs: &[],
     outputs: &[port("chord", PortType::Chord)],
@@ -171,6 +175,8 @@ pub static PROGRESSION: NodeSpec = NodeSpec {
     kind: "progression",
     title: "Progression",
     category: "Theory",
+
+    summary: "Chords over time",
     help: "Chords over time, as Roman numerals in the key (ii7 V7 Imaj7), scale degrees (1 4 5, \
            each chord built in thirds on that degree, as in Chord from degree) or chord symbols \
            (Dm7 G7 Cmaj7). Numerals and degrees follow the Key input as it changes; numerals \
@@ -427,6 +433,8 @@ pub static MODE: NodeSpec = NodeSpec {
     kind: "mode",
     title: "Mode rotate",
     category: "Theory",
+
+    summary: "Starts a scale on another degree",
     help: "Starts the scale on another of its degrees: degree 2 of C major is D Dorian. 1 leaves it unchanged.",
     inputs: &[port("scale", PortType::Scale)],
     outputs: &[port("scale", PortType::Scale)],
@@ -453,6 +461,8 @@ pub static TRANSPOSE: NodeSpec = NodeSpec {
     kind: "transpose",
     title: "Transpose",
     category: "Theory",
+
+    summary: "Moves chords by semitones or scale steps",
     help: "Moves every chord by a number of semitones, or by steps of the Key input, so C moves \
            to Dm, then Em, in C major.",
     inputs: &[
@@ -518,6 +528,8 @@ pub static TRANSPOSE_KEY: NodeSpec = NodeSpec {
     kind: "transpose_key",
     title: "Transpose key",
     category: "Theory",
+
+    summary: "Moves a key by semitones",
     help: "Moves a scale or key by a number of semitones: C major up 5 is F major.",
     inputs: &[port("scale", PortType::Scale)],
     outputs: &[port("scale", PortType::Scale)],
@@ -551,6 +563,8 @@ pub static CHORD_DEGREE: NodeSpec = NodeSpec {
     kind: "chord_degree",
     title: "Chord from degree",
     category: "Theory",
+
+    summary: "The chord on a degree of the key",
     help: "The chord built in thirds on a degree of the key: degree 5 of C major is G (or G7).",
     inputs: &[port("key", PortType::Scale)],
     outputs: &[port("chord", PortType::Chord)],
@@ -606,6 +620,8 @@ pub static EXTEND: NodeSpec = NodeSpec {
     kind: "extend",
     title: "Extend",
     category: "Theory",
+
+    summary: "Stacks 7ths, 9ths and more on chords",
     help: "Adds the key's notes in thirds above each chord's root: C in C major becomes Cmaj7, \
            Cmaj9… Chords whose root isn't in the key pass through.",
     inputs: &[
@@ -648,6 +664,8 @@ pub static SUBSTITUTE: NodeSpec = NodeSpec {
     kind: "substitute",
     title: "Substitute",
     category: "Theory",
+
+    summary: "Tritone, relative or parallel swaps",
     help: "Swaps chords for related ones. Tritone: a dominant seventh for the one a tritone away \
            (G7 → Db7). Relative: major ↔ relative minor (C → Am). Parallel: major ↔ minor on the \
            same root (C → Cm). 'Only chords' picks which chords of a progression change (\"2 4\"); \
@@ -716,6 +734,8 @@ pub static BORROW: NodeSpec = NodeSpec {
     kind: "borrow",
     title: "Borrow",
     category: "Theory",
+
+    summary: "Chords from a parallel mode",
     help: "Modal mixture: chords on the listed degrees of the key are rebuilt from a parallel \
            mode on the same root, so IV, vi and vii° in C major become iv, ♭VI and ♭VII from C minor.",
     inputs: &[port("chords", PortType::Chord), port("key", PortType::Scale)],
@@ -764,6 +784,8 @@ pub static SECONDARY: NodeSpec = NodeSpec {
     kind: "secondary_dominant",
     title: "Secondary dominant",
     category: "Theory",
+
+    summary: "Adds the V7 of each target chord",
     help: "Puts the dominant seventh of a chord (V7 of it) just before it, taking part of the \
            previous chord's time: before G in C major, D7. Targets are the degrees of the key to \
            lead into.",
@@ -878,6 +900,8 @@ pub static SCALE_SET: NodeSpec = NodeSpec {
     kind: "scale_set",
     title: "Scale set",
     category: "Theory",
+
+    summary: "The notes two scales share, join or differ in",
     help: "Combines the notes of two scales: the notes in both (∩), in either (∪), or in A but \
            not B (−). The root is A's, or its next note if A's root is gone.",
     inputs: &[port("a", PortType::Scale), port("b", PortType::Scale)],
@@ -932,6 +956,8 @@ pub static VOICE: NodeSpec = NodeSpec {
     kind: "voice",
     title: "Voice",
     category: "Voicing",
+
+    summary: "Picks chord notes within a range",
     help: "Picks a number of notes from each chord inside a pitch range, root at the bottom where possible. \
            Extra notes double chord tones higher up.",
     inputs: &[port("chords", PortType::Chord)],
@@ -1012,6 +1038,8 @@ pub static VOICE_LEAD: NodeSpec = NodeSpec {
     kind: "voice_lead",
     title: "Voice lead",
     category: "Voicing",
+
+    summary: "Smallest moves from chord to chord",
     help:
         "Revoices each chord so every voice moves as little as possible from the previous chord, \
            keeping the number of voices. Put a Voice node before it to set how many.",
@@ -1067,6 +1095,8 @@ pub static DROP: NodeSpec = NodeSpec {
     kind: "drop",
     title: "Drop voicing",
     category: "Voicing",
+
+    summary: "Drop 2 and drop 3 voicings",
     help: "Drop 2 moves the second-highest note down an octave; Drop 3 the third-highest.",
     inputs: &[port("chords", PortType::Chord)],
     outputs: &[port("chords", PortType::Chord)],
@@ -1099,6 +1129,8 @@ pub static INVERT: NodeSpec = NodeSpec {
     kind: "invert",
     title: "Invert",
     category: "Voicing",
+
+    summary: "Inversions of each chord",
     help: "Moves the lowest note up an octave per step (negative: the highest note down).",
     inputs: &[port("chords", PortType::Chord)],
     outputs: &[port("chords", PortType::Chord)],
@@ -1128,6 +1160,8 @@ pub static SPREAD: NodeSpec = NodeSpec {
     kind: "spread",
     title: "Spread",
     category: "Voicing",
+
+    summary: "Spreads notes over octaves above the bass",
     help: "Keeps the bass and spreads the other notes evenly over a number of octaves above it.",
     inputs: &[port("chords", PortType::Chord)],
     outputs: &[port("chords", PortType::Chord)],
@@ -1160,6 +1194,8 @@ pub static CLOSE_OPEN: NodeSpec = NodeSpec {
     kind: "close_open",
     title: "Close / open",
     category: "Voicing",
+
+    summary: "Close or open position",
     help: "Close packs every note into the octave above the bass. Open does the same, then lifts \
            every other note an octave (C E G becomes C G E).",
     inputs: &[port("chords", PortType::Chord)],

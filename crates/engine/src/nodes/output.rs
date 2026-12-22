@@ -9,6 +9,8 @@ pub static MIDI_OUT: NodeSpec = NodeSpec {
     kind: "midi_out",
     title: "MIDI out",
     category: "Output",
+
+    summary: "Sends notes to a MIDI port",
     help: "Sends notes to a MIDI port and channel. Leave the port on 'Default' to use the first port found \
            (on Windows, usually Microsoft GS Wavetable Synth). Program (1-128) selects a General MIDI \
            instrument when playback starts; 0 leaves the synth's sound alone.",
@@ -78,6 +80,8 @@ pub static MIDI_CC: NodeSpec = NodeSpec {
     kind: "midi_cc",
     title: "MIDI CC out",
     category: "Output",
+
+    summary: "Sends a control as MIDI CC or pitch bend",
     help: "Sends a control to a MIDI port as control changes, pitch bend or \
            channel pressure, every sixteenth while it changes. CC and pressure take values 0–127 (so \
            set the control's range to match); pitch bend takes −1 to 1, with 0 the centre.",

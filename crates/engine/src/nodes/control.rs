@@ -44,6 +44,8 @@ pub static LFO: NodeSpec = NodeSpec {
     kind: "lfo",
     title: "LFO",
     category: "Control",
+
+    summary: "A repeating wave between two values",
     help: "A repeating wave between Min and Max, one cycle every so many bars.",
     inputs: &[],
     outputs: CONTROL_OUT,
@@ -93,6 +95,8 @@ pub static RAMP: NodeSpec = NodeSpec {
     kind: "ramp",
     title: "Ramp",
     category: "Control",
+
+    summary: "A straight line from one value to another",
     help: "Moves in a straight line from one value to another over so many bars, then holds \
            (or starts again, with Loop).",
     inputs: &[],
@@ -138,6 +142,8 @@ pub static STEPS: NodeSpec = NodeSpec {
     kind: "steps",
     title: "Steps",
     category: "Control",
+
+    summary: "A looping sequence of values",
     help: "A looping sequence of values, moving to the next one on each hit of the rhythm \
            input: \"0 5 7 5\". With no rhythm, it changes once a bar.",
     inputs: CLOCK_IN,
@@ -177,6 +183,8 @@ pub static RANDOM: NodeSpec = NodeSpec {
     kind: "random",
     title: "Random",
     category: "Control",
+
+    summary: "A random value on each rhythm hit",
     help: "A new random value between Min and Max on each hit of the rhythm input, held until \
            the next. With no rhythm, it changes once a bar.",
     inputs: CLOCK_IN,

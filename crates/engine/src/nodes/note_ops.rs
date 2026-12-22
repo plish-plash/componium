@@ -13,6 +13,8 @@ pub static OCTAVE: NodeSpec = NodeSpec {
     kind: "octave",
     title: "Octave",
     category: "Notes",
+
+    summary: "Moves notes up or down by octaves",
     help: "Moves every note up or down by whole octaves.",
     inputs: &[port("notes", PortType::Notes)],
     outputs: &[port("notes", PortType::Notes)],
@@ -46,6 +48,8 @@ pub static QUANTIZE: NodeSpec = NodeSpec {
     kind: "quantize",
     title: "Quantize to scale",
     category: "Notes",
+
+    summary: "Snaps notes to the scale or a chord",
     help: "Snaps every note to the scale sounding when it starts. Wire a chord in to snap to chord tones.",
     inputs: &[port("notes", PortType::Notes), port("scale", PortType::Scale)],
     outputs: &[port("notes", PortType::Notes)],
@@ -81,6 +85,8 @@ pub static VELOCITY: NodeSpec = NodeSpec {
     kind: "velocity",
     title: "Velocity",
     category: "Notes",
+
+    summary: "Scales and shapes loudness",
     help: "Scales every note's velocity (loudness), then shapes it with a curve into a range: \
            Soft lifts quiet notes (evening out the dynamics), Hard pushes them down (exaggerating them).",
     inputs: &[port("notes", PortType::Notes)],
@@ -169,6 +175,8 @@ pub static HUMANIZE: NodeSpec = NodeSpec {
     kind: "humanize",
     title: "Humanize",
     category: "Notes",
+
+    summary: "Small random changes to timing and loudness",
     help: "Nudges every note's timing and loudness by a small random amount, so parts sound \
            played rather than programmed. Timing is a share of a sixteenth note, either way.",
     inputs: &[port("notes", PortType::Notes)],
@@ -250,6 +258,8 @@ pub static LEGATO: NodeSpec = NodeSpec {
     kind: "legato",
     title: "Legato",
     category: "Notes",
+
+    summary: "Holds each note until the next",
     help: "Holds each note until the next one in its voice starts, up to a bar (a note with \
            nothing after it within a bar is held for a bar), for smooth lines. Over 100% the \
            notes overlap a little, which makes a mono synth glide.",
@@ -301,6 +311,8 @@ pub static NOTE_DELAY: NodeSpec = NodeSpec {
     kind: "note_delay",
     title: "Note delay",
     category: "Notes",
+
+    summary: "Moves notes later, with echoes",
     help: "Moves notes later by some steps. Echoes repeat each note that far apart again, \
            each quieter by Decay. Keep original also plays the notes where they were.",
     inputs: &[port("notes", PortType::Notes)],
@@ -390,6 +402,8 @@ pub static REPEAT_BARS: NodeSpec = NodeSpec {
     kind: "repeat_bars",
     title: "Repeat bars",
     category: "Notes",
+
+    summary: "Loops the first bars into a riff",
     help: "Loops the first bars of every block: with 1 of every 4, bar 1 plays four times, then \
            bar 5 four times, and so on. Turns a wandering line into a repeating riff.",
     inputs: &[port("notes", PortType::Notes)],
@@ -459,6 +473,8 @@ pub static FILTER: NodeSpec = NodeSpec {
     kind: "note_filter",
     title: "Note filter",
     category: "Notes",
+
+    summary: "Keeps notes in a pitch or velocity range",
     help: "Keeps the notes inside a pitch range and a velocity range (or, inverted, the ones outside).",
     inputs: &[port("notes", PortType::Notes)],
     outputs: &[port("notes", PortType::Notes)],
@@ -496,6 +512,8 @@ pub static RHYTHM_GATE: NodeSpec = NodeSpec {
     kind: "rhythm_gate",
     title: "Rhythm gate",
     category: "Notes",
+
+    summary: "Keeps, drops or adds notes on a rhythm",
     help: "Combines notes with a rhythm, like Combine does two rhythms: And keeps the notes that \
            start on a hit, Drop the ones that don't. Or adds a note on every hit that has none, \
            repeating the latest notes (from up to a bar before); Xor does both of the last two. \
@@ -564,6 +582,8 @@ pub static SPLIT_RANGE: NodeSpec = NodeSpec {
     kind: "split_range",
     title: "Split by range",
     category: "Notes",
+
+    summary: "Splits notes at a pitch, like a keyboard",
     help: "Sends notes at or above the split note to one output and the rest to the other, \
            like a keyboard split.",
     inputs: &[port("notes", PortType::Notes)],
@@ -596,6 +616,8 @@ pub static HARMONIZER: NodeSpec = NodeSpec {
     kind: "harmonizer",
     title: "Harmonizer",
     category: "Counterpoint",
+
+    summary: "Adds a third or sixth above, in the key",
     help: "Adds a parallel line a third or sixth away, in the key, so it stays diatonic (a mix of \
            major and minor intervals). The harmony gets the next voice number, so Split voices can \
            send it elsewhere.",
@@ -664,6 +686,8 @@ pub static MERGE: NodeSpec = NodeSpec {
     kind: "merge",
     title: "Merge",
     category: "Notes",
+
+    summary: "Combines note streams into one",
     help: "Combines up to four note streams into one.",
     inputs: &[
         optional("a", PortType::Notes),
@@ -702,6 +726,8 @@ pub static PITCH_SHAPE: NodeSpec = NodeSpec {
     kind: "pitch_shape",
     title: "Pitch shape",
     category: "Notes",
+
+    summary: "Bends and vibrato within notes",
     help: "Moves each note's pitch while it sounds. Scoop slides up into the note; Fall drops \
            away from it; Bend up or down moves partway through and holds; Bend and return \
            goes and comes back; Release starts bent up and lets go to the written pitch. The \

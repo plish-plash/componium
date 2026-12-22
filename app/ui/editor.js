@@ -28,6 +28,14 @@ const OUT = '@out';
 export const PARAM_PORT = 'param.';
 // Marks clipboard text as nodes copied from this editor.
 const CLIPBOARD_FORMAT = 'procedural-music/nodes@1';
+/** Where the add menu keeps its Recent list, and how long it is. */
+const RECENT_KEY = 'pm.recentNodes';
+const RECENT_COUNT = 8;
+
+/** A category's colour, for swatches (Recent has its own). */
+function swatchColor(category) {
+  return category === 'Recent' ? 'var(--accent)' : `var(--c-${category.toLowerCase()})`;
+}
 
 const TYPE_COLOR = { scale: '#40d2be', chord: '#f5b446', rhythm: '#ff7aa8', notes: '#6e96ff', audio: '#b8e06a', control: '#b48cff', any: '#8a93a3' };
 // Output types that can be auditioned with a click.
@@ -1661,7 +1669,12 @@ export class Editor {
     document.addEventListener('copy', (e) => { if (onCanvas(e)) this.copy(e, false); });
     document.addEventListener('cut', (e) => { if (onCanvas(e)) this.copy(e, true); });
     document.addEventListener('paste', (e) => { if (onCanvas(e)) this.paste(e); });
-    this.addSearch.addEventListener('input', () => this.fillAddList());
+    this.addCats = this.addMenu.querySelector('#add-cats');
+    this.addDetail = this.addMenu.querySelector('#add-detail');
+    this.addSearch.addEventListener('input', () => {
+      if (this.menu) this.menu.active = 0;
+      this.fillAddList();
+    });
     this.addSearch.addEventListener('keydown', (e) => this.onMenuKey(e));
     document.addEventListener('pointerdown', (e) => {
       if (this.menu && !this.addMenu.contains(e.target)) this.closeAddMenu();
@@ -1843,9 +1856,9 @@ export class Editor {
 
   openAddMenu(clientX, clientY, pending) {
     if (pending?.type === 'any') return;
-    this.menu = { at: this.toWorld(clientX, clientY), pending, active: 0, items: [] };
-    const w = 440;
-    const h = 480;
+    this.menu = { at: this.toWorld(clientX, clientY), pending, active: 0, items: [], cat: null };
+    const w = 660;
+    const h = 584;
     this.addMenu.style.left = `${Math.min(clientX, window.innerWidth - w - 8)}px`;
     this.addMenu.style.top = `${Math.min(clientY, window.innerHeight - h - 8)}px`;
     this.addMenu.hidden = false;
@@ -1855,6 +1868,7 @@ export class Editor {
   }
 
   closeAddMenu() {
+    clearTimeout(this.menu?.hoverTimer);
     this.menu = null;
     this.addMenu.hidden = true;
     this.canvas.focus({ preventScroll: true });
@@ -1876,11 +1890,13 @@ export class Editor {
   menuEntries() {
     const groupEntry = {
       kind: 'group', title: 'Group', category: 'Structure', inputs: [], outputs: [],
+      summary: 'An empty group to build a part in',
       help: 'An empty group. Select nodes and press Ctrl+G to group them instead.',
     };
     const lib = this.library.map((entry) => ({
       kind: 'library', title: entry.name, category: 'Library', entry,
-      help: `Saved group · ${countNodes(entry.group.graph)} nodes`,
+      summary: `Saved group · ${countNodes(entry.group.graph)} nodes`,
+      help: `A group you saved to the library, with ${countNodes(entry.group.graph)} nodes. Save another with Save to library… in a group's ⋯ menu.`,
       inputs: entry.group.graph?.inputs ?? [], outputs: entry.group.graph?.outputs ?? [],
     }));
     const list = [...this.specList];
@@ -1889,47 +1905,144 @@ export class Editor {
     return [...list, ...lib];
   }
 
+  /** Node kinds added most recently, newest first (kept between sessions). */
+  recentKinds() {
+    try {
+      const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+      return Array.isArray(list) ? list : [];
+    } catch {
+      return [];
+    }
+  }
+
+  rememberRecent(kind) {
+    const list = [kind, ...this.recentKinds().filter((k) => k !== kind)].slice(0, RECENT_COUNT);
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  /**
+   * Fills the add menu. Without a search: categories on the left (Recent first), the
+   * chosen category's nodes on the right. With one: every match, best first. The panel
+   * under both describes the highlighted node.
+   */
   fillAddList() {
     const q = this.addSearch.value.trim().toLowerCase();
     const pending = this.menu?.pending;
-    const items = this.menuEntries().filter((s) => {
-      if (pending && !this.pendingPort(s, pending)) return false;
-      if (!q) return true;
-      return `${s.title} ${s.category} ${s.kind} ${s.help}`.toLowerCase().includes(q);
-    });
+    const entries = this.menuEntries().filter((s) => !pending || this.pendingPort(s, pending));
+    const searching = q.length > 0;
+    this.addMenu.classList.toggle('searching', searching);
+    let items;
+    if (searching) {
+      // Title matches first (starting with the query before containing it), then the
+      // summary, then the category or kind, then the full help.
+      const rank = (s) => {
+        const title = s.title.toLowerCase();
+        if (title.startsWith(q)) return 0;
+        if (title.includes(q)) return 1;
+        if ((s.summary ?? '').toLowerCase().includes(q)) return 2;
+        if (`${s.category} ${s.kind}`.toLowerCase().includes(q)) return 3;
+        if ((s.help ?? '').toLowerCase().includes(q)) return 4;
+        return -1;
+      };
+      items = entries.map((s, i) => [rank(s), i, s]).filter(([r]) => r >= 0)
+        .sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(([, , s]) => s);
+    } else {
+      const cats = [];
+      const recent = this.recentKinds()
+        .map((k) => entries.find((s) => s.kind === k))
+        .filter(Boolean);
+      if (recent.length) cats.push({ name: 'Recent', items: recent });
+      for (const s of entries) {
+        const c = cats.find((x) => x.name === s.category);
+        if (c) c.items.push(s);
+        else cats.push({ name: s.category, items: [s] });
+      }
+      if (!cats.some((c) => c.name === this.menu.cat)) this.menu.cat = cats[0]?.name ?? null;
+      this.menu.cats = cats;
+      items = cats.find((c) => c.name === this.menu.cat)?.items ?? [];
+      this.addCats.replaceChildren(...cats.map((c) => el('div', {
+        class: `cat${c.name === this.menu.cat ? ' active' : ''}`,
+        onpointerdown: (e) => { e.preventDefault(); this.chooseCategory(c.name); },
+        onpointerenter: () => {
+          clearTimeout(this.menu?.hoverTimer);
+          // A short wait, so passing over categories on the way to a node doesn't switch.
+          if (this.menu) this.menu.hoverTimer = setTimeout(() => this.chooseCategory(c.name), 160);
+        },
+        onpointerleave: () => clearTimeout(this.menu?.hoverTimer),
+      },
+      el('span', { class: 'swatch', style: `background: ${swatchColor(c.name)}` }),
+      el('span', { class: 'cat-name' }, c.name),
+      el('span', { class: 'count' }, String(c.items.length)))));
+    }
     this.menu.items = items;
     this.menu.active = Math.min(this.menu.active, Math.max(0, items.length - 1));
-    const rows = [];
-    let cat = null;
-    items.forEach((s, i) => {
-      if (s.category !== cat) {
-        cat = s.category;
-        rows.push(el('div', { class: 'cat-label' }, cat));
-      }
-      rows.push(el('div', {
-        class: `item${i === this.menu.active ? ' active' : ''}`,
-        dataset: { i },
-        title: s.help,
-        onpointerdown: (e) => { e.preventDefault(); this.chooseAdd(i); },
-      },
-      el('span', { class: 'swatch', style: `background: var(--c-${s.category.toLowerCase()})` }),
-      el('span', {}, s.title),
-      el('small', {}, s.help)));
-    });
-    if (!items.length) rows.push(el('div', { class: 'cat-label' }, 'No matching nodes'));
+    const rows = items.map((s, i) => el('div', {
+      class: `item${i === this.menu.active ? ' active' : ''}`,
+      dataset: { i },
+      onpointerdown: (e) => { e.preventDefault(); this.chooseAdd(i); },
+      onpointerenter: () => this.setActiveItem(i, false),
+    },
+    el('span', { class: 'swatch', style: `background: ${swatchColor(s.category)}` }),
+    el('span', { class: 'item-title' }, s.title),
+    el('span', { class: 'item-summary' }, s.summary ?? ''),
+    searching ? el('span', { class: 'item-cat' }, s.category) : null));
+    if (!items.length) rows.push(el('div', { class: 'add-none' }, searching ? 'No matching nodes' : 'Nothing here fits this port'));
     this.addList.replaceChildren(...rows);
-    this.addList.querySelector('.item.active')?.scrollIntoView({ block: 'nearest' });
+    this.setActiveItem(this.menu.active, true);
+  }
+
+  /** Shows the node at `i` as highlighted, and describes it in the panel below. */
+  setActiveItem(i, scroll) {
+    if (!this.menu) return;
+    this.menu.active = i;
+    for (const row of this.addList.querySelectorAll('.item')) {
+      row.classList.toggle('active', Number(row.dataset.i) === i);
+    }
+    if (scroll) this.addList.querySelector('.item.active')?.scrollIntoView({ block: 'nearest' });
+    const s = this.menu.items[i];
+    if (!s) {
+      this.addDetail.replaceChildren();
+      return;
+    }
+    const ports = (list) => list.map((p) => (p.name === p.type ? p.name : `${p.name} (${p.type})`)).join(', ');
+    const io = [];
+    if (s.inputs?.length) io.push(`in: ${ports(s.inputs)}`);
+    if (s.outputs?.length) io.push(`out: ${ports(s.outputs)}`);
+    this.addDetail.replaceChildren(
+      el('div', { class: 'detail-head' },
+        el('strong', {}, s.title),
+        el('span', { class: 'detail-cat', style: `--c: ${swatchColor(s.category)}` }, s.category)),
+      io.length ? el('div', { class: 'detail-ports' }, io.join(' · ')) : null,
+      el('p', {}, s.help ?? ''));
+  }
+
+  chooseCategory(name) {
+    if (!this.menu || this.menu.cat === name) return;
+    this.menu.cat = name;
+    this.menu.active = 0;
+    this.fillAddList();
   }
 
   onMenuKey(e) {
     if (!this.menu) return;
+    const searching = this.addSearch.value.trim().length > 0;
     if (e.key === 'Escape') this.closeAddMenu();
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const n = this.menu.items.length;
       if (!n) return;
-      this.menu.active = (this.menu.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
-      this.fillAddList();
+      this.setActiveItem((this.menu.active + (e.key === 'ArrowDown' ? 1 : n - 1)) % n, true);
+    } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !searching) {
+      // Without a search, left and right move between categories.
+      e.preventDefault();
+      const cats = this.menu.cats ?? [];
+      const at = cats.findIndex((c) => c.name === this.menu.cat);
+      const next = cats[(at + (e.key === 'ArrowRight' ? 1 : cats.length - 1)) % cats.length];
+      if (next) this.chooseCategory(next.name);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (this.menu.items.length) this.chooseAdd(this.menu.active);
@@ -1939,6 +2052,7 @@ export class Editor {
   chooseAdd(i) {
     const { at, pending, items } = this.menu;
     const spec = items[i];
+    if (spec.kind !== 'library') this.rememberRecent(spec.kind);
     this.closeAddMenu();
     // Place inputs-side nodes to the left of a pending output, and vice versa.
     const x = pending?.dir === 'in' ? at.x - 250 : at.x;

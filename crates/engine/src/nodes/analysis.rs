@@ -18,6 +18,8 @@ pub static CIRCLE: NodeSpec = NodeSpec {
     kind: "circle_of_fifths",
     title: "Circle of fifths",
     category: "Analysis",
+
+    summary: "The key and chords on the circle of fifths",
     help: "Shows the key and the chords on the circle of fifths: the key's notes around the rim, \
            the sounding chord's notes joined inside, and the path of the chord roots.",
     inputs: &[
@@ -32,6 +34,8 @@ pub static TONNETZ: NodeSpec = NodeSpec {
     kind: "tonnetz",
     title: "Tonnetz",
     category: "Analysis",
+
+    summary: "Chords as triangles on the Tonnetz grid",
     help: "Shows the chords on the Tonnetz, a grid of notes where fifths run across and major \
            thirds up: every major and minor triad is a triangle, and chords that share notes sit \
            side by side, so smooth voice leading looks like short steps.",
@@ -44,6 +48,8 @@ pub static INTERVALS: NodeSpec = NodeSpec {
     kind: "interval_matrix",
     title: "Interval matrix",
     category: "Analysis",
+
+    summary: "Every interval in the sounding chord",
     help: "Shows the interval between every two notes of the sounding chord, coloured by how they \
            sound (perfect, consonant, dissonant), and its interval-class vector: how many of each \
            interval it holds.",

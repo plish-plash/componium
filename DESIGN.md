@@ -201,7 +201,7 @@ The window has a top bar, the node canvas in the center, the inspector on the ri
 - **Live editing.** Changes take effect at the next evaluation window, with no stop or recompile; in Perform mode they wait for the bar line.
 - **Probe.** Hovering any wire shows its current value, drawn like a preview, with its text.
 - **Theory views** are Analysis nodes (Circle of fifths, Tonnetz, Interval matrix) that follow the current harmony.
-- **Add menu.** Double-click the canvas or press Tab to open a searchable list of nodes; it filters by type when opened from a dropped wire.
+- **Add menu.** Double-click the canvas or press Tab. Categories on the left (Recent first: the last eight kinds added, kept between sessions), the chosen category's nodes on the right with a one-line summary each, and the highlighted node's full help and ports below. Typing searches every node, ranking title matches over summary, category and help matches. Opened from a dropped wire, it lists only nodes with a matching port.
 - **Undo history** across graph and parameter edits; copy, cut and paste; per-node seed with lock and reroll.
 
 Not yet: per-node presets, opening the node search by typing on the canvas, and an option to quantize edits to the bar in Compose mode.

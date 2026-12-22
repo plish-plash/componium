@@ -424,6 +424,7 @@ pub fn specs_json() -> Json {
                 ("kind", Json::str(s.kind)),
                 ("title", Json::str(s.title)),
                 ("category", Json::str(s.category)),
+                ("summary", Json::str(s.summary)),
                 ("help", Json::str(s.help)),
                 (
                     "inputs",

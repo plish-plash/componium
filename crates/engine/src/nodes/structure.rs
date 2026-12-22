@@ -26,6 +26,7 @@ macro_rules! select_spec {
             kind: $kind,
             title: $title,
             category: "Structure",
+            summary: "Passes on one input, chosen by number",
             help: SELECT_HELP,
             inputs: &[
                 optional("1", $ty),
@@ -80,6 +81,8 @@ pub static SECTION: NodeSpec = NodeSpec {
     kind: "section",
     title: "Section",
     category: "Control",
+
+    summary: "A value for each section of the song",
     help: "A value for each section of the arrangement: 'A = 1, B = 2, Outro = 0'. '*' means any \
            section, and 'A#2' only the second time A comes round; the first entry that matches \
            counts. Default is used for sections not listed, and without an arrangement.",
@@ -210,6 +213,8 @@ pub static CONTEXT: NodeSpec = NodeSpec {
     kind: "context",
     title: "Harmonic context",
     category: "Structure",
+
+    summary: "The song's key and chords, for every part",
     help: "The song's key and chords. Every scale or chord input left unwired anywhere in the \
            patch (inside groups too) reads them from here, so the parts follow one harmony \
            without wires to each; a wire always wins. Without a key, scale inputs get the chords' \

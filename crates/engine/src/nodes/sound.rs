@@ -87,6 +87,8 @@ pub static POLY_SYNTH: NodeSpec = NodeSpec {
     kind: "poly_synth",
     title: "Poly synth",
     category: "Sound",
+
+    summary: "Subtractive synth for pads, keys and plucks",
     help: "A 16-voice subtractive synth: two detuned oscillators into a resonant low-pass filter, \
            with an amp envelope and a filter envelope. Good for pads, keys and plucks.",
     inputs: NOTES_IN,
@@ -117,6 +119,8 @@ pub static MONO_SYNTH: NodeSpec = NodeSpec {
     kind: "mono_synth",
     title: "Mono synth",
     category: "Sound",
+
+    summary: "One-voice synth for bass and leads",
     help:
         "A one-voice synth for bass and leads. The newest note wins; with Legato on, overlapping \
            notes glide without restarting the envelopes.",
@@ -154,6 +158,8 @@ pub static STRING_SYNTH: NodeSpec = NodeSpec {
     kind: "string_synth",
     title: "String synth",
     category: "Sound",
+
+    summary: "Plucked string: koto, harp, guitar",
     help: "A 16-voice plucked string. Hardness and Pick position shape the attack (soft and \
            round to hard and thin), Decay is how long a note rings, Damping how fast it \
            darkens, and Mute how quickly a note-off stops it. Attack bend starts each note \
@@ -184,6 +190,8 @@ pub static MALLET_SYNTH: NodeSpec = NodeSpec {
     kind: "mallet_synth",
     title: "Mallet synth",
     category: "Sound",
+
+    summary: "Struck bar: marimba, vibraphone, kalimba",
     help: "A 16-voice struck bar: Wood (marimba-like), Metal (vibraphone-like), Glass \
            (glockenspiel-like) or Tine (kalimba-like). Hardness is the mallet, from soft yarn \
            to hard plastic; Decay is how long a note rings, and Mute how quickly a note-off \
@@ -212,6 +220,8 @@ pub static WIND_SYNTH: NodeSpec = NodeSpec {
     kind: "wind_synth",
     title: "Wind synth",
     category: "Sound",
+
+    summary: "Breathy flute, shakuhachi or pan pipes",
     help: "A breathy one-voice wind instrument: flute, shakuhachi, pan pipes or ocarina. Breath \
            is the air in the sound, and Noise width how widely it spreads around each harmonic \
            (low is focused and pitched, high is airy). Tone is the brightness (low for an \
@@ -253,6 +263,8 @@ pub static TUNED_DRUM: NodeSpec = NodeSpec {
     kind: "tuned_drum",
     title: "Tuned drum",
     category: "Sound",
+
+    summary: "Pitched drum: taiko, toms, timpani",
     help: "A 16-voice drum tuned to each note: taiko, toms, frame drums or, with Harmonic up, \
            timpani. Strike position runs from the centre (a round boom) to near the rim (thinner, \
            with more ringing overtones); Hardness is the beater, from soft to a hard stick. Hard \
@@ -276,6 +288,8 @@ pub static DRUM_SYNTH: NodeSpec = NodeSpec {
     kind: "drum_synth",
     title: "Drum synth",
     category: "Sound",
+
+    summary: "A synthesized General MIDI drum kit",
     help: "A synthesized drum kit on General MIDI keys (the Drum hit node's sounds): kick, snare, clap, \
            hats, toms, cymbals, rim, cowbell and shaker.",
     inputs: NOTES_IN,
@@ -291,6 +305,8 @@ pub static MIXER: NodeSpec = NodeSpec {
     kind: "mixer",
     title: "Mixer",
     category: "Sound",
+
+    summary: "Mixes audio with levels, pans and a send",
     help: "Mixes up to eight audio signals, each with its own level and pan. Send sets how much \
            of each channel (after its level and pan) goes to the Send output, for one shared \
            effect such as a fully wet reverb; bring the effect back in on another Mixer or an \
@@ -341,6 +357,8 @@ pub static FX_FILTER: NodeSpec = NodeSpec {
     kind: "fx_filter",
     title: "Filter",
     category: "Effects",
+
+    summary: "Low-, high- or band-pass filter",
     help: "A resonant stereo filter: low-pass, high-pass or band-pass.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
@@ -362,6 +380,8 @@ pub static FX_DRIVE: NodeSpec = NodeSpec {
     kind: "fx_drive",
     title: "Drive",
     category: "Effects",
+
+    summary: "Saturation, from warmth to fuzz",
     help: "Soft saturation, from warmth to fuzz.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
@@ -375,6 +395,8 @@ pub static FX_CHORUS: NodeSpec = NodeSpec {
     kind: "fx_chorus",
     title: "Chorus",
     category: "Effects",
+
+    summary: "Thickens and widens a sound",
     help: "Thickens and widens a sound with slowly moving delayed copies.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
@@ -400,6 +422,8 @@ pub static FX_DELAY: NodeSpec = NodeSpec {
     kind: "fx_delay",
     title: "Delay",
     category: "Effects",
+
+    summary: "Tempo-synced echo",
     help: "Tempo-synced echo. Ping-pong bounces the repeats between left and right; Tone darkens them.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
@@ -416,6 +440,8 @@ pub static FX_REVERB: NodeSpec = NodeSpec {
     kind: "fx_reverb",
     title: "Reverb",
     category: "Effects",
+
+    summary: "Room-to-hall reverb",
     help: "A room-to-hall reverb (Freeverb). At Mix 100% only the reverb comes out, for use on a Mixer's send.",
     inputs: AUDIO_IN,
     outputs: AUDIO_PORT,
@@ -431,6 +457,8 @@ pub static FX_EQ: NodeSpec = NodeSpec {
     kind: "fx_eq",
     title: "EQ",
     category: "Effects",
+
+    summary: "Three-band EQ",
     help: "A three-band EQ: a low shelf, a peak and a high shelf, each boosting or cutting by \
            its dB. Q sets the peak's width (higher is narrower).",
     inputs: AUDIO_IN,
@@ -450,6 +478,8 @@ pub static FX_COMPRESSOR: NodeSpec = NodeSpec {
     kind: "fx_compressor",
     title: "Compressor",
     category: "Effects",
+
+    summary: "Evens out the level",
     help: "Turns down whatever rises above the threshold, by the ratio (4 means 4 dB over \
            comes out as 1). Attack and release set how quickly it reacts and lets go; makeup \
            turns the result back up. Gentle settings glue a mix together.",
@@ -468,6 +498,8 @@ pub static FX_LIMITER: NodeSpec = NodeSpec {
     kind: "fx_limiter",
     title: "Limiter",
     category: "Effects",
+
+    summary: "Keeps peaks under a ceiling",
     help: "Keeps the audio under the ceiling, looking 5 ms ahead so peaks are caught smoothly. \
            Gain raises the level into it, for a louder mix. Put it last, before Audio out.",
     inputs: AUDIO_IN,
@@ -483,6 +515,8 @@ pub static AUDIO_OUT: NodeSpec = NodeSpec {
     kind: "audio_out",
     title: "Audio out",
     category: "Output",
+
+    summary: "Sends audio to the speakers",
     help: "Sends audio to your speakers or headphones. Several Audio out nodes are added together.",
     inputs: AUDIO_IN,
     outputs: &[],
