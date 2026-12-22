@@ -117,13 +117,10 @@ input:focus, select:focus { outline: 1px solid var(--accent); border-color: var(
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 16px;
   width: 100%; text-align: left; border: 0; background: none; border-radius: 5px; padding: 6px 10px;
 }
-.menu-item:hover, .menu-sub:hover > .menu-item { background: #2e3646; }
+.menu-item:hover { background: #2e3646; }
 .menu-item .mi-title { flex: 1; }
 .menu-item kbd { font: 11px var(--mono); color: var(--text-3); }
 .menu-item small { flex-basis: 100%; color: var(--text-3); }
-.menu-sub { position: relative; }
-.submenu { display: none; top: -5px; left: 100%; width: 320px; }
-.menu-sub:hover > .submenu { display: block; }
 .menu-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; }
 .menu-field select { max-width: 220px; }
 .menu-heading { padding: 4px 10px 2px; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
@@ -565,7 +562,11 @@ button.mini { padding: 1px 7px; font-size: 11px; border-radius: 5px; background:
 
 /* ---- Timeline ------------------------------------------------------------- */
 
-#timeline { background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; max-height: min(50vh, 480px); }
+#timeline { position: relative; background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-direction: column; max-height: min(50vh, 480px); }
+/* Dragged to a height of its own (the grip on the top edge). */
+#timeline.sized { max-height: calc(100vh - 160px); }
+.tl-grip { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 5; }
+.tl-grip:hover, .tl-grip.dragging { background: rgba(110, 150, 255, 0.35); }
 body.perform #timeline { display: none; }
 .tl-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tl-bar strong { color: var(--text-2); font-weight: 600; margin-right: 4px; }
@@ -577,13 +578,14 @@ body.perform #timeline { display: none; }
 .tl-edit.on { background: #4a3520; border-color: var(--override); color: #ffd8b0; }
 .tl-spacer { flex: 1; }
 .tl-info { color: var(--text-3); font-size: 12px; font-family: var(--mono); }
-.tl-body { display: flex; overflow: hidden auto; min-height: 0; }
+/* The lanes scroll both ways in .tl-scroll; the labels follow its vertical scroll. */
+.tl-body { display: flex; overflow: hidden; min-height: 0; flex: 1 1 auto; }
 #timeline.no-sections .tl-body { max-height: 120px; }
-.tl-labels { width: 120px; flex: none; border-right: 1px solid var(--line); }
+.tl-labels { width: 120px; flex: none; border-right: 1px solid var(--line); overflow: hidden; }
 .tl-label { padding: 0 8px; font-size: 11.5px; color: var(--text-2); display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-label.sec { color: var(--text-3); }
 .tl-label.dim { color: var(--text-3); font-style: italic; }
-.tl-scroll { flex: 1; overflow-x: auto; overflow-y: hidden; min-width: 0; }
+.tl-scroll { flex: 1; overflow: auto; min-width: 0; }
 .tl-svg { display: block; cursor: text; }
 .tl-ruler { fill: #161a21; }
 .tl-tick { stroke: #232937; stroke-width: 1; }
@@ -645,3 +647,23 @@ body.perform .node.group-node .param input[type=checkbox] { width: 18px; height:
 body.perform .node.has-pins { width: 280px; }
 body.perform .node-pins .param { font-size: 14px; padding-top: 3px; padding-bottom: 3px; }
 body.perform .node-pins .param input[type=range] { height: 22px; }
+
+/* Modal dialogs (the examples). The body fills the dialog, so a click on the dialog
+   element itself is a click on the backdrop. */
+.modal {
+  padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  color: var(--text); box-shadow: 0 16px 48px rgba(0,0,0,0.55); color-scheme: dark;
+  width: min(560px, calc(100vw - 48px)); max-height: min(640px, calc(100vh - 64px)); overflow: hidden;
+}
+.modal[open] { display: flex; flex-direction: column; }
+.modal::backdrop { background: rgba(5, 7, 10, 0.6); }
+.modal-body { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.modal-head h2 { margin: 0; font-size: 15px; }
+.modal-list { overflow-y: auto; padding: 6px; display: grid; gap: 2px; min-height: 0; }
+.modal-list .example {
+  display: grid; gap: 2px; text-align: left; background: none; border: 1px solid transparent;
+  border-radius: 6px; padding: 8px 10px; color: var(--text);
+}
+.modal-list .example:hover, .modal-list .example:focus-visible { background: #2e3646; outline: none; border-color: var(--line); }
+.modal-list .example span { color: var(--text-3); font-size: 12px; }

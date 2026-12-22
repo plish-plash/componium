@@ -649,19 +649,10 @@ async function open() {
   }
 }
 
-/**
- * Fills a dropdown menu. Entries are `[title, description, action, shortcut]`,
- * `null` for a separator, or `{ title, items }` for a submenu that opens on hover.
- */
+/** Fills a dropdown menu. Entries are `[title, description, action, shortcut]`, or `null` for a separator. */
 function menuItems(menu, items) {
   return items.map((item) => {
     if (item === null) return el('hr');
-    if (!Array.isArray(item)) {
-      const sub = el('div', { class: 'dropdown submenu' }, ...menuItems(menu, item.items));
-      return el('div', { class: 'menu-sub' },
-        el('button', { class: 'menu-item' }, el('span', { class: 'mi-title' }, item.title), el('kbd', {}, '▸')),
-        sub);
-    }
     const [title, description, action, shortcut] = item;
     const b = el('button', { class: 'menu-item' },
       el('span', { class: 'mi-title' }, title),
@@ -674,6 +665,30 @@ function menuItems(menu, items) {
     });
     return b;
   });
+}
+
+/** Fills the examples dialog; returns a function that opens it. */
+function examplesDialog(examples) {
+  const dialog = $('examples-dialog');
+  const list = $('examples-list');
+  list.replaceChildren(...examples.map((ex) => el('button', {
+    class: 'example',
+    onclick: async () => {
+      if (!confirmDiscard()) return;
+      dialog.close();
+      await load(structuredClone(ex.doc));
+      setStatus(`Loaded example: ${ex.name}`, true);
+    },
+  }, el('strong', {}, ex.name), el('span', {}, ex.description))));
+  $('examples-close').addEventListener('click', () => dialog.close());
+  // A click on the backdrop (outside the body) closes it.
+  dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  dialog.addEventListener('close', () => $('canvas').focus());
+  return () => {
+    dialog.showModal();
+    list.scrollTop = 0;
+    list.querySelector('button')?.focus();
+  };
 }
 
 /** A toolbar button that toggles a dropdown; `items` (see `menuItems`) fills it, otherwise its markup stays. */
@@ -732,11 +747,7 @@ async function init() {
   dropdown('btn-file', 'file-menu', [
     ['New song', 'Drums, bass, pads and lead as groups, with an arrangement', () => newProject(true)],
     ['New empty patch', null, () => newProject(false)],
-    { title: 'Examples', items: EXAMPLES.map((ex) => [ex.name, ex.description, async () => {
-      if (!confirmDiscard()) return;
-      await load(structuredClone(ex.doc));
-      setStatus(`Loaded example: ${ex.name}`, true);
-    }]) },
+    ['Examples…', 'Patches that show what the nodes can do', examplesDialog(EXAMPLES)],
     null,
     ['Open…', null, open, 'Ctrl+O'],
     ['Save', null, () => save(false), 'Ctrl+S'],
@@ -808,6 +819,8 @@ async function init() {
   });
 
   document.addEventListener('keydown', (e) => {
+    // The examples dialog handles its own keys (Esc closes it).
+    if ($('examples-dialog').open) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key.toLowerCase();
     if (mod && key === 's') {

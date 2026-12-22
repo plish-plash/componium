@@ -52,7 +52,7 @@ The first build downloads and compiles Tauri, which takes a few minutes.
 
 Then:
 
-- **File ▾ › Examples** loads the demo patches: *Full song*, *Modal explorer*,
+- **File ▾ › Examples…** lists the demo patches with what each shows: *Full song*, *Modal explorer*,
   *Progression to pads*, *Full band*, *Plucked strings*, *Mallets*, *Bends*, *Tuned drums*, *Game loop*,
   *First species*, *Chorale* (all on the built-in synths) and *Full band (MIDI)*. Press **Space** to play.
 - **File ▾ › New song** starts from a template: drums, bass, pads and lead as groups,
@@ -167,6 +167,8 @@ graph or group, and between windows; pasted nodes land under the mouse.
 
 The timeline at the bottom lists the song's sections, with an overview of every part's
 notes below. Each section has a name, a length in bars and, optionally, its own tempo.
+Drag its top edge to make it taller or shorter (double-click the edge to fit it to the
+content again).
 
 - Click a section to select it: node previews then show that section, and Play starts
   there. Drag sections to reorder them; **+ Section**, **Duplicate** and **Delete** do

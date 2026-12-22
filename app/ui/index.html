@@ -82,6 +82,16 @@
     <span class="hint">Double-click: add node · Ctrl+G: group · Shift-drag: select · Del: remove · Wheel: zoom · I: inspector</span>
   </footer>
 
+  <dialog id="examples-dialog" class="modal">
+    <div class="modal-body">
+      <div class="modal-head">
+        <h2>Examples</h2>
+        <button id="examples-close" class="icon-btn" title="Close (Esc)">✕</button>
+      </div>
+      <div id="examples-list" class="modal-list"></div>
+    </div>
+  </dialog>
+
   <div id="add-menu" hidden>
     <input id="add-search" type="text" placeholder="Search nodes…" autocomplete="off" spellcheck="false">
     <div id="add-list"></div>

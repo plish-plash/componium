@@ -143,12 +143,16 @@ export class Timeline {
       el('button', { class: 'mini', title: 'Fit the song to the width', onclick: () => this.fit() }, 'Fit'),
       el('button', { class: 'mini', title: 'Zoom in (Ctrl+wheel)', onclick: () => this.zoomBy(1.5) }, '+'));
     this.body = el('div', { class: 'tl-body' }, this.labels, this.scroll);
+    this.grip = el('div', { class: 'tl-grip', title: 'Drag to resize; double-click for the automatic height' });
     this.root.replaceChildren(
+      this.grip,
       el('div', { class: 'tl-bar' }, el('strong', {}, 'Arrangement'), this.addBtn, this.selected,
         el('span', { class: 'tl-spacer' }), zoom, this.loopSel, this.info),
       this.body,
       this.empty);
     this.body.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    this.scroll.addEventListener('scroll', () => { this.labels.scrollTop = this.scroll.scrollTop; });
+    this.setUpResize();
     this.svg.addEventListener('pointerdown', (e) => this.onDown(e));
     window.addEventListener('pointermove', (e) => this.onMove(e));
     window.addEventListener('pointerup', (e) => this.onUp(e));
@@ -156,6 +160,7 @@ export class Timeline {
     // the height, which needs no redraw).
     let seenWidth = 0;
     new ResizeObserver(() => {
+      this.matchLabels();
       if (this.scroll.clientWidth === seenWidth) return;
       seenWidth = this.scroll.clientWidth;
       this.render();
@@ -244,6 +249,67 @@ export class Timeline {
     this.drawPlayhead();
   }
 
+  // ---- Size ----------------------------------------------------------------------------
+
+  /** The grip on the top edge: drag to set the panel's height (remembered), double-click
+   * to go back to fitting the content. */
+  setUpResize() {
+    const KEY = 'pm.timelineHeight';
+    const apply = (h) => {
+      if (h) {
+        this.root.style.height = `${Math.round(h)}px`;
+        this.root.classList.add('sized');
+      } else {
+        this.root.style.height = '';
+        this.root.classList.remove('sized');
+      }
+    };
+    try {
+      apply(Number(localStorage.getItem(KEY)) || 0);
+    } catch {
+      /* storage unavailable */
+    }
+    let drag = null;
+    this.grip.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.grip.setPointerCapture(e.pointerId);
+      this.grip.classList.add('dragging');
+      drag = { y: e.clientY, h: this.root.getBoundingClientRect().height };
+    });
+    this.grip.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      apply(Math.max(90, Math.min(window.innerHeight - 160, drag.h + drag.y - e.clientY)));
+    });
+    const end = () => {
+      if (!drag) return;
+      drag = null;
+      this.grip.classList.remove('dragging');
+      try {
+        localStorage.setItem(KEY, String(this.root.getBoundingClientRect().height));
+      } catch {
+        /* storage unavailable */
+      }
+    };
+    this.grip.addEventListener('pointerup', end);
+    this.grip.addEventListener('pointercancel', end);
+    this.grip.addEventListener('dblclick', () => {
+      apply(0);
+      try {
+        localStorage.removeItem(KEY);
+      } catch {
+        /* storage unavailable */
+      }
+    });
+  }
+
+  /** Keeps the label column scrolled with the lanes: room under it for the lanes'
+   * horizontal scrollbar, and the same scroll position. */
+  matchLabels() {
+    const bar = this.scroll.offsetHeight - this.scroll.clientHeight;
+    this.labels.style.paddingBottom = `${bar}px`;
+    this.labels.scrollTop = this.scroll.scrollTop;
+  }
+
   // ---- Zoom, scrolling and lanes -----------------------------------------------------
 
   /** Zooms keeping the bar at `px` (from the left of the visible area) in place. */
@@ -277,13 +343,14 @@ export class Timeline {
       this.zoomAt(e.clientX - r.left, Math.exp(-e.deltaY * 0.002));
       return;
     }
-    // An up-down wheel moves along the song, unless there are lanes to scroll through.
+    // An up-down wheel moves along the song, unless there are lanes to scroll through
+    // (over the labels too, which don't scroll by themselves).
     const vertical = Math.abs(e.deltaY) > Math.abs(e.deltaX);
-    const tall = this.body.scrollHeight > this.body.clientHeight + 1;
-    if (vertical && (e.shiftKey || !tall)) {
-      e.preventDefault();
-      this.scroll.scrollLeft += e.deltaY;
-    }
+    const tall = this.scroll.scrollHeight > this.scroll.clientHeight + 1;
+    if (!vertical) return;
+    e.preventDefault();
+    if (e.shiftKey || !tall) this.scroll.scrollLeft += e.deltaY;
+    else this.scroll.scrollTop += e.deltaY;
   }
 
   /** Marks the lanes of the parts that the selected nodes (flat ids) belong to. */
@@ -426,12 +493,15 @@ export class Timeline {
       top += height;
     });
     if (!parts.length) labelRows.push(el('div', { class: 'tl-label dim', style: `height:${LANE}px` }, 'No parts playing'));
+    // As tall as the drawing, so both scroll the same distance.
+    labelRows.push(el('div', { style: `height:${Math.max(0, H - top)}px` }));
 
     this.playhead = svg('line', { x1: 0, x2: 0, y1: 0, y2: H, class: 'tl-playhead' });
     this.cursorMark = svg('path', { class: 'tl-cursor', d: 'M-5,0 L5,0 L0,7 Z' });
     nodes.push(this.cursorMark, this.playhead);
     this.svg.replaceChildren(...nodes);
     this.labels.replaceChildren(...labelRows);
+    this.matchLabels();
     this.x = x;
     this.drawPlayhead();
   }
