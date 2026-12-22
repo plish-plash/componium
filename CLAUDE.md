@@ -15,11 +15,12 @@ cargo run --manifest-path app/Cargo.toml        # run the desktop app
 cargo run -p pm-engine --example dev_server     # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
 cargo run --release -p pm-engine --example render -- patch.pmpatch out.wav   # or out.mid; e.g. app/ui/patches/full-song.pmpatch
 cargo fmt --all; cd app; cargo fmt --all          # default rustfmt settings, both workspaces; run before committing
+cargo clippy --workspace --all-targets          # keep at zero warnings (and `cargo clippy --all-targets` in app/)
 ```
 
 Stop a running `dev_server` before `cargo test`/`build`, or linking fails on Windows because the exe is locked.
 
-The UI has no build step and no test runner (Node isn't installed). To check UI changes, run the dev server and drive `app/ui` in headless Edge (`msedge --headless=new --dump-dom` or `--screenshot`, with a fresh `--user-data-dir`) using a temporary page in `app/ui` that loads `index.html` in an iframe; delete the page afterwards. `requestAnimationFrame` doesn't fire headless.
+The UI has no build step and no test runner (Node isn't installed). To check UI changes, run the dev server and drive `app/ui` in headless Edge (`msedge --headless=new --screenshot`, with a fresh `--user-data-dir`; draw results into an overlay on the page) using a temporary page in `app/ui` that loads `index.html` in an iframe; delete the page afterwards. `requestAnimationFrame` doesn't fire headless.
 
 Shell is Windows PowerShell 5.1: edit files with the editor tools, not `Get-Content`/`Set-Content` (encoding problems).
 
