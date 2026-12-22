@@ -16,9 +16,9 @@ tauri-build = { version = "2", features = [] }
 # `custom-protocol` serves the UI from the files embedded in the binary, so a plain
 # `cargo run` works without the Tauri CLI or a dev server.
 tauri = { version = "2", features = ["custom-protocol"] }
-midir = "0.10"
-rfd = "0.15"
-cpal = "0.15"
+midir = "0.11"
+rfd = "0.18"
+cpal = "0.18"
 pm-engine = { path = "../crates/engine" }
 pm-synth = { path = "../crates/synth" }
 

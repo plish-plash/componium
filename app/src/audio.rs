@@ -56,14 +56,17 @@ fn open(
     let supported = device
         .default_output_config()
         .map_err(|e| format!("audio device: {e}"))?;
-    let sample_rate = supported.sample_rate().0;
-    let name = device.name().unwrap_or_else(|_| "audio device".into());
+    let sample_rate = supported.sample_rate();
+    let name = device
+        .description()
+        .map(|d| d.name().to_string())
+        .unwrap_or_else(|_| "audio device".into());
     status.lock().unwrap().device = Some(format!("{name} · {} kHz", sample_rate as f32 / 1000.0));
     let config = supported.config();
     let stream = match supported.sample_format() {
-        cpal::SampleFormat::F32 => build::<f32>(&device, &config, clock, rx, status),
-        cpal::SampleFormat::I16 => build::<i16>(&device, &config, clock, rx, status),
-        cpal::SampleFormat::U16 => build::<u16>(&device, &config, clock, rx, status),
+        cpal::SampleFormat::F32 => build::<f32>(&device, config, clock, rx, status),
+        cpal::SampleFormat::I16 => build::<i16>(&device, config, clock, rx, status),
+        cpal::SampleFormat::U16 => build::<u16>(&device, config, clock, rx, status),
         other => return Err(format!("unsupported sample format {other:?}")),
     }?;
     stream
@@ -74,7 +77,7 @@ fn open(
 
 fn build<T>(
     device: &cpal::Device,
-    config: &cpal::StreamConfig,
+    config: cpal::StreamConfig,
     clock: Instant,
     rx: Receiver<AudioMsg>,
     status: Arc<Mutex<AudioStatus>>,
@@ -83,7 +86,7 @@ where
     T: SizedSample + FromSample<f32>,
 {
     let channels = config.channels as usize;
-    let sr = config.sample_rate.0 as f64;
+    let sr = config.sample_rate as f64;
     let mut rack = Rack::new(sr as f32);
     let mut scratch = vec![0.0f32; 2 * 4096];
     let mut frames_done: u64 = 0;
