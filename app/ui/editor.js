@@ -3,7 +3,8 @@
 // Document shape (also the saved file format):
 //   { version: 2, bpm, nodes: [{ id, type, x, y, params: {} }],
 //     wires: [{ from: { node, port }, to: { node, port } }],
-//     arrangement: { sections: [{ id, name, bars, bpm, overrides: { "<node path>": { param: value } } }] } }
+//     arrangement: { sections: [{ id, name, bars, bpm, overrides: { "<node path>": { param: value } } }] },
+//     game: { "<game parameter>": 0..1 } }
 //
 // A group node ({ type: 'group', title, graph }) holds its own graph: { nodes, wires,
 // inputs: [{ name, type }], outputs: [...], exposed: ['<node>.<param>'], io: { in: {x, y}, out: {x, y} } }.
@@ -14,7 +15,7 @@
 // params: [name] }` choose what also shows on the node; see `previewPinned`. A pinned
 // automatable parameter gets an input port named `param.<name>` that a Control can drive.
 
-import { el, svg } from './dom.js';
+import { el, setText, svg } from './dom.js';
 import { renderCurve, renderKeys, renderPlain, renderRoll, renderStaff, renderSteps, renderTheory, showPlayhead } from './views.js';
 
 export { el, svg };
@@ -131,6 +132,8 @@ export function normalizeDoc(doc) {
     ...(doc.noteInPort ? { noteInPort: doc.noteInPort } : {}),
     // A project-wide random lock: every playback uses this seed.
     ...(doc.random?.lock ? { random: { lock: true, seed: Number(doc.random.seed) || 0 } } : {}),
+    // Game parameters' values, 0 to 1, by name.
+    ...(Object.keys(doc.game ?? {}).length ? { game: { ...doc.game } } : {}),
     nodes: normalizeNodes(doc.nodes),
     wires: normalizeWires(doc.wires),
     arrangement: {
@@ -852,6 +855,7 @@ export class Editor {
       (s.overrides[flat] ??= {})[name] = v;
     } else {
       owner.params[name] = v;
+      if (owner.type === 'game_param' && name === 'name') this.refreshTitle(owner);
     }
     this.changed(true);
   }
@@ -956,7 +960,7 @@ export class Editor {
       right = el('span', { class: 'cat' }, spec.category);
     }
     const head = el('div', { class: 'node-head', title: spec.help },
-      el('span', { class: 'title' }, spec.title),
+      el('span', { class: 'title' }, this.nodeTitle(n)),
       el('span', { class: 'issue-mark' }, '!'),
       right);
     if (isGroup) {
@@ -996,13 +1000,30 @@ export class Editor {
   renderAutomated(p, wire) {
     return el('div', { class: 'param automated' },
       el('span', { class: 'pname' }, p.label),
-      el('span', { class: 'auto-src' }, `← ${this.sourceTitle(wire)}`));
+      el('span', { class: 'auto-src', dataset: { from: wire.from.node } }, `← ${this.sourceTitle(wire)}`));
+  }
+
+  /** What a node is called: a group's or game parameter's own name, or its kind's title. */
+  nodeTitle(n) {
+    if (n.type === 'group') return n.title;
+    const name = n.type === 'game_param' ? String(n.params.name ?? '').trim() : '';
+    return name || (this.specFor(n)?.title ?? n.type);
   }
 
   /** The title of the node a wire comes from. */
   sourceTitle(w) {
     const n = this.node(w.from.node);
-    return n?.type === 'group' ? n.title : this.specFor(n)?.title ?? w.from.node;
+    return n ? this.nodeTitle(n) : w.from.node;
+  }
+
+  /** Shows a renamed node's new name, without redrawing a control being typed in. */
+  refreshTitle(n) {
+    if (this.node(n.id) !== n) return;
+    const title = this.nodeEl(n.id)?.querySelector('.node-head .title');
+    if (title) setText(title, this.nodeTitle(n));
+    for (const src of this.nodesEl.querySelectorAll('.auto-src')) {
+      if (src.dataset.from === n.id) setText(src, `← ${this.nodeTitle(n)}`);
+    }
   }
 
   groupMenu(n, e) {
@@ -1462,7 +1483,7 @@ export class Editor {
       this.probe.cache.set(key, result);
     }
     if (this.probe.wire !== i) return; // moved on while waiting
-    const name = (id, port) => `${this.specFor(this.node(id))?.title ?? id} · ${port}`;
+    const name = (id, port) => `${this.sourceTitle({ from: { node: id } })} · ${port}`;
     const type = this.portType(w.from.node, 'out', w.from.port);
     const head = el('div', { class: 'probe-head' },
       el('span', { class: 'swatch', style: `background:${TYPE_COLOR[type] ?? '#888'}` }),

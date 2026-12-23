@@ -541,6 +541,7 @@ async function pollStatus() {
     editor.setPlayhead(s.playing ? s.tick : null);
     timeline.setStatus(s);
     updateCueBar(s);
+    showGameBar(s.gameParams);
     showRandom(s);
     editor.setCapture(s.capture);
     if (s.captureReady) await takeCaptures();
@@ -633,6 +634,67 @@ function updateCueBar(s) {
 async function cue(i) {
   await api.call('cue', { section: i });
   await pollStatus();
+}
+
+// ---- Game parameters -------------------------------------------------------------
+// A slider for each value a game would set, while the project has any. The values are part
+// of the project, but moving one doesn't recompile it.
+
+let gameNames = [];
+/** Values still to send to the engine, by name: only the latest of each matters. */
+const gameWaiting = new Map();
+let gameSending = false;
+
+/** As the engine compares names. */
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function gameValue(name) {
+  const key = Object.keys(editor.doc.game ?? {}).find((k) => sameName(k, name));
+  return key === undefined ? 0 : Number(editor.doc.game[key]) || 0;
+}
+
+function showGameBar(params) {
+  const bar = $('game-bar');
+  const names = params.map((p) => p.name);
+  // The sliders stay in place while one is dragged, unless there are others.
+  if (JSON.stringify(names) !== JSON.stringify(gameNames)) {
+    gameNames = names;
+    bar.hidden = !names.length;
+    bar.replaceChildren(
+      el('span', { class: 'cue-label', title: 'What a game playing this project would set' }, 'Game'),
+      ...names.map((name) => el('label', { class: 'game-param' },
+        el('span', {}, name),
+        el('input', { type: 'range', min: 0, max: 1, step: 0.01, oninput: (e) => setGameValue(name, Number(e.target.value)) }),
+        el('output'))),
+    );
+  }
+  bar.querySelectorAll('.game-param').forEach((label, i) => {
+    const value = gameValue(names[i]);
+    const input = label.querySelector('input');
+    if (Number(input.value) !== value) input.value = value;
+    setText(label.querySelector('output'), value.toFixed(2));
+  });
+}
+
+async function setGameValue(name, value) {
+  // Values of parameters that are gone go too.
+  editor.doc.game = Object.fromEntries(gameNames.map((n) => [n, n === name ? value : gameValue(n)]));
+  onChange({ graph: false });
+  gameWaiting.set(name, value);
+  if (gameSending) return;
+  gameSending = true;
+  try {
+    while (gameWaiting.size) {
+      const [next, v] = gameWaiting.entries().next().value;
+      gameWaiting.delete(next);
+      await api.call('set_param', { name: next, value: v });
+    }
+    scheduleSong();
+  } catch (e) {
+    setStatus(`Engine error: ${e.message ?? e}`);
+  } finally {
+    gameSending = false;
+  }
 }
 
 // ---- Files and export -----------------------------------------------------------
