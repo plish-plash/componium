@@ -96,7 +96,7 @@ fn tempo_at(tempos: &[(Ticks, f64)], tick: Ticks) -> f64 {
 
 /// Encodes the whole arrangement (or `bars` bars without one) as a format-1 MIDI file,
 /// as the engine's current salt plays it (what the previews show). Built-in instruments
-/// get channels of their own (drums on channel 10); MIDI outputs keep their channel and
+/// get channels no MIDI output uses, while there are any (drums on channel 10); MIDI outputs keep their channel and
 /// program.
 pub fn export(engine: &Engine, bars: u32) -> Vec<u8> {
     let parts: Vec<SinkOutput> = engine.song_notes(bars, true);
@@ -114,15 +114,18 @@ pub fn export(engine: &Engine, bars: u32) -> Vec<u8> {
     let tempos = engine.tempo_map();
     tracks.push(conductor);
 
-    let mut next_channel = 0u8;
-    let mut take_channel = || {
-        let c = next_channel;
-        next_channel = (next_channel + 1) % 16;
-        if next_channel == 9 {
-            next_channel = 10;
-        }
-        c
+    // Channels for the built-in instruments, in turn: those no MIDI output uses, or (when
+    // there are none) all but the drums'.
+    let used = |c: u8| {
+        parts
+            .iter()
+            .any(|p| matches!(&p.sink, Sink::Midi { channel, .. } if channel & 0x0f == c))
     };
+    let mut channels: Vec<u8> = (0..16).filter(|&c| c != 9 && !used(c)).collect();
+    if channels.is_empty() {
+        channels = (0..16).filter(|&c| c != 9).collect();
+    }
+    let mut channels = channels.into_iter().cycle();
     for part in parts {
         let node = engine.doc().nodes.iter().find(|n| n.id == part.node);
         let kind = node.map(|n| n.kind.as_str()).unwrap_or("");
@@ -141,7 +144,7 @@ pub fn export(engine: &Engine, bars: u32) -> Vec<u8> {
                 (*channel & 0x0f, program)
             }
             Sink::Instrument if kind == "drum_synth" => (9, None),
-            Sink::Instrument => (take_channel(), None),
+            Sink::Instrument => (channels.next().unwrap_or(0), None),
             // Control streams aren't written to the file.
             Sink::Control { .. } => continue,
         };
@@ -239,6 +242,29 @@ mod tests {
             !bytes.iter().any(|&b| b & 0xf0 == 0xe0 && b != 0xff),
             "no bends without expression"
         );
+    }
+
+    #[test]
+    fn instruments_avoid_the_midi_outputs_channels() {
+        let doc = parse_graph(
+            &Json::parse(
+                r#"{"nodes":[
+                  {"id":"s","type":"scale","params":{}},
+                  {"id":"q","type":"sequencer","params":{"degrees":"1"}},
+                  {"id":"p","type":"poly_synth","params":{}},
+                  {"id":"o","type":"midi_out","params":{"channel":1}}],
+                 "wires":[{"from":{"node":"s","port":"scale"},"to":{"node":"q","port":"scale"}},
+                          {"from":{"node":"q","port":"notes"},"to":{"node":"p","port":"notes"}},
+                          {"from":{"node":"q","port":"notes"},"to":{"node":"o","port":"notes"}}]}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let mut e = Engine::new();
+        e.set_graph(&doc);
+        let bytes = export(&e, 1);
+        let ons = |c: u8| bytes.windows(2).filter(|w| *w == [0x90 | c, 60]).count();
+        assert!(ons(0) > 0 && ons(0) == ons(1), "{} {}", ons(0), ons(1));
     }
 
     #[test]

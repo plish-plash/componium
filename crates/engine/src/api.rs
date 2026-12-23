@@ -42,13 +42,14 @@ pub fn handle(
                 Json::Str(text) => Json::parse(text)?,
                 other => other.clone(),
             };
-            if let Some(focus) = args.get("focus") {
-                engine.set_focus(focus.as_f64().map(|f| f as usize));
-            }
             if let Some(q) = args.get("quantize") {
                 engine.quantize_edits = q == &Json::Bool(true);
             }
             let report = engine.set_graph(&parse_graph(&doc)?);
+            // After the graph, whose sections it counts.
+            if let Some(focus) = args.get("focus") {
+                engine.set_focus(focus.as_f64().map(|f| f as usize));
+            }
             Ok(Reply::json(report_json(&report)))
         }
         "set_focus" => {
@@ -556,6 +557,22 @@ pub fn report_json(report: &CompileReport) -> Json {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_section_can_be_focused_with_its_graph() {
+        let mut e = Engine::new();
+        let args = r#"{"focus":0,"quantize":true,"doc":{"wires":[],
+            "nodes":[{"id":"s","type":"scale","params":{}}],
+            "arrangement":{"sections":[{"name":"A","bars":1}]}}}"#;
+        let args = Json::parse(args).unwrap();
+        for _ in 0..2 {
+            handle(&mut e, 0.0, 1, "set_graph", &args).unwrap();
+            assert_eq!(e.focus(), Some(0));
+            // Again while playing, when the graph waits for the bar line.
+            e = Engine::new();
+            e.play(0.0, 1);
+        }
+    }
 
     #[test]
     fn specs_describe_every_node() {

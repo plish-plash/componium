@@ -5,8 +5,8 @@
 //! [`Engine`] drives that function from a clock, keeps a short lookahead queue
 //! of timed MIDI messages, and hands them out as they come due.
 //!
-//! This crate has no dependencies beyond `pm-theory`; the desktop app supplies
-//! the clock, the MIDI ports and the JSON layer.
+//! This crate depends only on `pm-theory`, `pm-counterpoint` and `pm-synth`; the desktop
+//! app supplies the clock, the sound card and the MIDI ports.
 
 pub mod api;
 mod audition;

@@ -65,6 +65,7 @@ impl Json {
         let mut p = Parser {
             s: text.as_bytes(),
             i: 0,
+            depth: 0,
         };
         let v = p.value()?;
         p.ws();
@@ -130,9 +131,14 @@ fn write_str(f: &mut fmt::Formatter<'_>, s: &str) -> fmt::Result {
     f.write_char('"')
 }
 
+/// How deep arrays and objects can nest, so that hostile input can't overflow the stack.
+/// (Each group within a group in a patch adds three levels.)
+const MAX_DEPTH: usize = 256;
+
 struct Parser<'a> {
     s: &'a [u8],
     i: usize,
+    depth: usize,
 }
 
 impl Parser<'_> {
@@ -156,6 +162,16 @@ impl Parser<'_> {
     }
 
     fn value(&mut self) -> Result<Json, String> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(self.err("nested too deeply"));
+        }
+        let value = self.any_value();
+        self.depth -= 1;
+        value
+    }
+
+    fn any_value(&mut self) -> Result<Json, String> {
         self.ws();
         match self.s.get(self.i) {
             None => Err(self.err("unexpected end")),
@@ -263,7 +279,13 @@ impl Parser<'_> {
                             let mut code = self.hex4()?;
                             if (0xd800..0xdc00).contains(&code) && self.eat("\\u") {
                                 let low = self.hex4()?;
-                                code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+                                if (0xdc00..0xe000).contains(&low) {
+                                    code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+                                } else {
+                                    // Half a pair, then a character of its own.
+                                    out.push('\u{fffd}');
+                                    code = low;
+                                }
                             }
                             out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
                         }
@@ -279,9 +301,13 @@ impl Parser<'_> {
             .s
             .get(self.i..self.i + 4)
             .ok_or_else(|| self.err("bad \\u escape"))?;
-        let h = std::str::from_utf8(h).map_err(|_| self.err("bad \\u escape"))?;
+        let mut code = 0;
+        for &b in h {
+            let digit = (b as char).to_digit(16);
+            code = code * 16 + digit.ok_or_else(|| self.err("bad \\u escape"))?;
+        }
         self.i += 4;
-        u32::from_str_radix(h, 16).map_err(|_| self.err("bad \\u escape"))
+        Ok(code)
     }
 }
 
@@ -299,5 +325,20 @@ mod tests {
         assert_eq!(v, again);
         assert!(Json::parse("[1,]").is_err());
         assert!(Json::parse("{\"a\":1} x").is_err());
+    }
+
+    #[test]
+    fn broken_escapes_and_deep_nesting() {
+        let text = |s: &str| Json::parse(s).map(|v| v.as_str().unwrap().to_string());
+        assert_eq!(text(r#""\ud83c\udfb5""#).unwrap(), "🎵");
+        assert_eq!(text(r#""\ud83d\u0041""#).unwrap(), "\u{fffd}A");
+        assert_eq!(text(r#""\ud83dA""#).unwrap(), "\u{fffd}A");
+        assert_eq!(text(r#""\udc00""#).unwrap(), "\u{fffd}");
+        assert!(text(r#""\u+041""#).is_err());
+        assert!(text(r#""\u00é""#).is_err());
+        assert!(Json::parse(&"[".repeat(200_000)).is_err());
+        let nested = |n: usize| "[".repeat(n) + &"]".repeat(n);
+        assert!(Json::parse(&nested(MAX_DEPTH)).is_ok());
+        assert!(Json::parse(&nested(MAX_DEPTH + 1)).is_err());
     }
 }

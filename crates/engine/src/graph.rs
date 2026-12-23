@@ -277,6 +277,13 @@ impl Graph {
                 });
                 continue;
             };
+            if index.contains_key(n.id.as_str()) {
+                issues.push(NodeIssue {
+                    node: n.id.clone(),
+                    message: "another node has the same id; this one is ignored".into(),
+                });
+                continue;
+            }
             let imp = match nodes::build(spec, &n.params) {
                 Ok(imp) => Some(imp),
                 Err(message) => {
@@ -287,13 +294,7 @@ impl Graph {
                     None
                 }
             };
-            if index.insert(&n.id, nodes.len()).is_some() {
-                issues.push(NodeIssue {
-                    node: n.id.clone(),
-                    message: "duplicate node id".into(),
-                });
-                continue;
-            }
+            index.insert(&n.id, nodes.len());
             nodes.push(CompiledNode {
                 id: n.id.clone(),
                 spec,
@@ -933,7 +934,6 @@ impl Graph {
 /// How finely previews follow automation: as finely as playback does by default.
 const PREVIEW_SLICE: Ticks = pm_theory::PPQ / 4;
 
-/// Adds a sink's notes to the list, joining them with an earlier sink of the same node.
 /// The value a node's preview shows: its preview output, or failing that its first with a value.
 fn shown<'a>(outputs: &'a [Option<Value>], spec: &NodeSpec) -> Option<&'a Value> {
     outputs
@@ -942,6 +942,7 @@ fn shown<'a>(outputs: &'a [Option<Value>], spec: &NodeSpec) -> Option<&'a Value>
         .or_else(|| outputs.iter().flatten().next())
 }
 
+/// Adds a sink's notes to the list, joining them with an earlier sink of the same node.
 fn merge_sink(out: &mut Vec<SinkOutput>, sink: SinkOutput) {
     match out.iter_mut().find(|o| o.node == sink.node) {
         Some(o) => o.notes.extend(sink.notes),
@@ -1224,6 +1225,19 @@ pub(crate) mod tests {
 
     fn text(s: &str) -> ParamValue {
         ParamValue::Text(s.into())
+    }
+
+    #[test]
+    fn a_second_node_with_the_same_id_is_ignored() {
+        let mut doc = patch_two();
+        doc.nodes.push(node("out", "midi_out", &[]));
+        doc.nodes.insert(2, node("prog", "scale", &[]));
+        let g = Graph::compile(&doc);
+        let ids: Vec<&str> = g.issues().iter().map(|i| i.node.as_str()).collect();
+        assert_eq!(ids, ["prog", "out"], "{:?}", g.issues());
+        assert_eq!(g.node_kind("prog"), Some("progression"));
+        let ctx = EvalContext::new(0, 3840, Meter::COMMON, 0);
+        assert!(!g.evaluate(&ctx)[0].notes.is_empty());
     }
 
     /// Patch 2 from the design document: Progression → Voice → Voice lead → Play chords → MIDI out.

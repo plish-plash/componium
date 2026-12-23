@@ -104,7 +104,7 @@ struct ClockIn {
     last: Option<f64>,
     /// Recent gaps between pulses, in seconds (a beat's worth at most).
     gaps: VecDeque<f64>,
-    /// Pulses since Start or Continue.
+    /// Pulses since playback started.
     count: u64,
     /// The tempo the pulses imply, once a few have arrived.
     bpm: Option<f64>,
@@ -347,6 +347,8 @@ pub struct Engine {
     end_at: Option<Ticks>,
     /// Which graph's rack the audio thread has.
     rack_now: usize,
+    /// When it switches to that rack, in seconds (scheduled ahead at section boundaries).
+    rack_at: f64,
     /// Everything before this play tick has been evaluated and queued.
     scheduled_until: Ticks,
     queue: BinaryHeap<Pending>,
@@ -376,7 +378,7 @@ pub struct Engine {
     now: f64,
     /// The document the current graph was built from (for offline rendering).
     doc: GraphDoc,
-    /// The section whose overrides the editor is showing (previews use it).
+    /// The section whose overrides the editor is showing (settings played in read them).
     focus: Option<usize>,
     /// Messages for the audio thread, collected until [`Engine::take_audio`].
     audio: Vec<AudioMsg>,
@@ -430,6 +432,7 @@ impl Engine {
             cursor: 0,
             end_at: None,
             rack_now: 0,
+            rack_at: 0.0,
             scheduled_until: 0,
             queue: BinaryHeap::new(),
             seq: 0,
@@ -445,7 +448,10 @@ impl Engine {
             now: 0.0,
             doc: GraphDoc::default(),
             focus: None,
-            audio: vec![AudioMsg::Tempo(110.0)],
+            audio: vec![AudioMsg::Tempo {
+                at: 0.0,
+                bpm: 110.0,
+            }],
             audio_events: Vec::new(),
             audio_sets: Vec::new(),
             module_state: HashMap::new(),
@@ -479,24 +485,38 @@ impl Engine {
         if self.playing && self.quantize_edits {
             self.pending_song = Some(song);
         } else {
-            self.install(song);
+            self.install(song, self.now);
         }
         report
     }
 
-    fn install(&mut self, song: Song) {
+    /// Switches to a new song, with its sound changing at time `at` (seconds).
+    fn install(&mut self, song: Song, at: f64) {
         let old_programs = self.song.base().programs();
-        // Keep the rack of the section that is playing.
+        // A section cued or looped may be gone.
+        let gone = |i: usize| i >= song.sections.len();
+        if self.cue.is_some_and(gone) {
+            self.cue = None;
+        }
+        if matches!(self.loop_mode, LoopMode::Section(i) if gone(i)) {
+            self.loop_mode = LoopMode::Song;
+        }
+        // Keep the rack of the section that is playing (or about to: if the switch to it is
+        // still to come, it stays on time).
         let rack = self.rack_now.min(song.graphs.len() - 1);
-        self.audio.push(AudioMsg::Rack(song.racks[rack].clone()));
+        self.rack_at = self.rack_at.max(at);
+        self.audio.push(AudioMsg::Rack {
+            at: self.rack_at,
+            desc: song.racks[rack].clone(),
+        });
         self.rack_now = rack;
         self.module_state.clear();
         if self.playing {
-            // Apply instrument changes right away (due at the next poll).
+            // Instrument changes.
             for (port, channel, program) in song.base().programs() {
                 if !old_programs.contains(&(port.clone(), channel, program)) {
                     self.push(
-                        0.0,
+                        at,
                         Event::Raw(MidiMessage {
                             port,
                             bytes: vec![0xc0 | channel, program],
@@ -522,13 +542,15 @@ impl Engine {
         }
     }
 
-    /// Sends the rack of one of the song's graphs. Its modules start from their own
-    /// settings, so automated ones are sent again.
-    fn push_rack(&mut self, graph: usize) {
-        self.flush_events();
-        self.audio
-            .push(AudioMsg::Rack(self.song.racks[graph].clone()));
+    /// Switches to the rack of one of the song's graphs at time `at` (seconds). Its modules
+    /// start from their own settings, so automated ones are sent again.
+    fn push_rack(&mut self, graph: usize, at: f64) {
+        self.audio.push(AudioMsg::Rack {
+            at,
+            desc: self.song.racks[graph].clone(),
+        });
         self.rack_now = graph;
+        self.rack_at = at;
         self.module_state.clear();
     }
 
@@ -740,9 +762,14 @@ impl Engine {
         self.salt
     }
 
-    /// Shows previews as heard in a section (`None`: without overrides).
+    /// The section whose overrides the editor is showing (`None`: without overrides).
     pub fn set_focus(&mut self, focus: Option<usize>) {
-        self.focus = focus.filter(|&f| f < self.song.sections.len());
+        self.focus = focus.filter(|&f| f < self.doc.sections.len());
+    }
+
+    /// The section in focus (see [`Engine::set_focus`]).
+    pub fn focus(&self) -> Option<usize> {
+        self.focus
     }
 
     /// The document of the current graph.
@@ -832,7 +859,6 @@ impl Engine {
                     self.cursor = 0;
                 }
                 if let Some(c) = self.clock_in.as_mut() {
-                    c.count = 0;
                     c.last = None;
                 }
                 self.play(now, fresh);
@@ -884,7 +910,10 @@ impl Engine {
             bpm,
         });
         if (bpm - current).abs() > 0.5 {
-            self.audio.push(AudioMsg::Tempo(bpm));
+            self.audio.push(AudioMsg::Tempo {
+                at: now + START_DELAY,
+                bpm,
+            });
         }
     }
 
@@ -1362,7 +1391,7 @@ impl Engine {
                 self.change_tempo_now(now, bpm);
             }
         } else {
-            self.audio.push(AudioMsg::Tempo(bpm));
+            self.audio.push(AudioMsg::Tempo { at: now, bpm });
         }
     }
 
@@ -1374,7 +1403,7 @@ impl Engine {
             time: now,
             bpm,
         });
-        self.audio.push(AudioMsg::Tempo(bpm));
+        self.audio.push(AudioMsg::Tempo { at: now, bpm });
     }
 
     /// Sets what the transport loops. Takes effect from the next evaluation window.
@@ -1402,7 +1431,9 @@ impl Engine {
     /// Jumps to a section at the next bar line and loops it (performance cueing).
     /// When stopped, playback will start there.
     pub fn cue(&mut self, section: usize) {
-        if section >= self.song.sections.len() {
+        // With a new song waiting for the bar line, its sections are the ones shown.
+        let song = self.pending_song.as_ref().unwrap_or(&self.song);
+        if section >= song.sections.len() {
             return;
         }
         if self.playing {
@@ -1457,7 +1488,11 @@ impl Engine {
             return;
         }
         if let Some(song) = self.pending_song.take() {
-            self.install(song);
+            self.install(song, now);
+        }
+        // A clock that was already running counts from here.
+        if let Some(c) = self.clock_in.as_mut() {
+            c.count = 0;
         }
         self.playing = true;
         self.now = now;
@@ -1476,13 +1511,16 @@ impl Engine {
         let first = self.song.locate(self.transport.from);
         let bpm = self.clock_bpm().unwrap_or_else(|| self.section_bpm(first));
         // A small delay so the first notes are not already late.
+        let start_time = now + START_DELAY;
         self.tempo = vec![TempoPoint {
             tick: 0.0,
-            time: now + START_DELAY,
+            time: start_time,
             bpm,
         }];
-        self.audio.push(AudioMsg::Tempo(bpm));
-        let start_time = now + START_DELAY;
+        self.audio.push(AudioMsg::Tempo {
+            at: start_time,
+            bpm,
+        });
         for (port, channel, program) in self.song.base().programs() {
             self.push(
                 now,
@@ -1516,7 +1554,7 @@ impl Engine {
         let mut out = Vec::new();
         self.cue = None;
         if let Some(song) = self.pending_song.take() {
-            self.install(song);
+            self.install(song, self.now);
         }
         // A recording in progress keeps what was played.
         if self
@@ -1533,9 +1571,14 @@ impl Engine {
         }
         self.flush_events();
         self.audio.push(AudioMsg::Stop);
+        // Stopping makes a rack change still to come.
+        self.rack_at = 0.0;
         // Automated modules keep their last settings; send them again next time.
         self.module_state.clear();
-        self.audio.push(AudioMsg::Tempo(self.bpm));
+        self.audio.push(AudioMsg::Tempo {
+            at: self.now,
+            bpm: self.bpm,
+        });
         self.playing = false;
         self.tempo.clear();
         self.queue.clear();
@@ -1637,7 +1680,7 @@ impl Engine {
         let bar = self.meter.ticks_per_bar();
         if p.is_multiple_of(bar) {
             if let Some(song) = self.pending_song.take() {
-                self.install(song);
+                self.install(song, self.time_of(p));
             }
             if let Some(i) = self.cue.take() {
                 self.loop_mode = LoopMode::Section(i);
@@ -1674,10 +1717,10 @@ impl Engine {
                 time,
                 bpm,
             });
-            self.audio.push(AudioMsg::Tempo(bpm));
+            self.audio.push(AudioMsg::Tempo { at: time, bpm });
         }
         if graph != self.rack_now {
-            self.push_rack(graph);
+            self.push_rack(graph, self.time_of(p));
         }
         let ctx = EvalContext {
             sync: self.synchronous,
@@ -2094,7 +2137,7 @@ mod tests {
         // Every rack carries the preview instruments.
         e.set_graph(&doc("drum", &[]));
         let rack = e.take_audio().into_iter().find_map(|m| match m {
-            AudioMsg::Rack(r) => Some(r),
+            AudioMsg::Rack { desc, .. } => Some(desc),
             _ => None,
         });
         assert!(rack
@@ -2475,6 +2518,18 @@ mod tests {
         assert!((e.playhead(beat2 + 0.4) - 2.0 * PPQ as f64).abs() < 1.0);
         e.clock_message(2.0, 0xfc, 0);
         assert!(!e.is_playing());
+        // Play while the clock is already running: beats count from there.
+        for i in 0..240 {
+            e.clock_message(2.0 + i as f64 * gap, 0xf8, 0);
+        }
+        let from = 2.0 + 240.0 * gap;
+        e.play(from, 0);
+        for i in 0..30 {
+            e.clock_message(from + i as f64 * gap, 0xf8, 0);
+        }
+        let beat2 = from + 24.0 * gap + START_DELAY;
+        assert!((e.playhead(beat2) - PPQ as f64).abs() < 1.0);
+        e.stop();
         // Not following: clock messages do nothing.
         e.set_clock_follow(false);
         e.clock_message(3.0, 0xfa, 0);
@@ -2606,6 +2661,78 @@ mod tests {
             (ons[2] - 2.05).abs() < 0.003 && (ons[3] - 2.30).abs() < 0.003,
             "{ons:?}"
         );
+    }
+
+    #[test]
+    fn a_cued_or_looped_section_can_be_removed() {
+        for quantize in [false, true] {
+            let mut e = Engine::new();
+            e.set_graph(&arranged());
+            e.quantize_edits = quantize;
+            e.set_loop(LoopMode::Section(1));
+            e.play(0.0, 1);
+            let _ = run(&mut e, 0.3);
+            e.cue(1);
+            let mut shorter = arranged();
+            shorter.sections.pop();
+            e.set_graph(&shorter);
+            let _ = run(&mut e, 5.0);
+            assert_eq!((e.cued(), e.loop_mode()), (None, LoopMode::Song));
+            assert_eq!(e.position(5.0).section, Some(0));
+        }
+    }
+
+    #[test]
+    fn section_sounds_and_tempos_change_on_time() {
+        let mut d = arranged();
+        d.nodes.push(NodeDoc {
+            id: "a".into(),
+            kind: "audio_out".into(),
+            params: HashMap::new(),
+        });
+        let overrides = [("a", "level", ParamValue::Number(-20.0))];
+        d.sections[1] = section("B", 1, Some(240.0), &overrides);
+        let mut e = Engine::new();
+        e.set_graph(&d);
+        e.set_bpm(0.0, 120.0);
+        e.take_audio();
+        e.play(0.0, 1);
+        let _ = run(&mut e, 1.95);
+        // An edit while the change to B is on its way: B's new sound comes on time too.
+        e.set_graph(&d);
+        let changes: Vec<(f64, bool)> = e
+            .take_audio()
+            .iter()
+            .filter_map(|m| match m {
+                AudioMsg::Rack { at, .. } => Some((*at, true)),
+                AudioMsg::Tempo { at, .. } => Some((*at, false)),
+                _ => None,
+            })
+            .collect();
+        let b = 2.0 + START_DELAY;
+        let expected = [(START_DELAY, false), (b, false), (b, true), (b, true)];
+        assert_eq!(changes.len(), expected.len(), "{changes:?}");
+        for (got, want) in changes.iter().zip(expected) {
+            assert!(
+                (got.0 - want.0).abs() < 1e-6 && got.1 == want.1,
+                "{changes:?}"
+            );
+        }
+        // An edit waiting for the bar line changes the sound there, not when it is scheduled.
+        let mut e = Engine::new();
+        e.quantize_edits = true;
+        e.set_bpm(0.0, 120.0);
+        e.set_graph(&doc("drum", &[]));
+        e.play(0.0, 1);
+        let _ = run(&mut e, 1.0);
+        e.set_graph(&doc("drum", &[]));
+        e.take_audio();
+        let _ = run(&mut e, 2.0);
+        let at = e.take_audio().iter().find_map(|m| match m {
+            AudioMsg::Rack { at, .. } => Some(*at),
+            _ => None,
+        });
+        assert!((at.unwrap() - b).abs() < 1e-6, "{at:?}");
     }
 
     #[test]

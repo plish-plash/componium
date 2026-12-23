@@ -266,4 +266,37 @@ mod song_tests {
         };
         assert!(onset(0.0) && onset(1.5) && onset(2.0) && onset(2.25) && onset(2.75));
     }
+
+    #[test]
+    fn a_section_sounds_as_set_until_it_ends() {
+        // One long note a bar; section B is silent.
+        let doc = parse_graph(
+            &Json::parse(
+                r#"{"nodes":[{"id":"s","type":"scale","params":{}},
+                  {"id":"p","type":"pattern","params":{"pattern":"x","step":"1/1"}},
+                  {"id":"q","type":"sequencer","params":{"degrees":"1","gate":200}},
+                  {"id":"y","type":"poly_synth","params":{"sustain":100}},
+                  {"id":"o","type":"audio_out","params":{}}],
+                 "wires":[{"from":{"node":"s","port":"scale"},"to":{"node":"q","port":"scale"}},
+                          {"from":{"node":"p","port":"rhythm"},"to":{"node":"q","port":"rhythm"}},
+                          {"from":{"node":"q","port":"notes"},"to":{"node":"y","port":"notes"}},
+                          {"from":{"node":"y","port":"audio"},"to":{"node":"o","port":"audio"}}],
+                 "arrangement":{"sections":[{"name":"A","bars":1},
+                          {"name":"B","bars":1,"overrides":{"o":{"level":-60}}}]}}"#,
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let sr = 8000;
+        let audio = render(&doc, 120.0, 1, 0.0, sr, 1);
+        let peak = |from: f64, to: f64| {
+            let at = |t: f64| 2 * (t * sr as f64) as usize;
+            audio[at(from)..at(to)]
+                .iter()
+                .fold(0.0f32, |m, x| m.max(x.abs()))
+        };
+        // A ends at 2 s.
+        assert!(peak(1.95, 1.98) > 0.05, "{}", peak(1.95, 1.98));
+        assert!(peak(2.02, 2.1) < 0.005, "{}", peak(2.02, 2.1));
+    }
 }

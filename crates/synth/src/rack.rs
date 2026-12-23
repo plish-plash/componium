@@ -106,10 +106,20 @@ pub struct RackDesc {
 /// Messages from the scheduler to the audio thread.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AudioMsg {
-    Rack(RackDesc),
-    Tempo(f64),
+    /// Switch to this rack at a time in seconds on the shared clock (or right away, if it
+    /// has passed), ahead of settings and notes due then. Replaces any rack queued for
+    /// that time or later.
+    Rack {
+        at: f64,
+        desc: RackDesc,
+    },
+    /// Change the tempo synced effects follow, timed as [`AudioMsg::Rack`] is.
+    Tempo {
+        at: f64,
+        bpm: f64,
+    },
     Events(Vec<TimedEvent>),
-    /// Drop queued events and release every voice.
+    /// Drop queued events, release every voice, and make queued rack and tempo changes now.
     Stop,
     /// Drop queued events for these modules and release their voices.
     Silence(Vec<u64>),
@@ -243,6 +253,9 @@ pub struct Rack {
     bufs: Vec<Vec<Stereo>>,
     queue: VecDeque<TimedEvent>,
     sets: VecDeque<TimedSet>,
+    /// Rack and tempo changes to come, by time.
+    racks: VecDeque<(f64, RackDesc)>,
+    tempos: VecDeque<(f64, f64)>,
     scratch: Vec<f32>,
     /// Time spent in each module by id, while profiling.
     profile: Option<Vec<(u64, Duration)>>,
@@ -258,6 +271,8 @@ impl Rack {
             bufs: Vec::new(),
             queue: VecDeque::with_capacity(1024),
             sets: VecDeque::with_capacity(256),
+            racks: VecDeque::with_capacity(16),
+            tempos: VecDeque::with_capacity(16),
             scratch: vec![0.0; BLOCK],
             profile: None,
         }
@@ -299,8 +314,10 @@ impl Rack {
 
     pub fn handle(&mut self, msg: AudioMsg) {
         match msg {
-            AudioMsg::Rack(desc) => self.update(&desc),
-            AudioMsg::Tempo(bpm) => self.bpm = bpm.clamp(20.0, 400.0),
+            AudioMsg::Rack { at, desc } => queue_change(&mut self.racks, at, desc),
+            AudioMsg::Tempo { at, bpm } => {
+                queue_change(&mut self.tempos, at, bpm.clamp(20.0, 400.0));
+            }
             AudioMsg::Events(events) => {
                 let sorted = self
                     .queue
@@ -335,6 +352,7 @@ impl Rack {
             AudioMsg::Stop => {
                 self.queue.clear();
                 self.sets.clear();
+                self.apply_changes(f64::INFINITY);
                 for s in self.slots.iter_mut() {
                     s.proc.release_all();
                 }
@@ -345,6 +363,17 @@ impl Rack {
                     s.proc.release_all();
                 }
             }
+        }
+    }
+
+    /// Makes the rack and tempo changes due before `end`.
+    fn apply_changes(&mut self, end: f64) {
+        while self.tempos.front().is_some_and(|t| t.0 < end) {
+            (_, self.bpm) = self.tempos.pop_front().expect("peeked");
+        }
+        while self.racks.front().is_some_and(|r| r.0 < end) {
+            let (_, desc) = self.racks.pop_front().expect("peeked");
+            self.update(&desc);
         }
     }
 
@@ -416,13 +445,14 @@ impl Rack {
     }
 
     /// Renders interleaved stereo starting at `start` seconds on the shared clock.
-    /// Events due before the end of each 64-frame block are applied at its start.
+    /// Changes and events due before the end of each 64-frame block are applied at its start.
     pub fn render(&mut self, start: f64, out: &mut [f32]) {
         let frames = out.len() / 2;
         let mut pos = 0;
         while pos < frames {
             let n = BLOCK.min(frames - pos);
             let block_end = start + (pos + n) as f64 / self.sr as f64;
+            self.apply_changes(block_end);
             while self.sets.front().is_some_and(|s| s.at < block_end) {
                 let s = self.sets.pop_front().expect("peeked");
                 let d = discriminant(&s.kind);
@@ -561,6 +591,14 @@ impl Rack {
     }
 }
 
+/// Queues a change for `at`, dropping any queued for then or later.
+fn queue_change<T>(queue: &mut VecDeque<(f64, T)>, at: f64, change: T) {
+    while queue.back().is_some_and(|c| c.0 >= at) {
+        queue.pop_back();
+    }
+    queue.push_back((at, change));
+}
+
 #[inline]
 fn soft_clip(x: f32) -> f32 {
     // Linear up to 0.8, then smoothly into ±1.
@@ -600,6 +638,10 @@ mod tests {
         }
     }
 
+    fn now(desc: RackDesc) -> AudioMsg {
+        AudioMsg::Rack { at: 0.0, desc }
+    }
+
     fn on(at: f64, id: u64) -> TimedEvent {
         TimedEvent {
             at,
@@ -621,7 +663,7 @@ mod tests {
     #[test]
     fn events_land_within_a_block() {
         let mut rack = Rack::new(SR);
-        rack.handle(AudioMsg::Rack(desc()));
+        rack.handle(now(desc()));
         rack.handle(AudioMsg::Events(vec![on(0.1, 1)]));
         let mut out = vec![0.0; 2 * 9600];
         rack.render(0.0, &mut out);
@@ -633,7 +675,7 @@ mod tests {
     #[test]
     fn state_survives_param_edits_but_not_kind_changes() {
         let mut rack = Rack::new(SR);
-        rack.handle(AudioMsg::Rack(desc()));
+        rack.handle(now(desc()));
         rack.handle(AudioMsg::Events(vec![on(0.0, 1)]));
         let mut out = vec![0.0; 2 * 4800];
         rack.render(0.0, &mut out);
@@ -643,13 +685,13 @@ mod tests {
             cutoff: 600.0,
             ..SynthParams::default()
         });
-        rack.handle(AudioMsg::Rack(d.clone()));
+        rack.handle(now(d.clone()));
         rack.render(0.1, &mut out);
         assert!(out.iter().any(|x| x.abs() > 1e-3));
         // Replace it with a mono synth: a fresh instrument, so (after the reverb tail) silence.
         d.modules[0].kind = ModuleKind::Mono(SynthParams::default(), MonoParams::default());
         d.modules[1].kind = ModuleKind::Filter(FilterParams::default());
-        rack.handle(AudioMsg::Rack(d));
+        rack.handle(now(d));
         rack.render(0.2, &mut out);
         assert!(out[2 * 2000..].iter().all(|x| x.abs() < 1e-3));
     }
@@ -657,7 +699,7 @@ mod tests {
     #[test]
     fn stop_clears_queue_and_releases() {
         let mut rack = Rack::new(SR);
-        rack.handle(AudioMsg::Rack(desc()));
+        rack.handle(now(desc()));
         rack.handle(AudioMsg::Events(vec![on(0.0, 1), on(5.0, 2)]));
         let mut out = vec![0.0; 2 * 4800];
         rack.render(0.0, &mut out);
@@ -668,7 +710,7 @@ mod tests {
     #[test]
     fn timed_sets_change_settings_on_time() {
         let mut rack = Rack::new(SR);
-        rack.handle(AudioMsg::Rack(desc()));
+        rack.handle(now(desc()));
         let quiet = |at| TimedSet {
             at,
             module: 3,
@@ -695,9 +737,37 @@ mod tests {
     }
 
     #[test]
+    fn racks_and_tempos_change_on_time() {
+        let level = |at, level| {
+            let mut desc = desc();
+            desc.modules[2].kind = ModuleKind::Output { level };
+            AudioMsg::Rack { at, desc }
+        };
+        let mut rack = Rack::new(SR);
+        rack.handle(level(0.0, 1.0));
+        rack.handle(AudioMsg::Events(vec![on(0.0, 1)]));
+        // The second rack replaces the first, which was to come later.
+        rack.handle(level(0.15, 0.5));
+        rack.handle(level(0.1, 0.0));
+        rack.handle(AudioMsg::Tempo { at: 0.1, bpm: 90.0 });
+        let mut out = vec![0.0; 2 * 9600];
+        rack.render(0.0, &mut out[..2 * 4096]);
+        assert_eq!(rack.bpm, 120.0);
+        rack.render(4096.0 / SR as f64, &mut out[2 * 4096..]);
+        assert_eq!(rack.bpm, 90.0);
+        assert!(out[2 * 4600..2 * 4730].iter().any(|x| x.abs() > 1e-3));
+        assert!(out[2 * 4900..].iter().all(|x| *x == 0.0));
+        // Stop makes the changes still to come.
+        rack.handle(level(9.0, 1.0));
+        rack.handle(AudioMsg::Tempo { at: 9.0, bpm: 60.0 });
+        rack.handle(AudioMsg::Stop);
+        assert!(rack.racks.is_empty() && rack.bpm == 60.0);
+    }
+
+    #[test]
     fn silence_drops_only_its_modules() {
         let mut rack = Rack::new(SR);
-        rack.handle(AudioMsg::Rack(desc()));
+        rack.handle(now(desc()));
         let mut other = on(5.0, 3);
         other.module = 9;
         rack.handle(AudioMsg::Events(vec![on(4.0, 1), other, on(6.0, 2)]));
@@ -733,7 +803,7 @@ mod tests {
             ],
         };
         let mut rack = Rack::new(SR);
-        rack.handle(AudioMsg::Rack(d));
+        rack.handle(now(d));
         let kick = |at| TimedEvent {
             at,
             module: 1,
@@ -796,7 +866,7 @@ mod tests {
             });
         }
         let mut rack = Rack::new(SR);
-        rack.handle(AudioMsg::Rack(RackDesc { modules }));
+        rack.handle(now(RackDesc { modules }));
         rack.handle(AudioMsg::Events(vec![TimedEvent {
             at: 0.0,
             module: 1,
@@ -858,7 +928,7 @@ mod tests {
             inputs: vec![Some((src, 0))],
         };
         let mut rack = Rack::new(sr);
-        rack.handle(AudioMsg::Rack(RackDesc {
+        rack.handle(now(RackDesc {
             modules: vec![
                 ModuleDesc {
                     id: 1,

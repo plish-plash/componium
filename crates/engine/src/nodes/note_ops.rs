@@ -516,7 +516,7 @@ pub static RHYTHM_GATE: NodeSpec = NodeSpec {
     summary: "Keeps, drops or adds notes on a rhythm",
     help: "Combines notes with a rhythm, like Combine does two rhythms: And keeps the notes that \
            start on a hit, Drop the ones that don't. Or adds a note on every hit that has none, \
-           repeating the latest notes (from up to a bar before); Xor does both of the last two. \
+           repeating the latest notes (from its bar or the one before); Xor does both of the last two. \
            Replace plays the latest notes on every hit instead, giving the notes the rhythm's timing.",
     inputs: &[port("notes", PortType::Notes), port("rhythm", PortType::Rhythm)],
     outputs: &[port("notes", PortType::Notes)],
@@ -534,9 +534,11 @@ pub fn build_rhythm_gate(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     let fill = matches!(op.as_str(), "Or" | "Xor" | "Replace");
     // Replace plays every hit; the others only the hits no note starts on.
     let every_hit = op == "Replace";
+    // How far back a hit looks for notes to repeat: the start of the bar before. It depends
+    // on the hit alone, so previews and playback (which evaluate different windows) agree.
+    let reach = |t: Ticks, bar: Ticks| (t / bar * bar).saturating_sub(bar);
     windowed(
-        // A bar back, for the notes that empty hits repeat.
-        |ctx| (ctx.start.saturating_sub(ctx.meter.ticks_per_bar()), ctx.end),
+        move |ctx| (reach(ctx.start, ctx.meter.ticks_per_bar()), ctx.end),
         move |ins, ctx| {
             let input = ins.notes(0);
             let Some(rhythm) = ins.rhythm(1) else {
@@ -551,14 +553,15 @@ pub fn build_rhythm_gate(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
                 .copied()
                 .collect();
             if fill {
+                let bar = ctx.meter.ticks_per_bar();
                 for (t, onset) in &hits {
                     if !every_hit && input.iter().any(|n| n.start == *t) {
                         continue;
                     }
                     let Some(latest) = input
                         .iter()
-                        .filter(|n| n.start <= *t)
                         .map(|n| n.start)
+                        .filter(|&start| start <= *t && start >= reach(*t, bar))
                         .max()
                     else {
                         continue;
@@ -1303,6 +1306,22 @@ mod tests {
                 .collect::<Vec<_>>(),
             [at(BAR, "D4"), at(BAR + 2 * PPQ, "D4")]
         );
+        // They repeat no further than that, and evaluating in slices (as playback does)
+        // gives the same notes as all at once (as previews do).
+        for op in ["Or", "Xor", "Replace"] {
+            let over = |start, end| {
+                let params = [("op", ParamValue::Text(op.into()))];
+                let inputs = vec![line(), rhythm()];
+                run("rhythm_gate", &params, inputs, start, end)
+            };
+            let mut whole = over(0, 4 * BAR);
+            whole.sort_by_key(|n| n.start);
+            assert!(whole.iter().any(|n| n.start == BAR + 2 * PPQ), "{op}");
+            assert!(whole.iter().all(|n| n.start < 2 * BAR), "{op}");
+            let slices = (0..4 * BAR).step_by(PPQ as usize / 4);
+            let sliced: Vec<Note> = slices.flat_map(|t| over(t, t + PPQ / 4)).collect();
+            assert_eq!(whole, sliced, "{op}");
+        }
     }
 
     #[test]

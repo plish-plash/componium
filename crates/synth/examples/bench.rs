@@ -38,7 +38,7 @@ fn rack() -> Rack {
         send: 0.3,
     };
     let mut rack = Rack::new(SR);
-    rack.handle(AudioMsg::Rack(RackDesc {
+    let desc = RackDesc {
         modules: vec![
             instrument(1, ModuleKind::Poly(SynthParams::default())),
             instrument(2, ModuleKind::Drums(Default::default())),
@@ -98,7 +98,8 @@ fn rack() -> Rack {
             fx(13, ModuleKind::Limiter(LimiterParams::default()), 12, 0),
             fx(14, ModuleKind::Output { level: 0.8 }, 13, 0),
         ],
-    }));
+    };
+    rack.handle(AudioMsg::Rack { at: 0.0, desc });
     rack
 }
 
