@@ -114,6 +114,14 @@ struct ClockIn {
 /// already late (Play and clock pulses use the same).
 const START_DELAY: f64 = 0.05;
 
+/// How late a note can be (in seconds) and still play as if on time. Only a caller that
+/// stopped polling for longer than the lookahead makes notes late.
+const LATE: f64 = 0.05;
+
+/// A note later than [`LATE`] still plays, from the middle, if it has at least this long
+/// left (in seconds): a pad comes back, a drum hit is gone.
+const LATE_REMAINDER: f64 = 0.25;
+
 /// Evaluation slice in Perform mode: short, so live input is heard soon.
 const LIVE_SLICE: Ticks = PPQ / 32;
 
@@ -1622,7 +1630,9 @@ impl Engine {
         });
     }
 
-    /// Schedules ahead of the playhead and returns the messages due at `now`.
+    /// Schedules ahead of the playhead and returns the messages due at `now`. After a gap
+    /// longer than the lookahead, playback carries on where it would have been: notes that
+    /// are over by now are dropped, and long ones still sounding start late.
     pub fn poll(&mut self, now: f64) -> Vec<MidiMessage> {
         self.now = now;
         if self.playing {
@@ -1638,7 +1648,7 @@ impl Engine {
                 return out;
             }
             // If we fell far behind (the machine slept), skip ahead instead of
-            // sending a burst of stale notes.
+            // evaluating everything missed.
             let bar = self.meter.ticks_per_bar();
             if ((self.scheduled_until + 2 * bar) as f64) < playhead {
                 self.scheduled_until = (playhead as Ticks / bar) * bar;
@@ -1742,6 +1752,8 @@ impl Engine {
             for n in &mut sink.notes {
                 n.start = p + (n.start - local);
             }
+            // Catching up after a stall: what was missed doesn't play all at once.
+            sink.notes.retain(|n| !self.missed(n));
             self.queue_sink(sink, at);
         }
         let pulse = PPQ / 24;
@@ -1758,6 +1770,14 @@ impl Engine {
             }
             t += pulse;
         }
+    }
+
+    /// Whether a note is too late to play: it should have started a while ago, and is over
+    /// or nearly so. Notes from held keys have no end yet, so they always play.
+    fn missed(&self, note: &Note) -> bool {
+        note.held == 0
+            && self.time_of(note.start) < self.now - LATE
+            && self.time_of(note.end()) < self.now + LATE_REMAINDER
     }
 
     /// A built-in instrument's note-on and note-off for `note`, at times in seconds.
@@ -2102,6 +2122,69 @@ mod tests {
             now += 0.001;
         }
         sent
+    }
+
+    /// A drum hit on every beat and a whole-bar note, on built-in instruments.
+    const HITS_AND_PAD: &str = r#"{"nodes":[
+        {"id":"p","type":"pattern","params":{"pattern":"x","step":"1/4"}},
+        {"id":"d","type":"drum","params":{}},{"id":"k","type":"drum_synth","params":{}},
+        {"id":"c","type":"chord","params":{"symbol":"C"}},
+        {"id":"w","type":"pattern","params":{"pattern":"x","step":"1/1"}},
+        {"id":"h","type":"play_chords","params":{}},{"id":"y","type":"poly_synth","params":{}}],
+      "wires":[{"from":{"node":"p","port":"rhythm"},"to":{"node":"d","port":"rhythm"}},
+        {"from":{"node":"d","port":"notes"},"to":{"node":"k","port":"notes"}},
+        {"from":{"node":"c","port":"chord"},"to":{"node":"h","port":"chords"}},
+        {"from":{"node":"w","port":"rhythm"},"to":{"node":"h","port":"rhythm"}},
+        {"from":{"node":"h","port":"notes"},"to":{"node":"y","port":"notes"}}]}"#;
+
+    /// Note-ons sent since the last call: (time due, whether for the drums).
+    fn note_ons(e: &mut Engine) -> Vec<(f64, bool)> {
+        let drums = crate::graph::module_id("k");
+        e.take_audio()
+            .into_iter()
+            .filter_map(|m| match m {
+                AudioMsg::Events(events) => Some(events),
+                _ => None,
+            })
+            .flatten()
+            .filter(|t| matches!(t.event, NoteEvent::On { .. }))
+            .map(|t| (t.at, t.module == drums))
+            .collect()
+    }
+
+    #[test]
+    fn a_stall_drops_missed_notes_and_brings_long_ones_back() {
+        let doc = crate::api::parse_graph(&Json::parse(HITS_AND_PAD).unwrap()).unwrap();
+        // At 120 bpm bars start at 0.05, 2.05, 4.05... and beats every half second.
+        let stalled = |until: f64| {
+            let mut e = Engine::new();
+            let report = e.set_graph(&doc);
+            assert!(report.issues.is_empty(), "{:?}", report.issues);
+            e.set_bpm(0.0, 120.0);
+            e.play(0.0, 1);
+            run(&mut e, 1.8);
+            note_ons(&mut e);
+            e.poll(until);
+            let ons = note_ons(&mut e);
+            (e, ons)
+        };
+        // Back at 3.2 s: the hits at 2.05, 2.55 and 3.05 are gone; the chord that began
+        // at 2.05 sounds until about 4 s, so it joins in.
+        let (mut e, ons) = stalled(3.2);
+        assert!(ons.iter().all(|&(_, drums)| !drums), "{ons:?}");
+        assert_eq!(ons.len(), 3, "{ons:?}");
+        assert!(ons.iter().all(|&(at, _)| (at - 2.05).abs() < 0.01));
+        // Everything after is on time.
+        e.poll(3.5);
+        let next = note_ons(&mut e);
+        assert_eq!(next.len(), 1, "{next:?}");
+        assert!((next[0].0 - 3.55).abs() < 1e-6 && next[0].1);
+        // Back just before the bar line: too little is left of the chord.
+        let (_, ons) = stalled(3.85);
+        assert!(ons.is_empty(), "{ons:?}");
+        // A little late still plays everything.
+        let (_, ons) = stalled(2.09);
+        assert_eq!(ons.len(), 4, "{ons:?}");
     }
 
     #[test]
