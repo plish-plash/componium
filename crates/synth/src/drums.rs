@@ -1,6 +1,6 @@
 //! A synthesized drum kit on General MIDI drum keys. No samples needed.
 
-use crate::dsp::{pan, Decay, FilterMode, Noise, Svf, TAU};
+use crate::dsp::{is_silent, pan, Decay, FilterMode, Gain, Noise, Svf, TAU};
 use crate::NoteEvent;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -262,6 +262,7 @@ impl Shaker {
 pub struct DrumKit {
     pub params: DrumParams,
     sr: f32,
+    gain: Gain,
     noise: Noise,
     kick: Membrane,
     toms: [Membrane; 3],
@@ -284,6 +285,7 @@ impl DrumKit {
         DrumKit {
             params,
             sr,
+            gain: Gain::new(params.level, sr),
             noise: Noise::seeded(0x9e37_79b9),
             silent: true,
             kick: Membrane::default(),
@@ -301,6 +303,7 @@ impl DrumKit {
     }
 
     pub fn set_params(&mut self, params: DrumParams) {
+        self.gain.set(params.level);
         self.params = params;
     }
 
@@ -399,10 +402,10 @@ impl DrumKit {
         if self.silent {
             left.fill(0.0);
             right.fill(0.0);
+            self.gain.set_quiet(true);
             return;
         }
         let sr = self.sr;
-        let g = self.params.level;
         let tune = (self.params.tune / 12.0).exp2();
         // Fixed stereo placement, like a drummer's view of the kit.
         let (hl, hr) = pan(0.3);
@@ -426,26 +429,25 @@ impl DrumKit {
             let crash = self.crash.next(n, sr) * 0.35;
             let ride = self.ride.next(n, sr) * 0.3;
             let shaker = self.shaker.next(n, sr) * 0.35;
-            *l = g
-                * (centre * 0.707
-                    + hats * hl
-                    + t0 * t0l
-                    + t1 * t1l
-                    + t2 * t2l
-                    + crash * cl
-                    + ride * rl
-                    + shaker * sl);
-            *r = g
-                * (centre * 0.707
-                    + hats * hr
-                    + t0 * t0r
-                    + t1 * t1r
-                    + t2 * t2r
-                    + crash * cr
-                    + ride * rr
-                    + shaker * sr_);
+            *l = centre * 0.707
+                + hats * hl
+                + t0 * t0l
+                + t1 * t1l
+                + t2 * t2l
+                + crash * cl
+                + ride * rl
+                + shaker * sl;
+            *r = centre * 0.707
+                + hats * hr
+                + t0 * t0r
+                + t1 * t1r
+                + t2 * t2r
+                + crash * cr
+                + ride * rr
+                + shaker * sr_;
         }
-        self.silent = left.iter().chain(right.iter()).all(|x| *x == 0.0);
+        self.gain.apply_stereo(left, right);
+        self.silent = is_silent(left) && is_silent(right);
     }
 }
 

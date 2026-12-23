@@ -11,7 +11,7 @@
 //! The voice is monophonic, like the instrument: the newest note wins, and with Legato on
 //! overlapping notes slide into each other without a new attack.
 
-use crate::dsp::{time_coef, Noise, Svf, TAU};
+use crate::dsp::{time_coef, Gain, Noise, Svf, TAU};
 use crate::expression::ShapeClock;
 use crate::{NoteEvent, PitchShape};
 
@@ -92,6 +92,7 @@ impl Default for WindParams {
 pub struct WindSynth {
     pub params: WindParams,
     sr: f32,
+    gain: Gain,
     /// Held notes, most recent last: (id, freq, velocity, shape).
     held: Vec<(u64, f32, u8, PitchShape)>,
     /// The note sounding (or releasing), if any.
@@ -153,6 +154,7 @@ impl WindSynth {
         let mut s = WindSynth {
             params,
             sr,
+            gain: Gain::new(params.level, sr),
             held: Vec::with_capacity(16),
             id: 0,
             active: false,
@@ -195,6 +197,7 @@ impl WindSynth {
     }
 
     pub fn set_params(&mut self, params: WindParams) {
+        self.gain.set(params.level);
         self.params = params;
         self.attack_coef = time_coef(params.attack.max(0.002) / 3.0, self.sr);
         self.release_coef = time_coef(params.release.max(0.005) / 4.0, self.sr);
@@ -353,6 +356,7 @@ impl WindSynth {
     pub fn render(&mut self, out: &mut [f32]) {
         out.fill(0.0);
         if !self.active {
+            self.gain.set_quiet(true);
             return;
         }
         let p = self.params;
@@ -454,10 +458,7 @@ impl WindSynth {
             self.bore.fill(0.0);
             self.bore_lp = 0.0;
         }
-        let gain = p.level;
-        for s in out.iter_mut() {
-            *s *= gain;
-        }
+        self.gain.apply(out);
     }
 
     pub fn current_freq(&self) -> f32 {

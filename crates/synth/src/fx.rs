@@ -1,6 +1,6 @@
 //! Stereo effects and the mixer. All process in place.
 
-use crate::dsp::{flush, pan, FilterMode, Smooth, Svf, TAU};
+use crate::dsp::{flush, is_silent, pan, FilterMode, Gain, Smooth, Svf, TAU};
 
 /// A delay line with linear-interpolated reads.
 #[derive(Clone)]
@@ -70,6 +70,7 @@ pub struct Delay {
     left: DelayLine,
     right: DelayLine,
     time: Smooth,
+    mix: Gain,
     tone_l: Svf,
     tone_r: Svf,
 }
@@ -85,6 +86,7 @@ impl Delay {
             left: DelayLine::new(len),
             right: DelayLine::new(len),
             time: Smooth::new(0.0, 0.08, sr),
+            mix: Gain::new(params.mix, sr),
             tone_l: Svf::default(),
             tone_r: Svf::default(),
         };
@@ -94,6 +96,7 @@ impl Delay {
 
     pub fn set_params(&mut self, params: DelayParams) {
         self.params = params;
+        self.mix.set(params.mix);
         self.tone_l.set(params.tone, 0.0, self.sr);
         self.tone_r.set(params.tone, 0.0, self.sr);
     }
@@ -124,9 +127,11 @@ impl Delay {
                 self.right
                     .write(in_r + self.tone_r.process(dr, FilterMode::Low) * fb);
             }
-            *xl = in_l + dl * p.mix;
-            *xr = in_r + dr * p.mix;
+            let mix = self.mix.next();
+            *xl = in_l + dl * mix;
+            *xr = in_r + dr * mix;
         }
+        self.mix.set_quiet(is_silent(l) && is_silent(r));
     }
 
     pub fn clear(&mut self) {
@@ -200,6 +205,8 @@ const SPREAD: usize = 23;
 
 pub struct Reverb {
     pub params: ReverbParams,
+    mix: Gain,
+    width: Gain,
     combs: [Vec<Comb>; 2],
     allpasses: [Vec<Allpass>; 2],
 }
@@ -229,6 +236,8 @@ impl Reverb {
         let (cr, ar) = make(SPREAD);
         Reverb {
             params,
+            mix: Gain::new(params.mix, sr),
+            width: Gain::new(params.width, sr),
             combs: [cl, cr],
             allpasses: [al, ar],
         }
@@ -236,16 +245,14 @@ impl Reverb {
 
     pub fn set_params(&mut self, params: ReverbParams) {
         self.params = params;
+        self.mix.set(params.mix);
+        self.width.set(params.width);
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
         let p = self.params;
         let feedback = 0.7 + p.size.clamp(0.0, 1.0) * 0.28;
         let damp = p.damping.clamp(0.0, 1.0) * 0.4;
-        let wet1 = p.mix * (p.width / 2.0 + 0.5) * 3.0;
-        let wet2 = p.mix * ((1.0 - p.width) / 2.0) * 3.0;
-        // At 100% the output is all reverb, for use on a send.
-        let dry = 1.0 - p.mix;
         for (xl, xr) in l.iter_mut().zip(r.iter_mut()) {
             let input = (*xl + *xr) * 0.015;
             let mut out = [0.0f32; 2];
@@ -262,10 +269,18 @@ impl Reverb {
                 }
                 *o = acc;
             }
+            let (mix, width) = (self.mix.next(), self.width.next());
+            let wet1 = mix * (width / 2.0 + 0.5) * 3.0;
+            let wet2 = mix * ((1.0 - width) / 2.0) * 3.0;
+            // At 100% the output is all reverb, for use on a send.
+            let dry = 1.0 - mix;
             let (dl, dr) = (*xl, *xr);
             *xl = dl * dry + out[0] * wet1 + out[1] * wet2;
             *xr = dr * dry + out[1] * wet1 + out[0] * wet2;
         }
+        let quiet = is_silent(l) && is_silent(r);
+        self.mix.set_quiet(quiet);
+        self.width.set_quiet(quiet);
     }
 }
 
@@ -296,6 +311,7 @@ pub struct Chorus {
     left: DelayLine,
     right: DelayLine,
     phase: f32,
+    mix: Gain,
 }
 
 impl Chorus {
@@ -307,11 +323,13 @@ impl Chorus {
             left: DelayLine::new(len),
             right: DelayLine::new(len),
             phase: 0.0,
+            mix: Gain::new(params.mix, sr),
         }
     }
 
     pub fn set_params(&mut self, params: ChorusParams) {
         self.params = params;
+        self.mix.set(params.mix);
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
@@ -327,9 +345,11 @@ impl Chorus {
             self.right.write(*xr);
             let wl = self.left.read(dl);
             let wr = self.right.read(dr);
-            *xl = *xl * (1.0 - p.mix * 0.5) + wl * p.mix;
-            *xr = *xr * (1.0 - p.mix * 0.5) + wr * p.mix;
+            let mix = self.mix.next();
+            *xl = *xl * (1.0 - mix * 0.5) + wl * mix;
+            *xr = *xr * (1.0 - mix * 0.5) + wr * mix;
         }
+        self.mix.set_quiet(is_silent(l) && is_silent(r));
     }
 }
 
@@ -413,12 +433,37 @@ impl Default for DriveParams {
     }
 }
 
-pub fn drive(l: &mut [f32], r: &mut [f32], p: DriveParams) {
-    let gain = 1.0 + p.amount.clamp(0.0, 1.0) * 24.0;
-    let makeup = 1.0 / gain.sqrt();
-    for x in l.iter_mut().chain(r.iter_mut()) {
-        let wet = (*x * gain).tanh() * makeup;
-        *x = *x * (1.0 - p.mix) + wet * p.mix;
+pub struct Drive {
+    amount: Gain,
+    mix: Gain,
+}
+
+impl Drive {
+    pub fn new(params: DriveParams, sr: f32) -> Self {
+        Drive {
+            amount: Gain::new(params.amount.clamp(0.0, 1.0), sr),
+            mix: Gain::new(params.mix, sr),
+        }
+    }
+
+    pub fn set_params(&mut self, params: DriveParams) {
+        self.amount.set(params.amount.clamp(0.0, 1.0));
+        self.mix.set(params.mix);
+    }
+
+    pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
+        let quiet = is_silent(l) && is_silent(r);
+        self.amount.set_quiet(quiet);
+        self.mix.set_quiet(quiet);
+        for (l, r) in l.iter_mut().zip(r.iter_mut()) {
+            let gain = 1.0 + self.amount.next() * 24.0;
+            let makeup = 1.0 / gain.sqrt();
+            let mix = self.mix.next();
+            for x in [l, r] {
+                let wet = (*x * gain).tanh() * makeup;
+                *x = *x * (1.0 - mix) + wet * mix;
+            }
+        }
     }
 }
 
@@ -447,31 +492,96 @@ impl Default for ChannelParams {
     }
 }
 
-/// Applies a channel's level and pan to a stereo signal and adds it to the output.
-pub fn mix_into(
-    out_l: &mut [f32],
-    out_r: &mut [f32],
-    in_l: &[f32],
-    in_r: &[f32],
-    ch: ChannelParams,
-) {
-    let (gl, gr) = pan(ch.pan);
-    // Equal-power pan is -3 dB in the centre; compensate so centre is unity.
-    let (gl, gr) = (
-        gl * ch.level * std::f32::consts::SQRT_2,
-        gr * ch.level * std::f32::consts::SQRT_2,
-    );
-    if ch.pan.abs() < 1e-3 {
-        for i in 0..out_l.len() {
-            out_l[i] += in_l[i] * ch.level;
-            out_r[i] += in_r[i] * ch.level;
+impl ChannelParams {
+    /// The gains of the left and right sides.
+    fn gains(&self) -> (f32, f32) {
+        if self.pan.abs() < 1e-3 {
+            return (self.level, self.level);
         }
-        return;
+        // A balance control: each side keeps its own signal. Equal-power pan is -3 dB in
+        // the centre; compensate so centre is unity.
+        let (gl, gr) = pan(self.pan);
+        let side = |g: f32| (g * self.level * std::f32::consts::SQRT_2).min(self.level);
+        (side(gl), side(gr))
     }
-    for i in 0..out_l.len() {
-        // A balance control: each side keeps its own signal.
-        out_l[i] += in_l[i] * gl.min(ch.level);
-        out_r[i] += in_r[i] * gr.min(ch.level);
+}
+
+#[derive(Clone, Copy)]
+struct Channel {
+    left: Gain,
+    right: Gain,
+    send: Gain,
+}
+
+/// Mixes stereo inputs, each with a level, a pan and a send.
+pub struct Mixer {
+    channels: [Channel; MIXER_CHANNELS],
+}
+
+impl Mixer {
+    pub fn new(params: &[ChannelParams; MIXER_CHANNELS], sr: f32) -> Self {
+        Mixer {
+            channels: params.map(|p| {
+                let (l, r) = p.gains();
+                Channel {
+                    left: Gain::new(l, sr),
+                    right: Gain::new(r, sr),
+                    send: Gain::new(p.send, sr),
+                }
+            }),
+        }
+    }
+
+    pub fn set_params(&mut self, params: &[ChannelParams; MIXER_CHANNELS]) {
+        for (ch, p) in self.channels.iter_mut().zip(params) {
+            let (l, r) = p.gains();
+            ch.left.set(l);
+            ch.right.set(r);
+            ch.send.set(p.send);
+        }
+    }
+
+    /// Adds input `k` to the mix, and to the send output after its level and pan.
+    pub fn add(
+        &mut self,
+        k: usize,
+        input: (&[f32], &[f32]),
+        mix: (&mut [f32], &mut [f32]),
+        send: (&mut [f32], &mut [f32]),
+    ) {
+        let ch = &mut self.channels[k];
+        let quiet = is_silent(input.0) && is_silent(input.1);
+        for g in [&mut ch.left, &mut ch.right, &mut ch.send] {
+            g.set_quiet(quiet);
+        }
+        let n = input.0.len();
+        let (left, right) = (&input.0[..n], &input.1[..n]);
+        let (mix_l, mix_r) = (&mut mix.0[..n], &mut mix.1[..n]);
+        let (send_l, send_r) = (&mut send.0[..n], &mut send.1[..n]);
+        if let (Some(gl), Some(gr), Some(gs)) =
+            (ch.left.settled(), ch.right.settled(), ch.send.settled())
+        {
+            for i in 0..n {
+                mix_l[i] += left[i] * gl;
+                mix_r[i] += right[i] * gr;
+            }
+            if gs > 0.0 {
+                let (gl, gr) = (gl * gs, gr * gs);
+                for i in 0..n {
+                    send_l[i] += left[i] * gl;
+                    send_r[i] += right[i] * gr;
+                }
+            }
+            return;
+        }
+        for i in 0..n {
+            let (l, r) = (left[i] * ch.left.next(), right[i] * ch.right.next());
+            let gs = ch.send.next();
+            mix_l[i] += l;
+            mix_r[i] += r;
+            send_l[i] += l * gs;
+            send_r[i] += r * gs;
+        }
     }
 }
 
@@ -536,46 +646,54 @@ mod tests {
         let mut l: Vec<f32> = (0..4800).map(|i| (i as f32 * 0.05).sin() * 0.5).collect();
         let mut r = l.clone();
         c.process(&mut l, &mut r);
-        drive(
-            &mut l,
-            &mut r,
-            DriveParams {
-                amount: 1.0,
-                mix: 1.0,
-            },
-        );
+        let hard = DriveParams {
+            amount: 1.0,
+            mix: 1.0,
+        };
+        Drive::new(hard, SR).process(&mut l, &mut r);
         assert!(l.iter().chain(&r).all(|x| x.is_finite() && x.abs() < 1.5));
+    }
+
+    /// A mixer with only its first channel set, at `params`.
+    fn mixer(params: ChannelParams) -> [ChannelParams; MIXER_CHANNELS] {
+        let mut all = [ChannelParams::default(); MIXER_CHANNELS];
+        all[0] = params;
+        all
+    }
+
+    /// The mix and the send for a constant input of 1.
+    fn mix_ones(m: &mut Mixer, n: usize) -> [Vec<f32>; 4] {
+        let ones = vec![1.0; n];
+        let mut out = [(); 4].map(|_| vec![0.0f32; n]);
+        let [l, r, sl, sr] = &mut out;
+        m.add(0, (&ones, &ones), (l, r), (sl, sr));
+        out
     }
 
     #[test]
     fn centred_channel_is_unity() {
-        let mut ol = vec![0.0; 4];
-        let mut or = vec![0.0; 4];
-        mix_into(
-            &mut ol,
-            &mut or,
-            &[1.0; 4],
-            &[1.0; 4],
-            ChannelParams {
-                level: 0.5,
+        let channel = |level, pan, send| mixer(ChannelParams { level, pan, send });
+        let [l, r, send, _] = mix_ones(&mut Mixer::new(&channel(0.5, 0.0, 0.0), SR), 4);
+        assert_eq!((l[3], r[3], send[3]), (0.5, 0.5, 0.0));
+        let [l, r, ..] = mix_ones(&mut Mixer::new(&channel(1.0, -1.0, 0.0), SR), 4);
+        assert!(r[0].abs() < 1e-6 && (l[0] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn mixer_changes_glide() {
+        let channel = |level, send| {
+            mixer(ChannelParams {
+                level,
                 pan: 0.0,
-                send: 0.0,
-            },
-        );
-        assert_eq!(ol, vec![0.5; 4]);
-        let mut ol = vec![0.0; 4];
-        let mut or = vec![0.0; 4];
-        mix_into(
-            &mut ol,
-            &mut or,
-            &[1.0; 4],
-            &[1.0; 4],
-            ChannelParams {
-                level: 1.0,
-                pan: -1.0,
-                send: 0.0,
-            },
-        );
-        assert!(or[0].abs() < 1e-6 && (ol[0] - 1.0).abs() < 1e-6);
+                send,
+            })
+        };
+        let mut m = Mixer::new(&channel(1.0, 0.0), SR);
+        mix_ones(&mut m, 64);
+        m.set_params(&channel(0.5, 1.0));
+        let [l, _, send, _] = mix_ones(&mut m, 4800);
+        assert!(l[0] > 0.99 && send[0] < 0.01, "{} {}", l[0], send[0]);
+        assert!(l.windows(2).all(|w| (w[1] - w[0]).abs() < 0.003));
+        assert_eq!((l[4799], send[4799]), (0.5, 0.5));
     }
 }

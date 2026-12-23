@@ -6,7 +6,7 @@
 //! period. Decay is set as a T60 per note, so every register rings about as long as the
 //! setting says.
 
-use crate::dsp::{Noise, Svf, TAU};
+use crate::dsp::{Gain, Noise, Svf, TAU};
 use crate::expression::ShapeClock;
 use crate::{NoteEvent, Start};
 
@@ -301,6 +301,7 @@ pub const STRING_VOICES: usize = 16;
 pub struct StringSynth {
     pub params: StringParams,
     sr: f32,
+    gain: Gain,
     voices: Vec<Voice>,
     age: u64,
     /// Room to build a pluck's burst without allocating on the audio thread.
@@ -318,6 +319,7 @@ impl StringSynth {
         let mut s = StringSynth {
             params,
             sr,
+            gain: Gain::new(params.level, sr),
             voices,
             age: 0,
             scratch: vec![0.0; 2 * LINE],
@@ -329,6 +331,7 @@ impl StringSynth {
     }
 
     pub fn set_params(&mut self, params: StringParams) {
+        self.gain.set(params.level);
         let modes = params.body.modes();
         if modes != self.modes {
             if let Some(m) = modes {
@@ -422,9 +425,7 @@ impl StringSynth {
                 *s = x * (1.0 - 0.5 * mix) + b * 0.6 * mix;
             }
         }
-        for s in out.iter_mut() {
-            *s *= p.level;
-        }
+        self.gain.apply(out);
     }
 }
 

@@ -9,7 +9,7 @@
 //! the kettle pulls them nearly into a harmonic series and the second mode is the pitch.
 //! A hard hit stretches the head, so the pitch starts high and falls as it rings.
 
-use crate::dsp::{time_coef, Noise, Svf, TAU};
+use crate::dsp::{time_coef, Gain, Noise, Svf, TAU};
 use crate::expression::ShapeClock;
 use crate::{NoteEvent, Start};
 
@@ -314,6 +314,7 @@ pub const MEMBRANE_VOICES: usize = 16;
 pub struct MembraneSynth {
     pub params: MembraneParams,
     sr: f32,
+    gain: Gain,
     voices: Vec<Voice>,
     age: u64,
 }
@@ -329,6 +330,7 @@ impl MembraneSynth {
         MembraneSynth {
             params,
             sr,
+            gain: Gain::new(params.level, sr),
             voices,
             age: 0,
         }
@@ -336,6 +338,7 @@ impl MembraneSynth {
 
     /// New settings apply from the next stroke.
     pub fn set_params(&mut self, params: MembraneParams) {
+        self.gain.set(params.level);
         self.params = params;
     }
 
@@ -410,10 +413,7 @@ impl MembraneSynth {
         for v in self.voices.iter_mut() {
             v.render_add(out, self.sr);
         }
-        let level = self.params.level;
-        for s in out.iter_mut() {
-            *s *= level;
-        }
+        self.gain.apply(out);
     }
 }
 

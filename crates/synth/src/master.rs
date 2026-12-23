@@ -1,7 +1,7 @@
 //! Tools for the end of the mix: a three-band EQ, a compressor and a lookahead limiter.
 //! All are stereo; the compressor and limiter link both channels so the image stays put.
 
-use crate::dsp::{flush, time_coef, Biquad, BiquadShape};
+use crate::dsp::{flush, time_coef, Biquad, BiquadShape, Gain};
 
 // ---- EQ ----------------------------------------------------------------------------
 
@@ -122,6 +122,7 @@ pub struct Compressor {
     env: f32,
     attack: f32,
     release: f32,
+    makeup: Gain,
 }
 
 impl Compressor {
@@ -132,6 +133,7 @@ impl Compressor {
             env: 0.0,
             attack: 0.0,
             release: 0.0,
+            makeup: Gain::new(1.0, sr),
         };
         c.set_params(params);
         c
@@ -141,6 +143,7 @@ impl Compressor {
         self.params = p;
         self.attack = time_coef(p.attack.max(1e-4), self.sr);
         self.release = time_coef(p.release.max(1e-3), self.sr);
+        self.makeup.set(10f32.powf(p.makeup / 20.0));
     }
 
     /// Gain change in dB for an input level in dB (the static curve).
@@ -163,7 +166,6 @@ impl Compressor {
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
-        let makeup = 10f32.powf(self.params.makeup / 20.0);
         for (xl, xr) in l.iter_mut().zip(r.iter_mut()) {
             let peak = xl.abs().max(xr.abs()).max(1e-6);
             let target = self.curve(20.0 * peak.log10());
@@ -173,10 +175,11 @@ impl Compressor {
                 self.release
             };
             self.env = target + flush((self.env - target) * coef);
-            let g = 10f32.powf(self.env / 20.0) * makeup;
+            let g = 10f32.powf(self.env / 20.0);
             *xl *= g;
             *xr *= g;
         }
+        self.makeup.apply_stereo(l, r);
     }
 }
 
@@ -228,6 +231,7 @@ pub struct Limiter {
     sum: f64,
     envelope: f32,
     release: f32,
+    gain: Gain,
 }
 
 impl Limiter {
@@ -248,6 +252,7 @@ impl Limiter {
             sum: len as f64,
             envelope: 1.0,
             release: 0.0,
+            gain: Gain::new(1.0, sr),
         };
         lim.set_params(params);
         lim
@@ -256,6 +261,7 @@ impl Limiter {
     pub fn set_params(&mut self, p: LimiterParams) {
         self.params = p;
         self.release = time_coef(p.release.max(0.001), self.sr);
+        self.gain.set(10f32.powf(p.gain / 20.0));
     }
 
     /// Latency in samples.
@@ -287,11 +293,11 @@ impl Limiter {
     }
 
     pub fn process(&mut self, l: &mut [f32], r: &mut [f32]) {
-        let gain = 10f32.powf(self.params.gain / 20.0);
+        self.gain.apply_stereo(l, r);
         let ceiling = 10f32.powf(self.params.ceiling.min(0.0) / 20.0);
         let len = self.len;
         for (xl, xr) in l.iter_mut().zip(r.iter_mut()) {
-            let (il, ir) = (*xl * gain, *xr * gain);
+            let (il, ir) = (*xl, *xr);
             let peak = il.abs().max(ir.abs());
             let needed = if peak > ceiling { ceiling / peak } else { 1.0 };
             self.envelope = (1.0 - (1.0 - self.envelope) * self.release).min(needed);

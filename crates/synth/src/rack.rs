@@ -14,9 +14,10 @@ use std::time::{Duration, Instant};
 
 use crate::channel::{Link, Ready, Used};
 use crate::drums::{DrumKit, DrumParams};
+use crate::dsp::Gain;
 use crate::fx::{
-    self, ChannelParams, Chorus, ChorusParams, Delay, DelayParams, DriveParams, FilterFx,
-    FilterParams, Reverb, ReverbParams, MIXER_CHANNELS,
+    ChannelParams, Chorus, ChorusParams, Delay, DelayParams, Drive, DriveParams, FilterFx,
+    FilterParams, Mixer, Reverb, ReverbParams, MIXER_CHANNELS,
 };
 use crate::mallet::{MalletParams, MalletSynth};
 use crate::master::{Compressor, CompressorParams, Eq, EqParams, Limiter, LimiterParams};
@@ -141,16 +142,16 @@ enum Proc {
     Mallet(Box<MalletSynth>),
     Wind(Box<WindSynth>),
     Membrane(Box<MembraneSynth>),
-    Mixer([ChannelParams; MIXER_CHANNELS]),
+    Mixer(Box<Mixer>),
     Filter(Box<FilterFx>),
     Delay(Box<Delay>),
     Reverb(Box<Reverb>),
     Chorus(Box<Chorus>),
-    Drive(DriveParams),
+    Drive(Box<Drive>),
     Eq(Box<Eq>),
     Compressor(Box<Compressor>),
     Limiter(Box<Limiter>),
-    Output(f32),
+    Output(Gain),
     /// To be taken from the rack this one replaces.
     Missing,
 }
@@ -165,16 +166,16 @@ impl Proc {
             ModuleKind::Mallet(p) => Proc::Mallet(Box::new(MalletSynth::new(*p, sr))),
             ModuleKind::Wind(p) => Proc::Wind(Box::new(WindSynth::new(*p, sr))),
             ModuleKind::Membrane(p) => Proc::Membrane(Box::new(MembraneSynth::new(*p, sr))),
-            ModuleKind::Mixer(c) => Proc::Mixer(*c),
+            ModuleKind::Mixer(c) => Proc::Mixer(Box::new(Mixer::new(c, sr))),
             ModuleKind::Filter(p) => Proc::Filter(Box::new(FilterFx::new(*p, sr))),
             ModuleKind::Delay(p) => Proc::Delay(Box::new(Delay::new(*p, sr))),
             ModuleKind::Reverb(p) => Proc::Reverb(Box::new(Reverb::new(*p, sr))),
             ModuleKind::Chorus(p) => Proc::Chorus(Box::new(Chorus::new(*p, sr))),
-            ModuleKind::Drive(p) => Proc::Drive(*p),
+            ModuleKind::Drive(p) => Proc::Drive(Box::new(Drive::new(*p, sr))),
             ModuleKind::Eq(p) => Proc::Eq(Box::new(Eq::new(*p, sr))),
             ModuleKind::Compressor(p) => Proc::Compressor(Box::new(Compressor::new(*p, sr))),
             ModuleKind::Limiter(p) => Proc::Limiter(Box::new(Limiter::new(*p, sr))),
-            ModuleKind::Output { level } => Proc::Output(*level),
+            ModuleKind::Output { level } => Proc::Output(Gain::new(*level, sr)),
         }
     }
 
@@ -187,16 +188,16 @@ impl Proc {
             (Proc::Mallet(s), ModuleKind::Mallet(p)) => s.set_params(*p),
             (Proc::Wind(s), ModuleKind::Wind(p)) => s.set_params(*p),
             (Proc::Membrane(s), ModuleKind::Membrane(p)) => s.set_params(*p),
-            (Proc::Mixer(c), ModuleKind::Mixer(n)) => *c = *n,
+            (Proc::Mixer(m), ModuleKind::Mixer(c)) => m.set_params(c),
             (Proc::Filter(f), ModuleKind::Filter(p)) => f.set_params(*p),
             (Proc::Delay(d), ModuleKind::Delay(p)) => d.set_params(*p),
             (Proc::Reverb(r), ModuleKind::Reverb(p)) => r.set_params(*p),
             (Proc::Chorus(c), ModuleKind::Chorus(p)) => c.set_params(*p),
-            (Proc::Drive(d), ModuleKind::Drive(p)) => *d = *p,
+            (Proc::Drive(d), ModuleKind::Drive(p)) => d.set_params(*p),
             (Proc::Eq(e), ModuleKind::Eq(p)) => e.set_params(*p),
             (Proc::Compressor(c), ModuleKind::Compressor(p)) => c.set_params(*p),
             (Proc::Limiter(l), ModuleKind::Limiter(p)) => l.set_params(*p),
-            (Proc::Output(l), ModuleKind::Output { level }) => *l = *level,
+            (Proc::Output(g), ModuleKind::Output { level }) => g.set(*level),
             _ => {}
         }
     }
@@ -595,7 +596,7 @@ impl Rack {
             let mut bufs = std::mem::take(&mut self.live.bufs[i]);
             let slot = &mut self.live.slots[i];
             let input = |(src, out): (usize, usize)| &self.live.bufs[src][out];
-            if let Proc::Mixer(channels) = &slot.proc {
+            if let Proc::Mixer(mixer) = &mut slot.proc {
                 let (main, rest) = bufs.split_at_mut(1);
                 let (main, send) = (&mut main[0], &mut rest[0]);
                 for b in [&mut *main, &mut *send] {
@@ -605,17 +606,12 @@ impl Rack {
                 for (k, src) in slot.inputs.iter().enumerate().take(MIXER_CHANNELS) {
                     let Some(src) = *src else { continue };
                     let b = input(src);
-                    let ch = channels[k];
-                    let (ml, mr) = (&mut main.l[..n], &mut main.r[..n]);
-                    fx::mix_into(ml, mr, &b.l[..n], &b.r[..n], ch);
-                    if ch.send > 0.0 {
-                        let to_send = ChannelParams {
-                            level: ch.level * ch.send,
-                            ..ch
-                        };
-                        let (sl, sr) = (&mut send.l[..n], &mut send.r[..n]);
-                        fx::mix_into(sl, sr, &b.l[..n], &b.r[..n], to_send);
-                    }
+                    mixer.add(
+                        k,
+                        (&b.l[..n], &b.r[..n]),
+                        (&mut main.l[..n], &mut main.r[..n]),
+                        (&mut send.l[..n], &mut send.r[..n]),
+                    );
                 }
                 self.live.bufs[i] = bufs;
                 self.record(i, started);
@@ -670,15 +666,11 @@ impl Rack {
                         Proc::Delay(d) => d.process(l, r, self.bpm),
                         Proc::Reverb(rv) => rv.process(l, r),
                         Proc::Chorus(c) => c.process(l, r),
-                        Proc::Drive(p) => fx::drive(l, r, *p),
+                        Proc::Drive(d) => d.process(l, r),
                         Proc::Eq(e) => e.process(l, r),
                         Proc::Compressor(c) => c.process(l, r),
                         Proc::Limiter(lim) => lim.process(l, r),
-                        Proc::Output(level) => {
-                            for x in l.iter_mut().chain(r.iter_mut()) {
-                                *x *= *level;
-                            }
-                        }
+                        Proc::Output(gain) => gain.apply_stereo(l, r),
                         _ => {}
                     }
                 }
@@ -817,9 +809,10 @@ mod tests {
         rack.handle(AudioMsg::Set(vec![quiet(0.1)]));
         let mut out = vec![0.0; 2 * 9600];
         rack.render(0.0, &mut out);
-        // Sound before 0.1 s, silence after.
+        // Sound before 0.1 s, then a quick fade to silence.
         assert!(out[..2 * 4000].iter().any(|x| x.abs() > 1e-3));
-        assert!(out[2 * 4900..].iter().all(|x| *x == 0.0));
+        assert!(out[2 * 6100..].iter().all(|x| x.abs() < 0.005));
+        assert!(out[2 * 8000..].iter().all(|x| *x == 0.0));
         // A set for a module of another kind is ignored; Stop drops pending sets.
         rack.handle(AudioMsg::Set(vec![
             TimedSet {
@@ -853,7 +846,8 @@ mod tests {
         rack.render(4096.0 / SR as f64, &mut out[2 * 4096..]);
         assert_eq!(rack.bpm, 90.0);
         assert!(out[2 * 4600..2 * 4730].iter().any(|x| x.abs() > 1e-3));
-        assert!(out[2 * 4900..].iter().all(|x| *x == 0.0));
+        assert!(out[2 * 6100..].iter().all(|x| x.abs() < 0.005));
+        assert!(out[2 * 8000..].iter().all(|x| *x == 0.0));
         // Stop makes the changes still to come.
         rack.handle(level(9.0, 1.0));
         rack.handle(AudioMsg::Tempo { at: 9.0, bpm: 60.0 });

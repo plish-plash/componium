@@ -1,6 +1,6 @@
 //! Subtractive synthesizers: a 16-voice poly synth and a mono synth with glide.
 
-use crate::dsp::{Adsr, FilterMode, Osc, Svf, Wave};
+use crate::dsp::{Adsr, FilterMode, Gain, Osc, Svf, Wave};
 use crate::expression::{PitchShape, ShapeClock};
 use crate::{NoteEvent, Start};
 
@@ -169,6 +169,7 @@ pub struct PolySynth {
     sr: f32,
     voices: [Voice; POLY_VOICES],
     age: u64,
+    gain: Gain,
 }
 
 impl PolySynth {
@@ -178,11 +179,13 @@ impl PolySynth {
             sr,
             voices: [Voice::default(); POLY_VOICES],
             age: 0,
+            gain: Gain::new(params.level * 0.5, sr),
         }
     }
 
     pub fn set_params(&mut self, params: SynthParams) {
         self.params = params;
+        self.gain.set(params.level * 0.5);
         for v in self.voices.iter_mut() {
             // Keep each voice's current stage; just update its times and levels.
             let level = v.amp.level;
@@ -263,10 +266,7 @@ impl PolySynth {
         for v in self.voices.iter_mut() {
             v.render_add(&p, self.sr, out);
         }
-        let gain = p.level * 0.5;
-        for s in out.iter_mut() {
-            *s *= gain;
-        }
+        self.gain.apply(out);
     }
 }
 
@@ -296,6 +296,7 @@ pub struct MonoSynth {
     voice: Voice,
     /// Held notes, most recent last: (id, freq, velocity).
     held: Vec<(u64, f32, u8, PitchShape)>,
+    gain: Gain,
 }
 
 impl MonoSynth {
@@ -306,12 +307,14 @@ impl MonoSynth {
             sr,
             voice: Voice::default(),
             held: Vec::with_capacity(16),
+            gain: Gain::new(params.level * 0.6, sr),
         }
     }
 
     pub fn set_params(&mut self, params: SynthParams, mono: MonoParams) {
         self.params = params;
         self.mono = mono;
+        self.gain.set(params.level * 0.6);
         let (a, f) = (self.voice.amp.level, self.voice.fenv.level);
         self.voice.configure(&params, self.sr);
         self.voice.amp.level = a;
@@ -380,10 +383,7 @@ impl MonoSynth {
         out.fill(0.0);
         let p = self.params;
         self.voice.render_add(&p, self.sr, out);
-        let gain = p.level * 0.6;
-        for s in out.iter_mut() {
-            *s *= gain;
-        }
+        self.gain.apply(out);
     }
 
     pub fn current_freq(&self) -> f32 {

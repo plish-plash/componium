@@ -5,7 +5,7 @@
 //! brightness comes from the strike itself rather than a filter. Each mode rings with its
 //! own decay; the material sets the modes' frequency ratios, levels and relative decays.
 
-use crate::dsp::TAU;
+use crate::dsp::{Gain, TAU};
 use crate::expression::ShapeClock;
 use crate::{NoteEvent, Start};
 
@@ -262,6 +262,7 @@ pub const MALLET_VOICES: usize = 16;
 pub struct MalletSynth {
     pub params: MalletParams,
     sr: f32,
+    gain: Gain,
     voices: [Voice; MALLET_VOICES],
     age: u64,
     tremolo_phase: f32,
@@ -272,6 +273,7 @@ impl MalletSynth {
         MalletSynth {
             params,
             sr,
+            gain: Gain::new(params.level, sr),
             voices: [Voice::default(); MALLET_VOICES],
             age: 0,
             tremolo_phase: 0.0,
@@ -280,6 +282,7 @@ impl MalletSynth {
 
     /// New settings apply to the next notes; sounding bars keep their material and decay.
     pub fn set_params(&mut self, params: MalletParams) {
+        self.gain.set(params.level);
         self.params = params;
     }
 
@@ -351,13 +354,12 @@ impl MalletSynth {
         let depth = p.tremolo.clamp(0.0, 1.0);
         let inc = p.rate.max(0.0) / self.sr;
         for s in out.iter_mut() {
-            let mut g = p.level;
             if depth > 0.0 {
-                g *= 1.0 - depth * 0.5 * (1.0 - (TAU * self.tremolo_phase).cos());
+                *s *= 1.0 - depth * 0.5 * (1.0 - (TAU * self.tremolo_phase).cos());
             }
             self.tremolo_phase = (self.tremolo_phase + inc).fract();
-            *s *= g;
         }
+        self.gain.apply(out);
     }
 }
 

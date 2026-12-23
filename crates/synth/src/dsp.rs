@@ -414,6 +414,84 @@ impl Smooth {
     }
 }
 
+/// How quickly gains follow a change (a time constant, in seconds): settled in about 10 ms.
+const GAIN_TIME: f32 = 0.005;
+
+/// A linear gain that glides to a new value, so changing it while something sounds doesn't
+/// click. While nothing does it changes at once, so the next note's attack isn't softened.
+#[derive(Clone, Copy, Debug)]
+pub struct Gain {
+    value: f32,
+    target: f32,
+    coef: f32,
+    /// Whether what it was last applied to was silent.
+    quiet: bool,
+}
+
+impl Gain {
+    pub fn new(value: f32, sample_rate: f32) -> Self {
+        Gain {
+            value,
+            target: value,
+            coef: time_coef(GAIN_TIME, sample_rate),
+            quiet: true,
+        }
+    }
+
+    pub fn set(&mut self, value: f32) {
+        self.target = value;
+        if self.quiet {
+            self.value = value;
+        }
+    }
+
+    /// Notes whether there is anything to hear, for the next [`Gain::set`]. The `apply`
+    /// functions do it themselves.
+    pub fn set_quiet(&mut self, quiet: bool) {
+        self.quiet = quiet;
+    }
+
+    /// The gain, when it isn't moving.
+    #[inline]
+    pub fn settled(&self) -> Option<f32> {
+        (self.value == self.target).then_some(self.value)
+    }
+
+    /// The gain for the next sample.
+    #[inline]
+    pub fn next(&mut self) -> f32 {
+        let d = self.value - self.target;
+        // The last step is far too small to hear.
+        self.value = if d.abs() < 1e-5 {
+            self.target
+        } else {
+            self.target + d * self.coef
+        };
+        self.value
+    }
+
+    pub fn apply(&mut self, out: &mut [f32]) {
+        self.quiet = is_silent(out);
+        match self.settled() {
+            Some(g) => out.iter_mut().for_each(|x| *x *= g),
+            None => out.iter_mut().for_each(|x| *x *= self.next()),
+        }
+    }
+
+    pub fn apply_stereo(&mut self, l: &mut [f32], r: &mut [f32]) {
+        self.quiet = is_silent(l) && is_silent(r);
+        for (l, r) in l.iter_mut().zip(r.iter_mut()) {
+            let g = self.next();
+            *l *= g;
+            *r *= g;
+        }
+    }
+}
+
+pub fn is_silent(x: &[f32]) -> bool {
+    x.iter().all(|x| *x == 0.0)
+}
+
 /// Equal-power pan: -1 left, 0 centre, 1 right. Returns (left gain, right gain).
 pub fn pan(p: f32) -> (f32, f32) {
     let a = (p.clamp(-1.0, 1.0) + 1.0) * PI / 4.0;
@@ -425,6 +503,24 @@ mod tests {
     use super::*;
 
     const SR: f32 = 48_000.0;
+
+    #[test]
+    fn gains_glide_while_something_sounds() {
+        let mut g = Gain::new(1.0, SR);
+        g.set(0.5);
+        let mut x = [1.0; 64];
+        g.apply(&mut x);
+        assert!(x.iter().all(|&v| v == 0.5), "at once from silence");
+        g.set(1.0);
+        let mut x = [1.0; 960];
+        g.apply(&mut x);
+        assert!(x[0] < 0.51 && x.windows(2).all(|w| w[1] >= w[0] && w[1] - w[0] < 0.003));
+        assert!(x[480] > 0.93, "{}", x[480]);
+        let mut x = [1.0; 4800];
+        g.apply(&mut x);
+        assert_eq!(x[4799], 1.0, "exactly there in the end");
+        assert_eq!(g.settled(), Some(1.0));
+    }
 
     #[test]
     fn oscillators_stay_in_range() {
