@@ -51,6 +51,6 @@ Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms,
 3. Give it a `summary` (one short phrase for the add menu, 48 characters at most, no full stop; `every_spec_has_a_short_summary` checks) and a `help`. Keep `help` concise and about that node only: don't explain pinning/automation, Lock/Seed, the Harmonic context, previews, or sections restarting time (documented once, globally).
 4. If ports or params change, update the bundled patches in `app/ui/patches/` (examples and `song-template.componium`) so they still load without issues; `cargo test -p componium --test bundled_patches` checks them. The Full song example and the template share their four parts, so change both.
 
-Saved projects don't need backward compatibility yet: rename or remove params and kinds freely, without migration code. Keep the version-keyed framework in `app/ui/editor.js` (`DOC_VERSION`, `MIGRATIONS`, `migrateDoc`) for later.
+Saved projects don't need backward compatibility yet: rename or remove params and kinds freely, without migration code. Keep the version-keyed framework in `app/ui/editor.js` (`DOC_VERSION`, `MIGRATIONS`, `migrateDoc`) for later; `VERSION` in crates/engine/src/project.rs must match `DOC_VERSION`.
 
 Patch layout convention: left-to-right flow, 50px between nodes. Most nodes' first port sits 46px below their top and the second 68px, so nodes joined by first ports share a top edge, and a rhythm feeding a second input sits 22px lower.

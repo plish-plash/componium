@@ -25,6 +25,7 @@ use crate::json::Json;
 use crate::live::{LiveCtx, LiveInput, Message};
 use crate::nodes::input::encode_recorded;
 use crate::nodes::{degree_in, ControlMessage, Sink};
+use crate::project::Project;
 use crate::rng;
 use crate::spec::{Capture, ParamValue, Params};
 use crate::value::Value;
@@ -477,7 +478,14 @@ impl Engine {
         }
     }
 
-    /// Replaces the project. While playing, already-queued notes still sound; the new
+    /// Opens a project: its tempo, its random lock and its graph (see [`Engine::set_graph`]).
+    pub fn load(&mut self, project: &Project) -> CompileReport {
+        self.set_random(project.seed.is_some(), project.seed);
+        self.set_bpm(self.now, project.bpm);
+        self.set_graph(&project.graph)
+    }
+
+    /// Replaces the graph and arrangement. While playing, already-queued notes still sound; the new
     /// graph takes over from the next evaluation window (or the next bar line, when
     /// edits are quantized).
     pub fn set_graph(&mut self, doc: &GraphDoc) -> CompileReport {

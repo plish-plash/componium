@@ -37,6 +37,7 @@ pub use graph::{
     SectionDoc, SinkOutput, WireDoc,
 };
 pub use nodes::{solve_generation, spec_for, specs, Sink};
+pub use project::Project;
 pub use spec::{NodeSpec, ParamKind, ParamSpec, ParamValue, PortSpec, PortType};
 pub use timeline::{Segment, Timeline};
 pub use value::Value;

@@ -26,7 +26,8 @@ PATCHES (.componium files, as the app saves them)
 
 PATCH OPTIONS
   --bars <n>        length without an arrangement (default 8)
-  --salt <n>        what unlocked random nodes play (default 7)
+  --salt <n>        what unlocked random nodes play (default: the project's
+                    seed if its randomness is locked, or 7)
   --roll <n>        describe: bars of piano roll per part (default 4, 0 for none)
   --solo <node>     render: only this instrument (a node id; inside a group, its id there)
   --no-parts        render: measure the mix only

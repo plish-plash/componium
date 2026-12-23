@@ -97,7 +97,7 @@ function normalizeGraph(g) {
   };
 }
 
-/** The document version this editor writes. */
+/** The document version this editor writes. The engine reads the same one (`VERSION` in project.rs). */
 export const DOC_VERSION = 2;
 
 /**

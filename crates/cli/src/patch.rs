@@ -1,26 +1,27 @@
 //! Commands on patch files (`.componium`): check, describe and render.
 
-use componium::api::parse_graph;
 use componium::inspect;
-use componium::json::Json;
 use componium::offline::RenderOptions;
-use componium::{smf, CompileReport, Engine};
+use componium::{smf, CompileReport, Engine, Project};
 
 use crate::CmdResult;
 
-/// A loaded patch: the engine set up to play it, its compile report and tempo.
+/// A loaded patch: the engine set up to play it, and its compile report.
 struct Patch {
     engine: Engine,
     report: CompileReport,
-    bpm: f64,
 }
+
+/// What unlocked random nodes play from, unless the command or the project says.
+const SALT: u64 = 7;
 
 /// Options shared by the patch commands.
 struct Options {
     path: String,
     out: Option<String>,
     bars: u32,
-    salt: u64,
+    /// Unless given, the seed of a project with its randomness locked, or [`SALT`].
+    salt: Option<u64>,
     roll: u32,
     solo: Option<String>,
     parts: bool,
@@ -32,7 +33,7 @@ fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
         path: String::new(),
         out: None,
         bars: 8,
-        salt: 7,
+        salt: None,
         roll: 4,
         solo: None,
         parts: true,
@@ -52,7 +53,7 @@ fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
         };
         match a.as_str() {
             "--bars" => o.bars = number(value("--bars")?, "--bars")?.clamp(1, 4096) as u32,
-            "--salt" => o.salt = number(value("--salt")?, "--salt")?,
+            "--salt" => o.salt = Some(number(value("--salt")?, "--salt")?),
             "--roll" => o.roll = number(value("--roll")?, "--roll")?.min(64) as u32,
             "--solo" => o.solo = Some(value("--solo")?),
             "--no-parts" => o.parts = false,
@@ -75,19 +76,12 @@ fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
 fn load(o: &Options) -> Result<Patch, String> {
     let text =
         std::fs::read_to_string(&o.path).map_err(|e| format!("can't read {}: {e}", o.path))?;
-    let json = Json::parse(&text).map_err(|e| format!("{}: {e}", o.path))?;
-    let doc = parse_graph(&json)?;
-    let bpm = json.get("bpm").and_then(Json::as_f64).unwrap_or(110.0);
+    let project = Project::parse(&text).map_err(|e| format!("{}: {e}", o.path))?;
     let mut engine = Engine::new();
     engine.synchronous = true;
-    let report = engine.set_graph(&doc);
-    engine.set_bpm(0.0, bpm);
-    engine.set_salt(o.salt);
-    Ok(Patch {
-        engine,
-        report,
-        bpm,
-    })
+    let report = engine.load(&project);
+    engine.set_salt(o.salt.or(project.seed).unwrap_or(SALT));
+    Ok(Patch { engine, report })
 }
 
 /// The flattened node id for `name`: itself, or the one node whose id ends in `/name`.
@@ -149,7 +143,7 @@ pub fn cmd_render(args: &[String]) -> CmdResult {
     }
     let options = RenderOptions {
         bars: o.bars,
-        salt: o.salt,
+        salt: p.engine.salt(),
         profile: o.profile,
         solo: o
             .solo
@@ -158,7 +152,7 @@ pub fn cmd_render(args: &[String]) -> CmdResult {
             .transpose()?,
         ..Default::default()
     };
-    let (audio, stats, report) = inspect::levels(&p.engine, p.bpm, &options, o.parts);
+    let (audio, stats, report) = inspect::levels(&p.engine, p.engine.bpm(), &options, o.parts);
     let wav = componium_synth::wav::encode_stereo(&audio, options.sample_rate);
     std::fs::write(out, wav).map_err(|e| format!("can't write {out}: {e}"))?;
     println!(

@@ -3,9 +3,8 @@
 
 use std::path::PathBuf;
 
-use componium::api::parse_graph;
 use componium::json::Json;
-use componium::Engine;
+use componium::{project, Engine, Project};
 
 fn patches_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/ui/patches")
@@ -15,6 +14,13 @@ fn read_json(name: &str) -> Json {
     let path = patches_dir().join(name);
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
     Json::parse(&text).unwrap_or_else(|e| panic!("{name}: {e}"))
+}
+
+#[test]
+fn the_editor_writes_the_format_the_engine_reads() {
+    let editor = std::fs::read_to_string(patches_dir().join("../editor.js")).unwrap();
+    let line = format!("export const DOC_VERSION = {};", project::VERSION);
+    assert!(editor.contains(&line), "editor.js should have: {line}");
 }
 
 #[test]
@@ -28,9 +34,9 @@ fn every_bundled_patch_compiles_cleanly() {
     assert!(files.len() > 1, "found {files:?}");
     for file in &files {
         let json = read_json(file);
-        let doc = parse_graph(&json).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let project = Project::from_json(&json).unwrap_or_else(|e| panic!("{file}: {e}"));
         let mut engine = Engine::new();
-        let report = engine.set_graph(&doc);
+        let report = engine.load(&project);
         assert!(report.issues.is_empty(), "{file}: {:?}", report.issues);
     }
 

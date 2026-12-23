@@ -21,7 +21,68 @@ pub const GROUP_OUT: &str = "@out";
 /// Groups can nest; this guards against runaway documents.
 const MAX_DEPTH: usize = 16;
 
-/// Reads a project: `{nodes, wires, arrangement?: {sections: [...]}}`. Positions, titles
+/// The project format this reads: `DOC_VERSION` in `app/ui/editor.js`, which also upgrades
+/// older documents when the app opens them.
+pub const VERSION: u32 = 2;
+
+/// The song tempo of a project that doesn't set one.
+const DEFAULT_BPM: f64 = 110.0;
+
+/// A project file: everything it takes to play it as the app does.
+#[derive(Clone, Debug, Default)]
+pub struct Project {
+    pub graph: GraphDoc,
+    /// The song tempo (sections can set their own).
+    pub bpm: f64,
+    /// The seed every playback uses, when the project's randomness is locked.
+    pub seed: Option<u64>,
+}
+
+impl Project {
+    /// Reads the text of a `.componium` file.
+    pub fn parse(text: &str) -> Result<Project, String> {
+        Project::from_json(&Json::parse(text)?)
+    }
+
+    /// Reads a project document. Unlike [`parse_project`], which also takes the editor's
+    /// working documents, it must be a whole project in the current format (a document
+    /// without a version is taken as current, as in the editor).
+    pub fn from_json(doc: &Json) -> Result<Project, String> {
+        if !matches!(doc.get("nodes"), Some(Json::Arr(_))) {
+            return Err("not a Componium project (it has no list of nodes)".into());
+        }
+        if let Some(version) = doc.get("version") {
+            let v = version
+                .as_f64()
+                .ok_or("the project's version isn't a number")?;
+            if v > VERSION as f64 {
+                return Err(format!(
+                    "the project was saved by a newer version of Componium \
+                     (format {v}; this reads format {VERSION})"
+                ));
+            }
+            if v < VERSION as f64 {
+                return Err(format!(
+                    "the project was saved by an older version of Componium (format {v}; \
+                     this reads format {VERSION}): open it in the app and save it again"
+                ));
+            }
+        }
+        let random = doc.get("random");
+        let locked = random.and_then(|r| r.get("lock")) == Some(&Json::Bool(true));
+        let seed = random.and_then(|r| r.get("seed")).and_then(Json::as_f64);
+        Ok(Project {
+            graph: parse_project(doc)?,
+            bpm: doc
+                .get("bpm")
+                .and_then(Json::as_f64)
+                .map_or(DEFAULT_BPM, |b| b.clamp(20.0, 400.0)),
+            seed: locked.then(|| seed.unwrap_or(0.0).max(0.0) as u64),
+        })
+    }
+}
+
+/// Reads a project's graph and arrangement: `{nodes, wires, arrangement?: {sections: [...]}}`. Positions, titles
 /// and other editor fields are ignored.
 pub fn parse_project(doc: &Json) -> Result<GraphDoc, String> {
     let mut parts = HashMap::new();
@@ -146,9 +207,12 @@ fn flatten(
             .ok_or("node without a type")?;
         if kind == "group" {
             let title = n.get("title").and_then(Json::as_str).unwrap_or("Group");
-            let inner = n.get("graph").cloned().unwrap_or(Json::Null);
+            let inner = n
+                .get("graph")
+                .filter(|g| matches!(g, Json::Obj(_)))
+                .ok_or_else(|| format!("the group '{title}' ({id}) has no contents"))?;
             let level = flatten(
-                &inner,
+                inner,
                 &format!("{id}/"),
                 part.or(Some(title)),
                 parts,
@@ -330,6 +394,41 @@ mod tests {
         assert_eq!(doc.wires.len(), 1);
         assert_eq!(doc.wires[0].from_node, "c");
         assert_eq!(doc.wires[0].to_node, "pc");
+    }
+
+    #[test]
+    fn projects_carry_their_tempo_and_seed() {
+        let p = Project::parse(
+            r#"{"version":2,"bpm":96,"random":{"lock":true,"seed":1234},"nodes":[],"wires":[]}"#,
+        )
+        .unwrap();
+        assert_eq!((p.bpm, p.seed), (96.0, Some(1234)));
+        // Without them: the editor's default tempo, and fresh randomness.
+        let p = Project::parse(r#"{"nodes":[]}"#).unwrap();
+        assert_eq!((p.bpm, p.seed), (110.0, None));
+        let p = Project::parse(r#"{"random":{"lock":false,"seed":5},"nodes":[]}"#).unwrap();
+        assert_eq!(p.seed, None);
+
+        let mut e = crate::Engine::new();
+        let locked = r#"{"bpm":96,"random":{"lock":true,"seed":1234},"nodes":[]}"#;
+        e.load(&Project::parse(locked).unwrap());
+        assert_eq!((e.bpm(), e.salt(), e.random_locked()), (96.0, 1234, true));
+        e.play(0.0, 99);
+        e.stop();
+        e.play(1.0, 100);
+        assert_eq!(e.salt(), 1234, "the same every time");
+    }
+
+    #[test]
+    fn unreadable_projects_say_why() {
+        let error = |text| Project::parse(text).unwrap_err();
+        assert!(error(r#"{"version":3,"nodes":[]}"#).contains("newer version"));
+        assert!(error(r#"{"version":1,"nodes":[]}"#).contains("older version"));
+        assert!(error(r#"{"version":"x","nodes":[]}"#).contains("isn't a number"));
+        assert!(error(r#"{"group":{}}"#).contains("not a Componium project"));
+        assert!(error("[]").contains("not a Componium project"));
+        let hollow = r#"{"nodes":[{"id":"g","type":"group","title":"Lead"}]}"#;
+        assert_eq!(error(hollow), "the group 'Lead' (g) has no contents");
     }
 
     #[test]

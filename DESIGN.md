@@ -215,7 +215,7 @@ Decision: a Tauri desktop app, with a Rust engine and a web-technology UI, becau
 
 **Theory core as a library.** Pitch, Interval, Scale, Chord, Rhythm and the voice-leading solver live in a pure library with no audio or UI dependencies (`componium-theory`), so they can be unit-tested against known examples (e.g. textbook species exercises). The synth (`componium-synth`) and the graph engine are separate crates. The engine has the plain name, `componium`: it is the one other programs embed, and it re-exports the theory and synth crates whose types its API uses.
 
-**Project files.** JSON with a schema version: nodes (ID, type, parameters, position, groups with their inner graphs and exposed settings), wires, sections with their tempos and overrides, tempo, the project's randomness lock and seed, and the clock out, clock in and MIDI in ports. Saving a file stores the graph, not the rendered notes, so a project stays small and editable; the current project is also autosaved between sessions.
+**Project files.** JSON with a schema version: nodes (ID, type, parameters, position, groups with their inner graphs and exposed settings), wires, sections with their tempos and overrides, tempo, the project's randomness lock and seed, and the clock out, clock in and MIDI in ports. A project stands alone: groups added from the library are copied into it. The editor upgrades files from older versions; the engine by itself (the command line, or another program) reads only the current version and says so otherwise. Saving a file stores the graph, not the rendered notes, so a project stays small and editable; the current project is also autosaved between sessions.
 
 ## Example patches
 
