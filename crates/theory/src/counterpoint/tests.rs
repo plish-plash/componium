@@ -155,8 +155,7 @@ fn fourth_species_suspensions_resolve_down() {
 #[test]
 fn four_part_chorale_over_a_progression() {
     let key = Scale::parse("C major").unwrap();
-    let prog =
-        componium_theory::Progression::from_roman("I vi IV ii V7 I", &key, WHOLE, 4).unwrap();
+    let prog = crate::Progression::from_roman("I vi IV ii V7 I", &key, WHOLE, 4).unwrap();
     let mut chords = Vec::new();
     let mut t = 0;
     for step in prog.steps() {
@@ -268,8 +267,7 @@ fn dump() {
     }
     println!("cost {}", sol.cost);
     let key = Scale::parse("C major").unwrap();
-    let prog =
-        componium_theory::Progression::from_roman("I vi IV ii V7 I", &key, WHOLE, 4).unwrap();
+    let prog = crate::Progression::from_roman("I vi IV ii V7 I", &key, WHOLE, 4).unwrap();
     let mut chords = Vec::new();
     let mut t = 0;
     for step in prog.steps() {
@@ -438,8 +436,7 @@ fn beam_sensitivity() {
 #[ignore]
 fn four_voice_third_species_timing() {
     let key = Scale::parse("C major").unwrap();
-    let prog = componium_theory::Progression::from_roman("I vi IV V iii vi ii7 V7", &key, WHOLE, 4)
-        .unwrap();
+    let prog = crate::Progression::from_roman("I vi IV V iii vi ii7 V7", &key, WHOLE, 4).unwrap();
     let mut chords = Vec::new();
     let mut t = 0;
     for step in prog.steps() {

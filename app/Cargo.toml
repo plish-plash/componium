@@ -37,9 +37,6 @@ opt-level = 3
 [profile.dev.package.componium]
 opt-level = 2
 
-[profile.dev.package.componium-theory]
-opt-level = 2
-
 # The counterpoint solver searches thousands of lines; unoptimized it is ~20x slower.
-[profile.dev.package.componium-counterpoint]
+[profile.dev.package.componium-theory]
 opt-level = 3

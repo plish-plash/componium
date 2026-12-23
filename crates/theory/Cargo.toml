@@ -1,12 +1,12 @@
 [package]
 name = "componium-theory"
-description = "Music theory core of Componium: tunings, pitches, scales, chords, rhythms, progressions."
+description = "Music theory core of Componium: tunings, pitches, scales, chords, rhythms, progressions, counterpoint."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [features]
-# `std` only adds frequency conversion (needs floating-point powf).
+# `std` adds the counterpoint solver and frequency conversion (needs floating-point powf).
 # Everything else builds with `--no-default-features` for microcontrollers.
 default = ["std"]
 std = []

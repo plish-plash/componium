@@ -8,4 +8,3 @@ license.workspace = true
 [dependencies]
 componium-theory = { path = "../theory" }
 componium-synth = { path = "../synth" }
-componium-counterpoint = { path = "../counterpoint" }

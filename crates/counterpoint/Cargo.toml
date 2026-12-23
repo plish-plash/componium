@@ -1,9 +1,0 @@
-[package]
-name = "componium-counterpoint"
-description = "Rule-based counterpoint and voice-leading solver for Componium."
-version.workspace = true
-edition.workspace = true
-license.workspace = true
-
-[dependencies]
-componium-theory = { path = "../theory" }

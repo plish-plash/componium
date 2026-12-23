@@ -3,18 +3,19 @@
 //! A [`Problem`] lists voices from top to bottom. Each is either fixed (a given line, such
 //! as a cantus firmus) or free. Free voices get a rhythm from the chosen [`Species`],
 //! measured against a time base of "measures" (the fixed line's notes, or the chords of a
-//! progression). Every candidate note is scored by [`rules`](crate::rules) that add a cost
+//! progression). Every candidate note is scored by [`rules`] that add a cost
 //! for each thing a teacher would mark; a beam search keeps the cheapest partial
 //! solutions as it moves through time.
 //!
 //! The [`Solution`] keeps every rule that was broken, and for each free note the
 //! next-best pitch and how much worse it would have been, so the UI can explain choices.
 //!
-//! Pitches are 12-EDO MIDI note numbers.
+//! Pitches are 12-EDO MIDI note numbers. Unlike the rest of the crate, this needs `std`
+//! (it searches with growing collections, on two threads).
 
 pub mod rules;
 
-use componium_theory::{Chord, Pitch, Scale, Ticks};
+use crate::{Chord, Pitch, Scale, Ticks};
 
 pub use rules::{Group, Rule, RuleSet, HARD};
 

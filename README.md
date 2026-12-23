@@ -292,7 +292,7 @@ after its group) and the tempo changes.
 ## Developing
 
 ```
-cargo test --workspace                                 # theory, synth, counterpoint and engine tests
+cargo test --workspace                                 # theory, synth and engine tests
 cargo run -p componium --example dev_server            # the editor in a browser at http://127.0.0.1:8765
 cargo run -p componium-cli --release -- check patch.componium           # what looks wrong
 cargo run -p componium-cli --release -- describe patch.componium        # what each part plays
@@ -314,10 +314,9 @@ handy for working on the editor.
 
 | Path | What it is |
 | --- | --- |
-| `crates/theory` (`componium-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading. No dependencies; builds without `std`. |
+| `crates/theory` (`componium-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading; and the counterpoint solver (species rhythms, the rule set, beam search with local improvement, and explanations: which rules each note bends, and the next-best note). No dependencies; all but the solver builds without `std`. |
 | `crates/synth` (`componium-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a wind synth, a tuned drum, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
-| `crates/counterpoint` (`componium-counterpoint`) | The counterpoint solver: species rhythms, the rule set, beam search with local improvement, and explanations (which rules each note bends, and the next-best note). Depends only on `componium-theory`. |
-| `crates/engine` (`componium`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the three crates above, and re-exports the first two. |
+| `crates/engine` (`componium`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the two crates above, and re-exports them. |
 | `crates/cli` (`componium-cli`) | Command line: theory lookups that write MIDI files, and headless checks of patch files (check, describe, render with measurements). |
 | `app` (`componium-app`) | Tauri 2 desktop app: hosts the editor UI (`app/ui`, plain HTML/JS, no build step), runs the engine on a scheduler thread, plays audio with `cpal` and sends MIDI with `midir`. Its own Cargo workspace. |
 

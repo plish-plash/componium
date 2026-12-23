@@ -2,7 +2,8 @@
 //!
 //! Every value here is a small `Copy` type with a fixed maximum size, so the
 //! crate builds without the standard library or a heap (`--no-default-features`).
-//! That keeps the door open to running patches on a microcontroller later.
+//! That keeps the door open to running patches on a microcontroller later. The
+//! `counterpoint` solver is the exception: it comes with the `std` feature.
 //!
 //! Pitches are integer steps in an equal division of the octave ([`Tuning`]).
 //! 12-EDO is the default, and in 12-EDO a pitch's step number equals its MIDI
@@ -14,6 +15,8 @@
 
 mod chance;
 mod chord;
+#[cfg(feature = "std")]
+pub mod counterpoint;
 mod fixed;
 pub mod harmony;
 mod note;

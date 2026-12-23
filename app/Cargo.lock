@@ -345,7 +345,6 @@ dependencies = [
 name = "componium"
 version = "0.1.0"
 dependencies = [
- "componium-counterpoint",
  "componium-synth",
  "componium-theory",
 ]
@@ -361,13 +360,6 @@ dependencies = [
  "rfd",
  "tauri",
  "tauri-build",
-]
-
-[[package]]
-name = "componium-counterpoint"
-version = "0.1.0"
-dependencies = [
- "componium-theory",
 ]
 
 [[package]]

@@ -7,7 +7,7 @@ Componium is a node-graph music app: typed theory values (scales, chords, rhythm
 ## Commands
 
 ```
-cargo test --workspace                                                  # all crate tests (theory, synth, counterpoint, engine, cli)
+cargo test --workspace                                                  # all crate tests (theory, synth, engine, cli)
 cargo test -p componium <name filter>                                   # one test, or a module (e.g. `nodes::melody`)
 cargo build -p componium-theory --no-default-features                   # the theory core must stay no_std
 cargo check --manifest-path app/Cargo.toml                              # the desktop app is a separate Cargo workspace
@@ -30,7 +30,7 @@ After changing sound or a bundled patch, check it with `componium-cli`'s `check`
 
 ## Architecture
 
-Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms, voicing, harmony; no deps, `no_std`, fixed-size `Copy` values) → `componium-synth` (instruments, effects, the audio rack) and `componium-counterpoint` (beam-search solver with rule costs and explanations) → `componium` in `crates/engine` (nodes, graph, scheduler, JSON API) → `app` (Tauri host: scheduler thread, `cpal` audio thread, `midir` MIDI).
+Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms, voicing, harmony; no deps, `no_std`, fixed-size `Copy` values; plus, behind its `std` feature, `counterpoint`: a beam-search solver with rule costs and explanations) and `componium-synth` (instruments, effects, the audio rack; no deps) → `componium` in `crates/engine` (nodes, graph, scheduler, JSON API) → `app` (Tauri host: scheduler thread, `cpal` audio thread, `midir` MIDI).
 
 **The graph is a pure function of time.** `Graph::compile` (crates/engine/src/graph.rs) flattens groups into path ids (`drums/k`), orders nodes and resolves wires into slots. Each window is evaluated with an `EvalContext` (start/end ticks, meter, salt, section, repeat). Theory values are whole looping `Timeline`s; note generators return only notes starting in the window, and sinks keep only those. Nodes needing a wider span of input (counterpoint phrases, note delays, Markov training) override `NodeImpl::input_window` and trim their own output.
 
