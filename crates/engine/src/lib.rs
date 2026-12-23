@@ -15,6 +15,7 @@ mod audition;
 pub mod bend;
 pub mod control;
 mod engine;
+pub mod game;
 mod graph;
 pub mod inspect;
 pub mod json;

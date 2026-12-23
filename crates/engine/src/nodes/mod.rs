@@ -1,7 +1,7 @@
 //! The node catalog: specs (shared with the UI) and implementations.
 
 mod analysis;
-mod control;
+pub(crate) mod control;
 mod counterpoint;
 pub(crate) mod input;
 mod melody;
@@ -219,6 +219,7 @@ static SPECS: &[&NodeSpec] = &[
     &control::STEPS,
     &control::RANDOM,
     &structure::SECTION,
+    &control::GAME,
     // Structure
     &structure::CONTEXT,
     &structure::SELECT_NOTES,
@@ -260,6 +261,9 @@ pub fn specs() -> &'static [&'static NodeSpec] {
 pub fn spec_for(kind: &str) -> Option<&'static NodeSpec> {
     SPECS.iter().copied().find(|s| s.kind == kind)
 }
+
+/// The kind of node that reads a game parameter.
+pub const GAME_PARAM: &str = "game_param";
 
 /// Whether nodes of this kind read the live MIDI input.
 pub fn is_live(kind: &str) -> bool {
@@ -332,6 +336,7 @@ pub fn build(
         "random" => control::build_random(&p),
         "context" => structure::build_context(&p),
         "section" => structure::build_section(&p),
+        GAME_PARAM => control::build_game(&p),
         "select_notes" | "select_rhythm" | "select_chord" | "select_scale" => {
             structure::build_select(&p)
         }

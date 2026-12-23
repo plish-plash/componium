@@ -6,7 +6,7 @@ use componium_theory::Rhythm;
 use super::theory::node;
 use super::{Inputs, NodeImpl};
 use crate::control::{Control, Shape};
-use crate::graph::EvalContext;
+use crate::graph::{section_key, EvalContext};
 use crate::rng;
 use crate::spec::{optional, port, NodeSpec, ParamKind, ParamSpec, Params, PortType};
 use crate::value::Value;
@@ -221,5 +221,98 @@ pub fn build_random(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
             seed: rng::hash(&[rng::stream(lock, seed, ctx.salt), 0x7a2d]),
             clock: clock(ins, ctx),
         }))])
+    })
+}
+
+/// The longest glide of a game parameter, in bars.
+pub const MAX_GLIDE: u32 = 16;
+
+pub static GAME: NodeSpec = NodeSpec {
+    kind: super::GAME_PARAM,
+    title: "Game parameter",
+    category: "Control",
+
+    summary: "A value the game sets while the music plays",
+    help: "A value that a game playing this project sets, such as the weather or the danger \
+           (here, its slider above the timeline). The game sends 0 to 1, which becomes Min to \
+           Max. Nodes with the same name share the value, each with its own range. Steps picks \
+           from that many values evenly spaced from Min to Max, to drive a Select. A new value \
+           takes effect at once or on the next beat or bar, and Glide bars is how long it takes \
+           to get there.",
+    inputs: &[],
+    outputs: CONTROL_OUT,
+    params: &[
+        ParamSpec {
+            name: "name",
+            label: "Name",
+            kind: ParamKind::Text {
+                default: "intensity",
+            },
+        },
+        value("min", "Min", 0.0),
+        value("max", "Max", 1.0),
+        ParamSpec {
+            name: "steps",
+            label: "Steps",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 64.0,
+                step: 1.0,
+                default: 0.0,
+            },
+        },
+        ParamSpec {
+            name: "change",
+            label: "Change",
+            kind: ParamKind::Choice {
+                options: &["At once", "On the beat", "On the bar"],
+                default: "At once",
+            },
+        },
+        ParamSpec {
+            name: "glide",
+            label: "Glide bars",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: MAX_GLIDE as f64,
+                step: 0.25,
+                default: 0.0,
+            },
+        },
+    ],
+};
+
+/// Which of `steps` equal parts of 0 to 1 a value is in, spread over 0 to 1 again.
+fn stepped(value: f64, steps: i32) -> f64 {
+    match steps {
+        0 => value,
+        1 => 0.0,
+        n => (value * n as f64).floor().min(n as f64 - 1.0) / (n as f64 - 1.0),
+    }
+}
+
+pub fn build_game(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
+    let name = p.text("name");
+    if name.trim().is_empty() {
+        return Err("give the parameter a name".into());
+    }
+    let key = section_key(&name);
+    let (min, max) = (p.number("min"), p.number("max"));
+    let steps = p.int("steps");
+    let change = p.text("change");
+    let glide = p.number("glide");
+    node(move |_, ctx| {
+        let bar = ctx.meter.ticks_per_bar();
+        let grid = match change.as_str() {
+            "On the beat" => bar / ctx.meter.beats as u32,
+            "On the bar" => bar,
+            _ => 1,
+        };
+        let glide = (glide * bar as f64).round() as u32;
+        let v = ctx
+            .game
+            .map_or(0.0, |g| g.value(key, ctx.start, grid, glide));
+        let v = min + (max - min) * stepped(v, steps);
+        Ok(vec![Some(Value::Control(Control::Constant(v)))])
     })
 }

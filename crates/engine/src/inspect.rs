@@ -146,6 +146,10 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
         );
     }
 
+    for (name, value) in engine.params() {
+        let _ = writeln!(out, "  game parameter {name} = {value}");
+    }
+
     if let Some(ctx) = engine.doc().nodes.iter().find(|n| n.kind == "context") {
         let _ = writeln!(out, "\nHarmony (the Harmonic context, by 4-bar block):");
         // Each block's key and chords; a run of identical blocks prints once.

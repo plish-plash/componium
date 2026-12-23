@@ -23,6 +23,8 @@ struct Options {
     /// Unless given, the seed of a project with its randomness locked, or [`SALT`].
     salt: Option<u64>,
     roll: u32,
+    /// Game parameters to set: (name, value).
+    set: Vec<(String, f64)>,
     solo: Option<String>,
     parts: bool,
     profile: bool,
@@ -35,6 +37,7 @@ fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
         bars: 8,
         salt: None,
         roll: 4,
+        set: Vec::new(),
         solo: None,
         parts: true,
         profile: false,
@@ -55,6 +58,15 @@ fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
             "--bars" => o.bars = number(value("--bars")?, "--bars")?.clamp(1, 4096) as u32,
             "--salt" => o.salt = Some(number(value("--salt")?, "--salt")?),
             "--roll" => o.roll = number(value("--roll")?, "--roll")?.min(64) as u32,
+            "--set" => {
+                let v = value("--set")?;
+                let set = v.split_once('=').and_then(|(name, x)| {
+                    let x: f64 = x.trim().parse().ok()?;
+                    (0.0..=1.0).contains(&x).then(|| (name.to_string(), x))
+                });
+                o.set
+                    .push(set.ok_or_else(|| format!("--set needs name=0..1, not '{v}'"))?);
+            }
             "--solo" => o.solo = Some(value("--solo")?),
             "--no-parts" => o.parts = false,
             "--profile" => o.profile = true,
@@ -79,7 +91,17 @@ fn load(o: &Options) -> Result<Patch, String> {
     let project = Project::parse(&text).map_err(|e| format!("{}: {e}", o.path))?;
     let mut engine = Engine::new();
     engine.synchronous = true;
-    let report = engine.load(&project);
+    let mut report = engine.load(&project);
+    for (name, value) in &o.set {
+        if !engine.set_param(name, *value) {
+            let names: Vec<&str> = engine.params().map(|p| p.0).collect();
+            return Err(match names.as_slice() {
+                [] => format!("no game parameter '{name}': the patch has none"),
+                _ => format!("no game parameter '{name}', only {}", names.join(", ")),
+            });
+        }
+        report = engine.report();
+    }
     engine.set_salt(o.salt.or(project.seed).unwrap_or(SALT));
     Ok(Patch { engine, report })
 }

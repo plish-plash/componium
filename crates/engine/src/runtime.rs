@@ -253,6 +253,19 @@ impl Player {
         }
     }
 
+    /// Sets a game parameter the project's *Game parameter* nodes follow, from 0 to 1
+    /// (clamped). It can be called every frame. Its notes are heard after the lookahead,
+    /// and then glide or wait for a bar line as each node says. Returns whether the project
+    /// has a parameter by that name (case doesn't matter).
+    pub fn set_param(&mut self, name: &str, value: f32) -> bool {
+        self.engine.set_param(name, value as f64)
+    }
+
+    /// The project's game parameters and their values: until set, those saved with it.
+    pub fn params(&self) -> impl Iterator<Item = (&str, f32)> {
+        self.engine.params().map(|(name, v)| (name, v as f32))
+    }
+
     /// Picks what the project's random nodes play: the same number gives the same music.
     /// Set it before [`Player::play`]; it holds for that playback. Otherwise each playback
     /// is new, unless the project's randomness is locked.

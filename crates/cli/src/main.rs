@@ -28,6 +28,7 @@ PATCH OPTIONS
   --bars <n>        length without an arrangement (default 8)
   --salt <n>        what unlocked random nodes play (default: the project's
                     seed if its randomness is locked, or 7)
+  --set <name>=<v>  a game parameter's value, 0 to 1 (instead of the one saved)
   --roll <n>        describe: bars of piano roll per part (default 4, 0 for none)
   --solo <node>     render: only this instrument (a node id; inside a group, its id there)
   --no-parts        render: measure the mix only

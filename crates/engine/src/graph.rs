@@ -8,6 +8,7 @@ use componium_theory::{Chord, Meter, Note, Pitch, Scale, Ticks};
 
 use componium_synth::{ModuleDesc, ModuleKind, RackDesc};
 
+use crate::game::GameCtx;
 use crate::json::Json;
 use crate::live::LiveCtx;
 use crate::nodes::{self, Inputs, NodeImpl, Sink};
@@ -40,6 +41,8 @@ pub struct GraphDoc {
     pub sections: Vec<SectionDoc>,
     /// Part name (the title of the top-level group) for nodes inside groups.
     pub parts: HashMap<String, String>,
+    /// Game parameters' values, 0 to 1, by name (0 for those not listed).
+    pub game: Vec<(String, f64)>,
 }
 
 /// One section of the arrangement.
@@ -68,6 +71,37 @@ impl GraphDoc {
         }
         doc
     }
+
+    /// The names of the project's game parameters, in the order their nodes come
+    /// (including names used only in some section).
+    pub fn game_params(&self) -> Vec<String> {
+        let mut names: Vec<String> = Vec::new();
+        for n in self.nodes.iter().filter(|n| n.kind == nodes::GAME_PARAM) {
+            let overrides = self.sections.iter().flat_map(|s| &s.overrides);
+            let here = overrides
+                .filter(|(id, param, _)| *id == n.id && param == "name")
+                .map(|(_, _, value)| value);
+            for value in n.params.get("name").into_iter().chain(here) {
+                let ParamValue::Text(name) = value else {
+                    continue;
+                };
+                let key = section_key(name);
+                if !name.trim().is_empty() && !names.iter().any(|n| section_key(n) == key) {
+                    names.push(name.trim().to_string());
+                }
+            }
+        }
+        names
+    }
+
+    /// The value the project gives a game parameter.
+    pub fn game_value(&self, name: &str) -> f64 {
+        let key = section_key(name);
+        self.game
+            .iter()
+            .find(|(n, _)| section_key(n) == key)
+            .map_or(0.0, |g| g.1)
+    }
 }
 
 /// The time window and settings for one evaluation.
@@ -91,6 +125,8 @@ pub struct EvalContext<'a> {
     pub repeat: u32,
     /// The live MIDI input, while performing (live nodes play nothing without it).
     pub live: Option<LiveCtx<'a>>,
+    /// The game parameters (all 0 without them).
+    pub game: Option<GameCtx<'a>>,
 }
 
 /// A section name as nodes compare it: case and surrounding spaces don't matter.
@@ -118,6 +154,7 @@ impl EvalContext<'_> {
             section: 0,
             repeat: 0,
             live: None,
+            game: None,
         }
     }
 
@@ -232,10 +269,13 @@ pub struct Graph {
     issues: Vec<NodeIssue>,
     /// Inputs fed by the harmonic context rather than a wire: (node index, input index).
     implicit: Vec<(usize, usize)>,
-    /// Whether any parameter is automated (previews then go a slice at a time).
+    /// Whether any parameter is automated, or could be by the game (previews then go a
+    /// slice at a time).
     automated: bool,
     /// Whether any node reads the live MIDI input.
     live: bool,
+    /// Whether any node reads a game parameter.
+    game: bool,
 }
 
 /// Which nodes feed `target`, directly or through others.
@@ -370,10 +410,12 @@ impl Graph {
                 }
             }
         }
-        let automated = nodes
-            .iter()
-            .any(|n| n.inputs[n.spec.inputs.len()..].iter().any(Option::is_some));
         let live = nodes.iter().any(|n| nodes::is_live(n.spec.kind));
+        let game = nodes.iter().any(|n| n.spec.kind == nodes::GAME_PARAM);
+        let automated = game
+            || nodes
+                .iter()
+                .any(|n| n.inputs[n.spec.inputs.len()..].iter().any(Option::is_some));
 
         // Topological order (Kahn). Whatever is left is in a cycle.
         let mut indegree: Vec<usize> = nodes
@@ -429,6 +471,7 @@ impl Graph {
             implicit,
             automated,
             live,
+            game,
         }
     }
 
@@ -440,6 +483,11 @@ impl Graph {
     /// Whether any node reads the live MIDI input.
     pub fn is_live(&self) -> bool {
         self.live
+    }
+
+    /// Whether any node reads a game parameter.
+    pub fn reads_game(&self) -> bool {
+        self.game
     }
 
     /// A number parameter of a node as compiled (its default when unset), if it has one.

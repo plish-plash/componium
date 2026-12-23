@@ -82,7 +82,8 @@ impl Project {
     }
 }
 
-/// Reads a project's graph and arrangement: `{nodes, wires, arrangement?: {sections: [...]}}`. Positions, titles
+/// Reads a project's graph, arrangement and game parameters: `{nodes, wires, arrangement?:
+/// {sections: [...]}, game?: {name: value}}`. Positions, titles
 /// and other editor fields are ignored.
 pub fn parse_project(doc: &Json) -> Result<GraphDoc, String> {
     let mut parts = HashMap::new();
@@ -101,11 +102,19 @@ pub fn parse_project(doc: &Json) -> Result<GraphDoc, String> {
             .collect::<Result<_, _>>()?,
         None => Vec::new(),
     };
+    let game = doc
+        .get("game")
+        .map(Json::as_object)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|(name, v)| Some((name.clone(), v.as_f64()?.clamp(0.0, 1.0))))
+        .collect();
     Ok(GraphDoc {
         nodes: level.nodes,
         wires,
         sections,
         parts,
+        game,
     })
 }
 

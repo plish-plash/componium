@@ -18,12 +18,14 @@ use componium_synth::{AudioMsg, ModuleKind, NoteEvent, RackDesc, TimedEvent, Tim
 use componium_theory::{Chord, Meter, Note, Pitch, Spelling, Ticks, PPQ};
 
 use crate::audition;
+use crate::game::{GameCtx, GameParams};
 use crate::graph::{
     describe, section_key, value_view, CompileReport, EvalContext, Graph, GraphDoc, NodeIssue,
     SinkOutput,
 };
 use crate::json::Json;
 use crate::live::{LiveCtx, LiveInput, Message};
+use crate::nodes::control::MAX_GLIDE;
 use crate::nodes::input::encode_recorded;
 use crate::nodes::{degree_in, ControlMessage, Sink};
 use crate::project::Project;
@@ -208,6 +210,8 @@ struct Song {
     racks: Vec<RackDesc>,
     sections: Vec<Section>,
     length: Ticks,
+    /// The names of its game parameters.
+    game: Vec<String>,
 }
 
 impl Song {
@@ -250,6 +254,7 @@ impl Song {
             racks,
             sections,
             length: start,
+            game: doc.game_params(),
         }
     }
 
@@ -416,6 +421,7 @@ pub struct Engine {
     /// longer leaves more room for heavy patches.
     live_lookahead: f64,
     live: LiveInput,
+    game: GameParams,
     /// Notes from keys still held, by tag (see `Note::held`).
     sounding: HashMap<u16, Vec<Sounding>>,
     capture: Option<CaptureState>,
@@ -476,6 +482,7 @@ impl Engine {
             perform: false,
             live_lookahead: 0.02,
             live: LiveInput::default(),
+            game: GameParams::default(),
             sounding: HashMap::new(),
             capture: None,
             captured: Vec::new(),
@@ -500,6 +507,9 @@ impl Engine {
         }
         if self.cursor >= song.length.max(1) && !song.sections.is_empty() {
             self.cursor = 0;
+        }
+        for name in &song.game {
+            self.put_param(name, doc.game_value(name));
         }
         let report = self.report_for(&song);
         if self.playing && self.quantize_edits {
@@ -644,6 +654,7 @@ impl Engine {
                 section: key,
                 repeat,
                 live: live_offset.and_then(|p| self.live_ctx(p - local as i64)),
+                game: Some(self.game_ctx(live_offset.map(|p| p - local as i64))),
                 ..EvalContext::new(
                     start,
                     start + window,
@@ -660,6 +671,15 @@ impl Engine {
             input: &self.live,
             offset,
         })
+    }
+
+    /// The game parameters for an evaluation whose tick 0 is play tick `offset` (`None`:
+    /// away from playback).
+    fn game_ctx(&self, offset: Option<i64>) -> GameCtx<'_> {
+        GameCtx {
+            params: &self.game,
+            offset,
+        }
     }
 
     /// Identifies what the previews show: it changes when the playhead enters another
@@ -687,6 +707,11 @@ impl Engine {
             t.ctx.salt,
             beat as u64,
             live,
+            if graph.reads_game() {
+                self.game.generation
+            } else {
+                0
+            },
         ]) & 0xffff_ffff
     }
 
@@ -751,6 +776,40 @@ impl Engine {
     /// Notes the caller's clock, so previews know where the playhead is.
     pub fn set_now(&mut self, now: f64) {
         self.now = now;
+    }
+
+    // ---- Game parameters -------------------------------------------------------------
+
+    /// Sets a game parameter, from 0 to 1 (clamped). While playing it takes effect with the
+    /// next notes to be decided. Returns whether the project has a parameter by that name.
+    pub fn set_param(&mut self, name: &str, value: f64) -> bool {
+        let key = section_key(name);
+        let names = &self.pending_song.as_ref().unwrap_or(&self.song).game;
+        let Some(name) = names.iter().find(|n| section_key(n) == key).cloned() else {
+            return false;
+        };
+        if value.is_finite() {
+            let value = value.clamp(0.0, 1.0);
+            self.put_param(&name, value);
+            // Part of the document, so exports use it.
+            match self.doc.game.iter_mut().find(|g| section_key(&g.0) == key) {
+                Some(g) => g.1 = value,
+                None => self.doc.game.push((name, value)),
+            }
+        }
+        true
+    }
+
+    fn put_param(&mut self, name: &str, value: f64) {
+        let at = self.playing.then_some(self.scheduled_until);
+        let keep = (MAX_GLIDE + 1) * self.meter.ticks_per_bar();
+        self.game.set(name, value, at, keep);
+    }
+
+    /// The project's game parameters and their values.
+    pub fn params(&self) -> impl Iterator<Item = (&str, f64)> {
+        let song = self.pending_song.as_ref().unwrap_or(&self.song);
+        song.game.iter().map(|n| (n.as_str(), self.game.latest(n)))
     }
 
     // ---- Randomness ------------------------------------------------------------------
@@ -1532,6 +1591,7 @@ impl Engine {
         self.controls_sent.clear();
         // Play ticks start again from 0.
         self.live.clear_notes();
+        self.game.settle();
         self.sounding.clear();
         self.transport = self.make_transport(self.cursor, 0);
         let first = self.song.locate(self.transport.from);
@@ -1591,6 +1651,7 @@ impl Engine {
             self.finish_capture();
         }
         self.live.clear_notes();
+        self.game.settle();
         self.sounding.clear();
         if !self.playing && self.active.is_empty() {
             return out;
@@ -1755,6 +1816,7 @@ impl Engine {
             section: key,
             repeat,
             live: self.live_ctx(p as i64 - local as i64),
+            game: Some(self.game_ctx(Some(p as i64 - local as i64))),
             ..EvalContext::new(local, local + len, self.meter, salt)
         };
         let (sinks, modules) = self.song.graphs[graph].evaluate_window(&ctx);
@@ -2006,6 +2068,7 @@ impl Engine {
                 sync,
                 section: key,
                 repeat,
+                game: Some(self.game_ctx(None)),
                 ..EvalContext::new(0, length, self.meter, salt)
             };
             for mut sink in song.graphs[graph].evaluate_sliced(&ctx, slice) {

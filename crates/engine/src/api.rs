@@ -52,6 +52,20 @@ pub fn handle(
             }
             Ok(Reply::json(report_json(&report)))
         }
+        "set_param" => {
+            let name = args
+                .get("name")
+                .and_then(Json::as_str)
+                .ok_or("missing name")?;
+            let value = args
+                .get("value")
+                .and_then(Json::as_f64)
+                .ok_or("missing value")?;
+            if !engine.set_param(name, value) {
+                return Err(format!("no game parameter '{name}'"));
+            }
+            Ok(Reply::json(status_json(engine, now)))
+        }
         "set_focus" => {
             engine.set_focus(args.get("focus").and_then(Json::as_f64).map(|f| f as usize));
             Ok(Reply::json(report_json(&engine.report())))
@@ -306,6 +320,17 @@ pub fn status_json(engine: &Engine, now: f64) -> Json {
         ),
         ("captureReady", Json::Num(engine.captured_ready() as f64)),
         ("clockBpm", engine.clock_bpm().map_or(Json::Null, Json::Num)),
+        (
+            "gameParams",
+            Json::Arr(
+                engine
+                    .params()
+                    .map(|(name, value)| {
+                        Json::obj(vec![("name", Json::str(name)), ("value", Json::Num(value))])
+                    })
+                    .collect(),
+            ),
+        ),
         ("previewKey", Json::Num(engine.preview_key() as f64)),
         ("bar", Json::Num(bar as f64 + 1.0)),
         ("beat", Json::Num(beat as f64 + 1.0)),
