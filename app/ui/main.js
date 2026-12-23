@@ -1,4 +1,5 @@
 import * as api from './api.js';
+import { setText } from './dom.js';
 import { Editor, isTyping, el } from './editor.js';
 import { Inspector } from './inspector.js';
 import { loadExamples, songTemplate } from './patches.js';
@@ -81,7 +82,7 @@ function undoRedo(redo) {
   dirty = true;
   updateTitle();
   autosave();
-  syncRandom().catch(() => {});
+  syncSettings().catch((e) => setStatus(`Engine error: ${e.message ?? e}`));
   schedulePush();
   updateUndoButtons();
   setStatus(redo ? 'Redone' : 'Undone', true);
@@ -93,6 +94,35 @@ function updateUndoButtons() {
 }
 
 // ---- Engine sync ---------------------------------------------------------------
+
+/** The tempo and MIDI ports last sent to the engine. */
+const sent = {};
+
+async function sendBpm(bpm) {
+  sent.bpm = bpm;
+  $('bpm').value = bpm;
+  await api.call('set_bpm', { bpm });
+}
+
+async function sendClockPort(port) {
+  sent.clockPort = port;
+  $('clock-port').value = port;
+  await api.call('set_clock_ports', { ports: port ? [port] : [] });
+}
+
+/**
+ * Sends the project's settings outside the graph to the engine and the toolbar (after loading, undo or redo).
+ * Only those that changed: opening a MIDI port again would let go of the keys held on it.
+ */
+async function syncSettings() {
+  const { bpm = 110, clockPort = '', clockInPort = '', noteInPort = '' } = editor.doc;
+  if (bpm !== sent.bpm) await sendBpm(bpm);
+  if (clockPort !== sent.clockPort) await sendClockPort(clockPort);
+  if (clockInPort !== sent.clockInPort) await followClock(clockInPort);
+  if (noteInPort !== sent.noteInPort) await playFrom(noteInPort);
+  showClock();
+  await syncRandom();
+}
 
 function onChange({ graph }) {
   dirty = true;
@@ -152,19 +182,12 @@ async function load(doc, path = null, isDirty = false) {
   filePath = path;
   dirty = isDirty;
   updateTitle();
-  const bpm = doc.bpm ?? 110;
-  $('bpm').value = bpm;
-  await api.call('set_bpm', { bpm });
-  $('clock-port').value = doc.clockPort ?? '';
-  await api.call('set_clock_ports', { ports: doc.clockPort ? [doc.clockPort] : [] });
-  await followClock(doc.clockInPort ?? '');
-  await playFrom(doc.noteInPort ?? '');
-  showClock();
+  for (const k of Object.keys(sent)) delete sent[k];
+  await syncSettings();
   timeline.focus = null;
   timeline.setSectionEdit(false);
   timeline.setLoop(mode === 'perform' ? 'section' : 'song');
   await api.call('set_cursor', { tick: 0 });
-  await syncRandom();
   await pushGraph();
   resetHistory();
   autosave();
@@ -221,6 +244,7 @@ function showClock() {
 
 /** Plays notes and controllers in from an input port ('' for none, '*' for every input). */
 async function playFrom(port) {
+  sent.noteInPort = port;
   try {
     await api.setMidiIn(port || null);
     $('note-in-port').value = port;
@@ -290,6 +314,7 @@ async function takeCaptures() {
 
 /** Follows MIDI clock from an input port ('' for none). */
 async function followClock(port) {
+  sent.clockInPort = port;
   try {
     await api.setClockIn(port || null);
     $('clock-in-port').value = port;
@@ -375,12 +400,18 @@ async function saveToLibrary(n) {
 // ---- Transport ---------------------------------------------------------------
 
 async function togglePlay() {
-  if (playing) {
-    await api.call('stop');
-  } else {
-    clearTimeout(pushTimer);
-    await pushGraph();
-    await api.call('play');
+  try {
+    if (playing) {
+      await api.call('stop');
+    } else {
+      // A MIDI port that still can't be reached is worth saying again.
+      midiError = null;
+      clearTimeout(pushTimer);
+      await pushGraph();
+      await api.call('play');
+    }
+  } catch (e) {
+    setStatus(`Couldn't ${playing ? 'stop' : 'play'}: ${e.message ?? e}`);
   }
   await pollStatus();
 }
@@ -426,14 +457,18 @@ function showPlaying(isPlaying) {
   playing = isPlaying;
   const b = $('btn-play');
   b.classList.toggle('playing', playing);
-  b.querySelector('.icon').textContent = playing ? '■' : '▶';
-  b.querySelector('.label').textContent = playing ? 'Stop' : 'Play';
+  setText(b.querySelector('.icon'), playing ? '■' : '▶');
+  setText(b.querySelector('.label'), playing ? 'Stop' : 'Play');
 }
 
 let polling = false;
 let solveGeneration = null;
 let previewKey = null;
 let lastSalt = null;
+/** The MIDI error last shown, so that each is shown once and not over every later message. */
+let midiError = null;
+/** Polls failed in a row. */
+let missedPolls = 0;
 
 // ---- Randomness ---------------------------------------------------------------
 // The project can lock randomness (every playback the same, from the project's seed) or
@@ -469,7 +504,7 @@ async function rerollProject() {
 function showRandom(s) {
   const b = $('btn-random-lock');
   b.classList.toggle('on', !!s.randomLocked);
-  b.textContent = s.randomLocked ? '🔒 Locked' : '🔓 Fresh';
+  setText(b, s.randomLocked ? '🔒 Locked' : '🔓 Fresh');
   b.title = s.randomLocked
     ? 'Randomness is locked: every playback is the same. Click to make each Play fresh.'
     : 'Random nodes play something new on every Play. Click to lock the whole song as it is now.';
@@ -497,8 +532,8 @@ async function pollStatus() {
     showPlaying(s.playing);
     const sections = editor.doc.arrangement.sections;
     const sec = s.section != null ? sections[s.section] : null;
-    $('position').textContent = `${s.bar}.${s.beat}`;
-    $('section-name').textContent = sec ? sec.name : '';
+    setText($('position'), `${s.bar}.${s.beat}`);
+    setText($('section-name'), sec ? sec.name : '');
     $('section-name').hidden = !sec;
     $('position').title = s.tempo !== s.bpm ? `Tempo now ${s.tempo} bpm` : '';
     showClockTempo(s);
@@ -512,7 +547,7 @@ async function pollStatus() {
     const message = s.capture?.message ?? null;
     if (message && message !== captureMessage) setStatus(message);
     captureMessage = message;
-    $('live-delay').textContent = `In Perform mode, notes played in sound ${s.liveDelay} ms later (plus the audio buffer).`;
+    setText($('live-delay'), `In Perform mode, notes played in sound ${s.liveDelay} ms later (plus the audio buffer).`);
     // New previews when they'd show something else: a background counterpoint solve
     // finished, the playhead moved into another block, section or lap, or the salt changed.
     const solved = s.solveGeneration !== solveGeneration;
@@ -524,17 +559,21 @@ async function pollStatus() {
     lastSalt = s.salt;
     if (!first && (solved || moved)) editor.setReport(await api.call('report'));
     if (!first && (solved || salted)) scheduleSong();
-    if (s.midiError) setStatus(s.midiError);
+    if (s.midiError && s.midiError !== midiError) setStatus(s.midiError);
+    midiError = s.midiError ?? null;
     const audio = $('audio-status');
     if (s.audioError) {
-      audio.textContent = `Audio: ${s.audioError}`;
+      setText(audio, `Audio: ${s.audioError}`);
       audio.classList.add('error');
     } else if (s.audio) {
-      audio.textContent = `Audio: ${s.audio}`;
+      setText(audio, `Audio: ${s.audio}`);
       audio.classList.remove('error');
     }
-  } catch {
-    /* ignore a missed poll */
+    missedPolls = 0;
+  } catch (e) {
+    // One missed poll doesn't matter; a second of them does.
+    missedPolls += 1;
+    if (missedPolls === 16) setStatus(`The engine isn't answering: ${e.message ?? e}`);
   } finally {
     polling = false;
   }
@@ -783,17 +822,16 @@ async function init() {
   for (const b of document.querySelectorAll('#mode button')) b.addEventListener('click', () => setMode(b.dataset.mode));
   $('bpm').addEventListener('change', async () => {
     const bpm = Math.min(400, Math.max(20, Number($('bpm').value) || 110));
-    $('bpm').value = bpm;
     editor.doc.bpm = bpm;
     onChange({ graph: false });
-    await api.call('set_bpm', { bpm });
+    await sendBpm(bpm);
   });
   $('clock-port').addEventListener('change', async () => {
     const port = $('clock-port').value;
     editor.doc.clockPort = port || undefined;
     showClock();
     onChange({ graph: false });
-    await api.call('set_clock_ports', { ports: port ? [port] : [] });
+    await sendClockPort(port);
   });
   $('clock-in-port').addEventListener('change', async () => {
     const port = $('clock-in-port').value;

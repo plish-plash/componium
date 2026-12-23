@@ -1,4 +1,7 @@
 :root {
+  /* Native controls (dropdowns, spin buttons, scrollbars) draw in their dark style. */
+  color-scheme: dark;
+
   --bg: #12151b;
   --grid: #1b1f27;
   --panel: #1a1e26;
@@ -345,7 +348,7 @@ body.perform .head-buttons.rand .mini { font-size: 15px; padding: 2px 8px; }
   position: fixed; z-index: 100; width: 660px; height: 584px; max-height: calc(100vh - 16px);
   display: flex; flex-direction: column;
   background: var(--panel-2); border: 1px solid #3a4252; border-radius: 10px;
-  box-shadow: 0 12px 32px rgba(0,0,0,0.5); overflow: hidden; color-scheme: dark;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.5); overflow: hidden;
 }
 #add-menu[hidden] { display: none; }
 #add-search { margin: 8px; padding: 7px 9px; font-size: 13.5px; }
@@ -664,7 +667,7 @@ body.perform .node-pins .param input[type=range] { height: 22px; }
    element itself is a click on the backdrop. */
 .modal {
   padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
-  color: var(--text); box-shadow: 0 16px 48px rgba(0,0,0,0.55); color-scheme: dark;
+  color: var(--text); box-shadow: 0 16px 48px rgba(0,0,0,0.55);
   width: min(560px, calc(100vw - 48px)); max-height: min(640px, calc(100vh - 64px)); overflow: hidden;
 }
 .modal[open] { display: flex; flex-direction: column; }

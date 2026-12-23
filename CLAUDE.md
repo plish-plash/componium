@@ -22,13 +22,11 @@ cargo fmt --all; cd app; cargo fmt --all          # default rustfmt settings, bo
 cargo clippy --workspace --all-targets          # keep at zero warnings (and `cargo clippy --all-targets` in app/)
 ```
 
-Stop a running `dev_server` before `cargo test`/`build`, or linking fails on Windows because the exe is locked.
+The UI has no build step and no test runner. On Linux the app draws it in WebKitGTK, which differs from the Chromium browsers, so check UI changes in the real app rather than only through the dev server: run it in a headless sway session (`~/Documents/frit/tools/headless/start.sh NAME`, then source `$XDG_RUNTIME_DIR/frit-headless-NAME/env`; `stop.sh NAME` ends it), screenshot with `grim`, type with `wtype`, and click by writing `extent WIDTH HEIGHT` (the output's size, once), then `move X Y`, `press` and `release` to `$POINTER`. Give the app its own `XDG_DATA_HOME` so it doesn't touch the user's autosave. The UI files are embedded at compile time, so rebuild after changing them.
 
-The UI has no build step and no test runner (Node isn't installed). To check UI changes, run the dev server and drive `app/ui` in headless Edge (`msedge --headless=new --screenshot`, with a fresh `--user-data-dir`; draw results into an overlay on the page) using a temporary page in `app/ui` that loads `index.html` in an iframe; delete the page afterwards. `requestAnimationFrame` doesn't fire headless.
+Two WebKitGTK rules: write text that is refreshed on a timer with `setText` (`dom.js`), because replacing a text node while the mouse is pressed on it loses the click; and leave the window's `theme` in `tauri.conf.json` dark, because GTK draws the open dropdown lists.
 
 After changing sound or a bundled patch, check it with `pm check`, `pm describe` and `pm render` rather than reasoning about it: compare levels per part and per bar, look at what each part plays, and check the harmony the parts follow.
-
-Shell is Windows PowerShell 5.1: edit files with the editor tools, not `Get-Content`/`Set-Content` (encoding problems).
 
 ## Architecture
 

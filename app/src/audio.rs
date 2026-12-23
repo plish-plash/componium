@@ -5,6 +5,7 @@
 //! callback keeps a mapping from its sample counter to that clock and re-anchors it if
 //! the two drift apart by more than 30 ms.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -17,12 +18,40 @@ use pm_synth::{AudioMsg, Rack};
 pub struct AudioStatus {
     /// "Speakers · 48 kHz"
     pub device: Option<String>,
-    pub error: Option<String>,
+    /// The latest error, and when it happened (milliseconds on the shared clock).
+    error: Option<(u64, String)>,
+}
+
+/// How long an error the sound recovered from (such as a dropout) is shown, in milliseconds.
+const ERROR_SHOWN: u64 = 5000;
+
+impl AudioStatus {
+    /// The error to show, given when the sound card last asked for audio: one the sound
+    /// didn't recover from stays.
+    fn error(&self, rendered: u64) -> Option<&str> {
+        let (at, message) = self.error.as_ref()?;
+        (rendered <= at + ERROR_SHOWN).then_some(message)
+    }
 }
 
 pub struct Audio {
     pub tx: Sender<AudioMsg>,
-    pub status: Arc<Mutex<AudioStatus>>,
+    status: Arc<Mutex<AudioStatus>>,
+    /// When the sound card last asked for audio (milliseconds on the shared clock).
+    rendered: Arc<AtomicU64>,
+}
+
+impl Audio {
+    /// The device's name and the error to show, if any.
+    pub fn status(&self) -> (Option<String>, Option<String>) {
+        let status = self.status.lock().unwrap();
+        let error = status.error(self.rendered.load(Ordering::Relaxed));
+        (status.device.clone(), error.map(String::from))
+    }
+}
+
+fn millis(clock: Instant) -> u64 {
+    clock.elapsed().as_millis() as u64
 }
 
 /// Opens the default output device on its own thread (the stream must stay on the thread
@@ -30,24 +59,30 @@ pub struct Audio {
 pub fn start(clock: Instant) -> Audio {
     let (tx, rx) = mpsc::channel();
     let status = Arc::new(Mutex::new(AudioStatus::default()));
-    let st = status.clone();
+    let rendered = Arc::new(AtomicU64::new(0));
+    let (st, r) = (status.clone(), rendered.clone());
     std::thread::Builder::new()
         .name("audio".into())
-        .spawn(move || match open(clock, rx, st.clone()) {
+        .spawn(move || match open(clock, rx, st.clone(), r) {
             Ok(_stream) => loop {
                 // Keep the stream alive for the life of the app.
                 std::thread::park();
             },
-            Err(e) => st.lock().unwrap().error = Some(e),
+            Err(e) => st.lock().unwrap().error = Some((millis(clock), e)),
         })
         .expect("start audio thread");
-    Audio { tx, status }
+    Audio {
+        tx,
+        status,
+        rendered,
+    }
 }
 
 fn open(
     clock: Instant,
     rx: Receiver<AudioMsg>,
     status: Arc<Mutex<AudioStatus>>,
+    rendered: Arc<AtomicU64>,
 ) -> Result<cpal::Stream, String> {
     let host = cpal::default_host();
     let device = host
@@ -64,9 +99,9 @@ fn open(
     status.lock().unwrap().device = Some(format!("{name} · {} kHz", sample_rate as f32 / 1000.0));
     let config = supported.config();
     let stream = match supported.sample_format() {
-        cpal::SampleFormat::F32 => build::<f32>(&device, config, clock, rx, status),
-        cpal::SampleFormat::I16 => build::<i16>(&device, config, clock, rx, status),
-        cpal::SampleFormat::U16 => build::<u16>(&device, config, clock, rx, status),
+        cpal::SampleFormat::F32 => build::<f32>(&device, config, clock, rx, status, rendered),
+        cpal::SampleFormat::I16 => build::<i16>(&device, config, clock, rx, status, rendered),
+        cpal::SampleFormat::U16 => build::<u16>(&device, config, clock, rx, status, rendered),
         other => return Err(format!("unsupported sample format {other:?}")),
     }?;
     stream
@@ -81,6 +116,7 @@ fn build<T>(
     clock: Instant,
     rx: Receiver<AudioMsg>,
     status: Arc<Mutex<AudioStatus>>,
+    rendered: Arc<AtomicU64>,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample + FromSample<f32>,
@@ -104,6 +140,7 @@ where
                 }
                 // Map this buffer onto the shared clock.
                 let now = clock.elapsed().as_secs_f64();
+                rendered.store((now * 1000.0) as u64, Ordering::Relaxed);
                 let mut t = anchor.map_or(now, |a| a + frames_done as f64 / sr);
                 if anchor.is_none() || (t - now).abs() > 0.03 {
                     anchor = Some(now - frames_done as f64 / sr);
@@ -126,8 +163,33 @@ where
                     }
                 }
             },
-            move |e| status.lock().unwrap().error = Some(e.to_string()),
+            move |e| {
+                // The sound carries on after these, as well as it can.
+                let harmless = matches!(
+                    e.kind(),
+                    cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::RealtimeDenied
+                );
+                if !harmless {
+                    status.lock().unwrap().error = Some((millis(clock), e.to_string()));
+                }
+            },
             None,
         )
         .map_err(|e| format!("couldn't open audio output: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_pass_once_the_sound_recovers() {
+        let status = AudioStatus {
+            device: None,
+            error: Some((2000, "dropout".into())),
+        };
+        assert_eq!(status.error(1990), Some("dropout"), "no sound since");
+        assert_eq!(status.error(6000), Some("dropout"), "still recent");
+        assert_eq!(status.error(7500), None, "playing again");
+    }
 }

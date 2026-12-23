@@ -38,7 +38,7 @@ struct InputRoutes {
 
 enum NoteInput {
     Port(String),
-    /// Every input found.
+    /// Every input found (see [`midi::instrument_names`]).
     All,
 }
 
@@ -80,7 +80,7 @@ impl Shared {
         let wanted: Vec<String> = {
             let routes = self.routes.lock().unwrap();
             let mut wanted: Vec<String> = match &routes.notes {
-                Some(NoteInput::All) => midi::input_names(),
+                Some(NoteInput::All) => midi::instrument_names(),
                 Some(NoteInput::Port(p)) => vec![p.clone()],
                 None => Vec::new(),
             };
@@ -187,11 +187,11 @@ fn engine(
             if let Some(err) = state.midi.lock().unwrap().last_error.clone() {
                 fields.push(("midiError".into(), Json::Str(err)));
             }
-            let audio = state.audio.status.lock().unwrap().clone();
-            if let Some(device) = audio.device {
+            let (device, error) = state.audio.status();
+            if let Some(device) = device {
                 fields.push(("audio".into(), Json::Str(device)));
             }
-            if let Some(err) = audio.error {
+            if let Some(err) = error {
                 fields.push(("audioError".into(), Json::Str(err)));
             }
         }

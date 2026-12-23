@@ -162,6 +162,7 @@ Every part ends in an output node, and each part chooses independently between t
 - MIDI CC out turns a Control stream into control changes, pitch bend or channel pressure on a port and channel, read every sixteenth and sent only when the value changes.
 - MIDI clock out (24 PPQN) with start and stop, to one port.
 - Clock in: follow the tempo, start, continue and stop of incoming MIDI clock from one input. The tempo map is re-anchored on every beat, so playback stays in phase, not just in tempo; section tempos are ignored while following.
+- Ports are known by name. On Linux the port's ALSA address is left out of the name, because it changes from one boot to the next, and the Midi Through loopback is only the default output when there is no other port, and isn't among "All inputs".
 - Per-port latency offset in milliseconds, so external synths line up with the internal engine. It belongs to the computer's setup rather than the song, so it is kept with the app, not in project files.
 
 **MIDI in**
@@ -210,7 +211,7 @@ Not yet: per-node presets, opening the node search by typing on the canvas, and 
 
 Decision: a Tauri desktop app, with a Rust engine and a web-technology UI, because it gives low-latency audio, reliable MIDI on every OS and a fast way to build the node editor. A Rust engine also keeps a path open to microcontroller targets (see Future: hardware sequencer).
 
-**Threads.** The UI (a web view) edits the graph model and sends changes to the engine as JSON commands. A scheduler thread polls the engine every millisecond: it compiles graphs when they change, fills the lookahead window, and sends timestamped MIDI. The audio thread renders the internal instruments from a message queue (rack changes, tempo, timed notes and setting changes) and never blocks on the engine. Long counterpoint searches run on background threads.
+**Threads.** The UI (a web view) edits the graph model and sends changes to the engine as JSON commands. A scheduler thread polls the engine every millisecond: it compiles graphs when they change, fills the lookahead window, and sends timestamped MIDI. The audio thread renders the internal instruments from a message queue and never blocks on the engine. Everything in the queue carries the time it takes effect (notes, setting changes, and the rack and tempo of a new section or a quantized edit), since the scheduler works ahead. Long counterpoint searches run on background threads.
 
 **Theory core as a library.** Pitch, Interval, Scale, Chord, Rhythm and the voice-leading solver live in pure libraries with no audio or UI dependencies (`pm-theory`, `pm-counterpoint`), so they can be unit-tested against known examples (e.g. textbook species exercises). The synth (`pm-synth`) and the graph engine (`pm-engine`) are separate crates.
 

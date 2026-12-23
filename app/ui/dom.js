@@ -19,3 +19,12 @@ export function svg(tag, attrs = {}) {
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 }
+
+/**
+ * Sets an element's text, only if it changes. Use it for anything refreshed on a timer:
+ * setting `textContent` replaces the text node even when the text is the same, and WebKit
+ * drops a click if the node that was pressed is gone by the time the button comes up.
+ */
+export function setText(e, text) {
+  if (e.textContent !== text) e.textContent = text;
+}

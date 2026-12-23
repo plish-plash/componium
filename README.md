@@ -42,7 +42,7 @@ The design and its reasoning are in [DESIGN.md](DESIGN.md).
 
 You need a Rust toolchain and the system libraries Tauri uses
 ([Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)). The app is developed
-and tested on Windows.
+on Linux, and was developed on Windows before that.
 
 ```
 cargo run --manifest-path app/Cargo.toml
