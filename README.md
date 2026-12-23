@@ -150,6 +150,9 @@ to automate the setting.
   the modes), and are read every sixteenth while playing.
 - Synth and effect settings (cutoff, levels, mix) can be automated too, as can Mixer
   levels for fades.
+- *Game parameter* is a value that a game playing the project sets as it runs, such as the
+  weather. Its sliders are above the timeline (see
+  [Playing a project in a game](#playing-a-project-in-a-game)).
 - Drop a control wire on empty canvas to pick a node to automate.
 
 ### Groups
@@ -308,8 +311,27 @@ player.update();
 
 // When the game wants to:
 player.set_master_volume(0.3); // smoothed
+player.set_param("weather", 0.8); // 0 to 1; false if the project has no such parameter
 player.stop(2.0);              // fades out over two seconds
 ```
+
+**Game parameters** let the music follow the game. In the editor, wire a *Game parameter*
+node into any pinned setting and give it a name. The game sends 0 to 1, and the node turns
+that into its own range:
+
+- *Min* and *Max* are what 0 and 1 become (a Min above Max turns it around). Several nodes
+  can share a name, each with its own range, so one value can thin out a rhythm and darken a
+  synth.
+- *Steps* gives that many separate values instead: with Min 1, Max 3 and 3 steps it drives a
+  *Select* between three inputs.
+- *Change* waits for the next beat or bar, and *Glide bars* moves there gradually.
+- The sliders above the timeline (or the cue buttons, in Perform mode) stand in for the game.
+  Their values are saved with the project: the game starts from them, and exports use them.
+  `componium-cli`'s `--set weather=0.8` tries others.
+
+The *Game loop* example has two. *Energy* sets how busy the harp is and brings in the marimba
+and drums; *Weather* darkens the pad and adds reverb.
+
 
 - Without sections the project plays on forever; with them, the arrangement loops.
 - Notes are decided 250 ms ahead (`set_lookahead`), so a slow frame isn't heard. After a
@@ -323,7 +345,7 @@ player.stop(2.0);              // fades out over two seconds
   dependencies: `[profile.dev.package."*"]` with `opt-level = 3`, in its `Cargo.toml`.
 
 `crates/engine/examples/game.rs` plays a project through a stall, a quieter stretch and a
-fade, and writes what is heard to a WAV file.
+fade, with a calm stretch that lowers *Energy*, and writes what is heard to a WAV file.
 
 ## Developing
 

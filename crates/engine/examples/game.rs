@@ -20,6 +20,8 @@ pub struct Script {
     pub stall: Option<(f64, f64)>,
     /// A conversation, during which the music is quieter.
     pub talk: Option<(f64, f64)>,
+    /// Nothing much happens: the *Energy* parameter, if the project has it, is 0.
+    pub calm: Option<(f64, f64)>,
     /// Leaving the level: the music fades out over two seconds.
     pub leave: Option<f64>,
 }
@@ -52,6 +54,9 @@ pub fn run(project: &str, script: &Script) -> Result<(Vec<f32>, f32), LoadError>
             if during(script.stall) {
                 continue;
             }
+            if script.calm.is_some() {
+                player.set_param("energy", if during(script.calm) { 0.0 } else { 1.0 });
+            }
             player.set_master_volume(if during(script.talk) { 0.3 } else { 1.0 });
             if !left && script.leave.is_some_and(|t| time >= t) {
                 player.stop(2.0);
@@ -72,11 +77,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let out = args.next().unwrap_or_else(|| "game.wav".into());
     let script = Script {
-        seconds: 40.0,
+        seconds: 50.0,
         salt: None,
         stall: Some((12.0, 14.0)),
         talk: Some((20.0, 28.0)),
-        leave: Some(36.0),
+        calm: Some((30.0, 40.0)),
+        leave: Some(46.0),
     };
     let (sound, load) = run(&project, &script)?;
     std::fs::write(&out, wav::encode_stereo(&sound, RATE))?;
@@ -84,6 +90,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "wrote {out}; rendering took {:.1}% of one core",
         100.0 * load
     );
-    println!("a stall at 12 s, quieter from 20 to 28 s, and a fade out at 36 s");
+    println!(
+        "a stall at 12 s, quieter from 20 to 28 s, calmer from 30 to 40 s, a fade out at 46 s"
+    );
     Ok(())
 }

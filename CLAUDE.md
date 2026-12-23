@@ -17,7 +17,8 @@ cargo run --release -p componium --example game -- patch.componium out.wav  # pl
 cargo run --release -p componium-cli -- check patch.componium           # issues, parts that never play, loose outputs, sound not reaching Audio out
 cargo run --release -p componium-cli -- describe patch.componium        # sections, harmony, each part's notes per bar and a text piano roll
 cargo run --release -p componium-cli -- render patch.componium out.wav  # (or out.mid) render and measure: the mix, each part
-                                                                        # alone, RMS per bar, live CPU load; --solo node, --profile, --bars, --salt
+                                                                        # alone, RMS per bar, live CPU load; --solo node,
+                                                                        # --set param=0..1, --profile, --bars, --salt
 cargo run --release -p componium-synth --example bench                  # rack worst case, and a check that decaying tails don't hit denormals
 cargo fmt --all; cd app; cargo fmt --all                                # default rustfmt settings, both workspaces; run before committing
 cargo clippy --workspace --all-targets                                  # keep at zero warnings (and `cargo clippy --all-targets` in app/)
@@ -44,6 +45,8 @@ Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms,
 **Randomness:** random nodes use `rng::stream(lock, seed, ctx.salt)` hashed with the phrase or tick. Unlocked streams change with the per-play, per-section salt; locked ones use the seed. Any node with `lock` + `seed` params automatically gets the Randomness UI (inspector row, 🔒/🎲 on the node).
 
 **Automation:** pinning a number param creates an input port `param.<name>` of type Control; `ParamSpec::automatable` decides which can (not seeds). Automated nodes are rebuilt per value (cached variants).
+
+**Game parameters** (game.rs): the engine records when each named value changed, and `game_param` nodes compute glides and bar-line waits from that history (`EvalContext::game`), so evaluation stays pure. Values are saved as the project's `game` object; without a play position (exports, the song overview) nodes see the latest.
 
 **UI** (`app/ui`, ES modules): `api.js` calls the engine through Tauri `invoke`, or HTTP `POST /api/<command>` on the dev server; commands are handled in `crates/engine/src/api.rs`. `editor.js` is the canvas and document model, `inspector.js` the side panel, `views.js` the preview renderers, `timeline.js` the arrangement, `main.js` the wiring and toolbar, `patches.js` loads the built-in patches. The examples and the song template are ordinary project files in `app/ui/patches/` (`index.json` gives the examples' menu order, names and descriptions); the `bundled_patches` test compiles each one. The UI is spec-driven: `specs_json()` sends every node's ports and params (with kinds such as `pitchset`, and `when` show-if conditions from the `CONDITIONS` table in spec.rs), so most node work needs no UI changes.
 

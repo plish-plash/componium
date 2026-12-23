@@ -37,7 +37,7 @@
   },
   {
     "name": "Game loop",
-    "description": "Six gentle parts that loop and keep changing, for game background music: pad, bass, a harp-like arpeggio and a picked melody (String synths), marimba and light percussion, with a shared reverb and a limiter. Also the CPU benchmark patch.",
+    "description": "Six gentle parts that loop and keep changing, for game background music: pad, bass, a harp-like arpeggio and a picked melody (String synths), marimba and light percussion, with a shared reverb and a limiter. Two game parameters, Energy and Weather, change it as it plays. Also the CPU benchmark patch.",
     "file": "game-loop.componium"
   },
   {

@@ -25,6 +25,7 @@ const QUIET_GAME: Script = Script {
     salt: Some(1),
     stall: None,
     talk: None,
+    calm: None,
     leave: None,
 };
 
@@ -67,6 +68,36 @@ fn a_salt_repeats_the_music() {
     assert!(a != c);
     let fresh = |_| Player::load(GAME_LOOP, RATE).unwrap().0.salt();
     assert_ne!(fresh(0), fresh(1), "new every time unless asked");
+}
+
+#[test]
+fn the_music_follows_the_game() {
+    // The game's energy sets the pad's level, taking a bar (2 s) to get there.
+    let pad = PAD
+        .replacen(
+            r#""nodes":["#,
+            r#""game":{"Energy":1},"nodes":[{"id":"g","type":"game_param",
+            "params":{"name":"Energy","min":-40,"max":-10,"glide":1}},"#,
+            1,
+        )
+        .replacen(
+            r#""wires":["#,
+            r#""wires":[{"from":{"node":"g","port":"control"},
+            "to":{"node":"y","port":"param.level"}},"#,
+            1,
+        );
+    let script = Script {
+        calm: Some((4.0, 9.0)),
+        ..QUIET_GAME
+    };
+    let (busy, _) = run(&pad, &QUIET_GAME).unwrap();
+    let (calm, _) = run(&pad, &script).unwrap();
+    let ratio = |from, to| rms(&calm, from, to) / rms(&busy, from, to);
+    assert_eq!(ratio(0.0, 4.0), 1.0);
+    let half_way = ratio(5.0, 5.5);
+    assert!((0.04..0.5).contains(&half_way), "{half_way}");
+    assert!((ratio(7.0, 9.0) - 0.0316).abs() < 0.001, "30 dB down");
+    assert!((ratio(11.6, 12.0) - 1.0).abs() < 0.01, "and back");
 }
 
 #[test]
