@@ -3,12 +3,14 @@
 //! limiter and a mixer with a send bus, wired together by a [`Rack`] that renders stereo
 //! audio from timed note events.
 //!
-//! No dependencies; the desktop app feeds the rack from its audio callback.
+//! No dependencies. A [`channel`] feeds a rack on an audio thread without that thread
+//! allocating or waiting.
 
 // DSP objects use `next()` for "the next sample"; they are not iterators.
 #![allow(clippy::should_implement_trait)]
 
 pub mod analysis;
+pub mod channel;
 pub mod drums;
 pub mod dsp;
 pub mod expression;
@@ -22,6 +24,7 @@ pub mod synth;
 pub mod wav;
 pub mod wind;
 
+pub use channel::RackSender;
 pub use expression::PitchShape;
 pub use rack::{AudioMsg, ModuleDesc, ModuleKind, Rack, RackDesc, TimedEvent, TimedSet};
 

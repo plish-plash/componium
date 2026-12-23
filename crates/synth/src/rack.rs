@@ -3,11 +3,16 @@
 //!
 //! The rack is rebuilt from a [`RackDesc`] whenever the patch changes; modules whose id
 //! and kind are unchanged keep their state (sounding voices, delay and reverb tails).
+//!
+//! On an audio thread, make the rack with [`channel`](crate::channel::channel): building
+//! modules and freeing memory then happen on the sender's thread. [`Rack::handle`] does
+//! both on the spot, for offline rendering.
 
 use std::collections::VecDeque;
 use std::mem::{discriminant, Discriminant};
 use std::time::{Duration, Instant};
 
+use crate::channel::{Link, Ready, Used};
 use crate::drums::{DrumKit, DrumParams};
 use crate::fx::{
     self, ChannelParams, Chorus, ChorusParams, Delay, DelayParams, DriveParams, FilterFx,
@@ -146,6 +151,8 @@ enum Proc {
     Compressor(Box<Compressor>),
     Limiter(Box<Limiter>),
     Output(f32),
+    /// To be taken from the rack this one replaces.
+    Missing,
 }
 
 impl Proc {
@@ -221,12 +228,30 @@ impl Proc {
     }
 }
 
+/// What makes a module the same one in two racks: its id and what it is.
+pub(crate) type ModuleKey = (u64, Discriminant<ModuleKind>);
+
+/// The keys of a rack's modules.
+pub(crate) fn module_keys(desc: &RackDesc) -> Vec<ModuleKey> {
+    desc.modules
+        .iter()
+        .map(|m| (m.id, discriminant(&m.kind)))
+        .collect()
+}
+
 struct Slot {
     id: u64,
-    kind: Discriminant<ModuleKind>,
+    /// The settings the rack was made with (automation may have changed them since).
+    kind: ModuleKind,
     proc: Proc,
     /// What feeds each input: a slot index and which of its outputs.
     inputs: Vec<Option<(usize, usize)>>,
+}
+
+impl Slot {
+    fn key(&self) -> ModuleKey {
+        (self.id, discriminant(&self.kind))
+    }
 }
 
 #[derive(Clone)]
@@ -244,176 +269,66 @@ impl Stereo {
     }
 }
 
-pub struct Rack {
-    sr: f32,
-    bpm: f64,
+/// The modules of a rack, wired up with their buffers.
+#[derive(Default)]
+pub(crate) struct Modules {
+    /// Which rack this is, for the sender that built it.
+    pub(crate) serial: u64,
     slots: Vec<Slot>,
     order: Vec<usize>,
     /// Each slot's output buffers.
     bufs: Vec<Vec<Stereo>>,
+}
+
+/// How many notes and settings can be queued before the queues have to grow.
+const QUEUE: usize = 1024;
+
+pub struct Rack {
+    sr: f32,
+    bpm: f64,
+    live: Modules,
     queue: VecDeque<TimedEvent>,
     sets: VecDeque<TimedSet>,
     /// Rack and tempo changes to come, by time.
-    racks: VecDeque<(f64, RackDesc)>,
+    racks: VecDeque<(f64, Box<Modules>)>,
     tempos: VecDeque<(f64, f64)>,
     scratch: Vec<f32>,
     /// Time spent in each module by id, while profiling.
     profile: Option<Vec<(u64, Duration)>>,
+    /// Where messages come from and used memory goes back to, on an audio thread.
+    link: Option<Link>,
 }
 
-impl Rack {
-    pub fn new(sample_rate: f32) -> Rack {
-        Rack {
-            sr: sample_rate,
-            bpm: 120.0,
-            slots: Vec::new(),
-            order: Vec::new(),
-            bufs: Vec::new(),
-            queue: VecDeque::with_capacity(1024),
-            sets: VecDeque::with_capacity(256),
-            racks: VecDeque::with_capacity(16),
-            tempos: VecDeque::with_capacity(16),
-            scratch: vec![0.0; BLOCK],
-            profile: None,
-        }
-    }
-
-    pub fn sample_rate(&self) -> f32 {
-        self.sr
-    }
-
-    pub fn module_count(&self) -> usize {
-        self.slots.len()
-    }
-
-    pub fn queued_events(&self) -> usize {
-        self.queue.len()
-    }
-
-    /// Starts (or stops) timing each module's processing, for finding what costs CPU.
-    pub fn set_profiling(&mut self, on: bool) {
-        self.profile = on.then(Vec::new);
-    }
-
-    /// Time spent in each module since profiling started, by module id.
-    pub fn profile(&self) -> &[(u64, Duration)] {
-        self.profile.as_deref().unwrap_or(&[])
-    }
-
-    fn record(&mut self, slot: usize, started: Option<Instant>) {
-        let (Some(started), Some(profile)) = (started, self.profile.as_mut()) else {
-            return;
-        };
-        let id = self.slots[slot].id;
-        let spent = started.elapsed();
-        match profile.iter_mut().find(|(m, _)| *m == id) {
-            Some((_, total)) => *total += spent,
-            None => profile.push((id, spent)),
-        }
-    }
-
-    pub fn handle(&mut self, msg: AudioMsg) {
-        match msg {
-            AudioMsg::Rack { at, desc } => queue_change(&mut self.racks, at, desc),
-            AudioMsg::Tempo { at, bpm } => {
-                queue_change(&mut self.tempos, at, bpm.clamp(20.0, 400.0));
-            }
-            AudioMsg::Events(events) => {
-                let sorted = self
-                    .queue
-                    .back()
-                    .is_none_or(|last| events.first().is_none_or(|e| e.at >= last.at));
-                self.queue.extend(events);
-                if !sorted
-                    || !self
-                        .queue
-                        .iter()
-                        .zip(self.queue.iter().skip(1))
-                        .all(|(a, b)| a.at <= b.at)
-                {
-                    self.queue
-                        .make_contiguous()
-                        .sort_by(|a, b| a.at.total_cmp(&b.at));
-                }
-            }
-            AudioMsg::Set(sets) => {
-                self.sets.extend(sets);
-                if !self
-                    .sets
-                    .iter()
-                    .zip(self.sets.iter().skip(1))
-                    .all(|(a, b)| a.at <= b.at)
-                {
-                    self.sets
-                        .make_contiguous()
-                        .sort_by(|a, b| a.at.total_cmp(&b.at));
-                }
-            }
-            AudioMsg::Stop => {
-                self.queue.clear();
-                self.sets.clear();
-                self.apply_changes(f64::INFINITY);
-                for s in self.slots.iter_mut() {
-                    s.proc.release_all();
-                }
-            }
-            AudioMsg::Silence(ids) => {
-                self.queue.retain(|e| !ids.contains(&e.module));
-                for s in self.slots.iter_mut().filter(|s| ids.contains(&s.id)) {
-                    s.proc.release_all();
-                }
-            }
-        }
-    }
-
-    /// Makes the rack and tempo changes due before `end`.
-    fn apply_changes(&mut self, end: f64) {
-        while self.tempos.front().is_some_and(|t| t.0 < end) {
-            (_, self.bpm) = self.tempos.pop_front().expect("peeked");
-        }
-        while self.racks.front().is_some_and(|r| r.0 < end) {
-            let (_, desc) = self.racks.pop_front().expect("peeked");
-            self.update(&desc);
-        }
-    }
-
-    fn update(&mut self, desc: &RackDesc) {
-        let mut old: Vec<Option<Slot>> = std::mem::take(&mut self.slots)
-            .into_iter()
-            .map(Some)
-            .collect();
-        let mut slots = Vec::with_capacity(desc.modules.len());
-        for m in &desc.modules {
-            let d = discriminant(&m.kind);
-            let reused = old
-                .iter_mut()
-                .find(|s| s.as_ref().is_some_and(|s| s.id == m.id && s.kind == d))
-                .and_then(Option::take);
-            let proc = match reused {
-                Some(mut s) => {
-                    s.proc.update(&m.kind);
-                    s.proc
-                }
-                None => Proc::new(&m.kind, self.sr),
-            };
-            slots.push(Slot {
+impl Modules {
+    /// Builds a rack. Modules that `carries_on` says are in the one it replaces are left
+    /// missing, to be taken from there.
+    pub(crate) fn build(
+        desc: &RackDesc,
+        sr: f32,
+        carries_on: impl Fn(ModuleKey) -> bool,
+    ) -> Modules {
+        let slots: Vec<Slot> = desc
+            .modules
+            .iter()
+            .map(|m| Slot {
                 id: m.id,
-                kind: d,
-                proc,
-                inputs: Vec::new(),
-            });
-        }
-        for (slot, m) in slots.iter_mut().zip(&desc.modules) {
-            slot.inputs = m
-                .inputs
-                .iter()
-                .map(|i| {
-                    let (id, out) = (*i)?;
-                    let src = desc.modules.iter().position(|o| o.id == id)?;
-                    (out < desc.modules[src].kind.outputs()).then_some((src, out))
-                })
-                .collect();
-        }
+                kind: m.kind,
+                proc: if carries_on((m.id, discriminant(&m.kind))) {
+                    Proc::Missing
+                } else {
+                    Proc::new(&m.kind, sr)
+                },
+                inputs: m
+                    .inputs
+                    .iter()
+                    .map(|i| {
+                        let (id, out) = (*i)?;
+                        let src = desc.modules.iter().position(|o| o.id == id)?;
+                        (out < desc.modules[src].kind.outputs()).then_some((src, out))
+                    })
+                    .collect(),
+            })
+            .collect();
         // Topological order; modules in a feedback loop are left out.
         let n = slots.len();
         let mut indegree: Vec<usize> = slots
@@ -435,18 +350,200 @@ impl Rack {
                 }
             }
         }
-        self.slots = slots;
-        self.order = order;
-        self.bufs = desc
+        let bufs = desc
             .modules
             .iter()
             .map(|m| vec![Stereo::new(); m.kind.outputs()])
             .collect();
+        Modules {
+            serial: 0,
+            slots,
+            order,
+            bufs,
+        }
+    }
+
+    /// Takes the modules it shares with `old`, which keep their state and get the new
+    /// settings. `old` is left with any built to stand in for them.
+    fn take_over(&mut self, old: &mut Modules) {
+        for slot in &mut self.slots {
+            let key = slot.key();
+            if let Some(s) = old
+                .slots
+                .iter_mut()
+                .find(|s| s.key() == key && !matches!(s.proc, Proc::Missing))
+            {
+                std::mem::swap(&mut slot.proc, &mut s.proc);
+                slot.proc.update(&slot.kind);
+            }
+        }
+    }
+
+    /// How many modules are still to be taken from the rack it replaces.
+    #[cfg(test)]
+    pub(crate) fn missing(&self) -> usize {
+        let missing = |s: &&Slot| matches!(s.proc, Proc::Missing);
+        self.slots.iter().filter(missing).count()
+    }
+}
+
+impl Rack {
+    /// A rack fed with [`Rack::handle`].
+    pub fn new(sample_rate: f32) -> Rack {
+        Rack {
+            sr: sample_rate,
+            bpm: 120.0,
+            live: Modules::default(),
+            queue: VecDeque::with_capacity(QUEUE),
+            sets: VecDeque::with_capacity(QUEUE),
+            racks: VecDeque::with_capacity(64),
+            tempos: VecDeque::with_capacity(64),
+            scratch: vec![0.0; BLOCK],
+            profile: None,
+            link: None,
+        }
+    }
+
+    /// A rack fed through a channel.
+    pub(crate) fn linked(sample_rate: f32, link: Link) -> Rack {
+        Rack {
+            link: Some(link),
+            ..Rack::new(sample_rate)
+        }
+    }
+
+    pub fn sample_rate(&self) -> f32 {
+        self.sr
+    }
+
+    pub fn module_count(&self) -> usize {
+        self.live.slots.len()
+    }
+
+    pub fn queued_events(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Starts (or stops) timing each module's processing, for finding what costs CPU.
+    pub fn set_profiling(&mut self, on: bool) {
+        self.profile = on.then(Vec::new);
+    }
+
+    /// Time spent in each module since profiling started, by module id.
+    pub fn profile(&self) -> &[(u64, Duration)] {
+        self.profile.as_deref().unwrap_or(&[])
+    }
+
+    fn record(&mut self, slot: usize, started: Option<Instant>) {
+        let (Some(started), Some(profile)) = (started, self.profile.as_mut()) else {
+            return;
+        };
+        let id = self.live.slots[slot].id;
+        let spent = started.elapsed();
+        match profile.iter_mut().find(|(m, _)| *m == id) {
+            Some((_, total)) => *total += spent,
+            None => profile.push((id, spent)),
+        }
+    }
+
+    /// Applies a message, building any new modules here and now. For a rack made with
+    /// [`Rack::new`]; one made with a channel gets its messages from the sender.
+    pub fn handle(&mut self, msg: AudioMsg) {
+        debug_assert!(self.link.is_none(), "this rack is fed by its sender");
+        self.receive(match msg {
+            AudioMsg::Rack { at, desc } => Ready::Rack {
+                at,
+                modules: Box::new(Modules::build(&desc, self.sr, |_| false)),
+            },
+            AudioMsg::Tempo { at, bpm } => Ready::Tempo { at, bpm },
+            AudioMsg::Events(events) => Ready::Events(events),
+            AudioMsg::Stop => Ready::Stop,
+            AudioMsg::Silence(ids) => Ready::Silence(ids),
+            AudioMsg::Set(sets) => Ready::Set(sets),
+        });
+    }
+
+    /// Applies a message. From here on nothing allocates (unless a queue outgrows its
+    /// room) and used memory goes to [`Rack::discard`].
+    fn receive(&mut self, msg: Ready) {
+        match msg {
+            Ready::Rack { at, modules } => {
+                while self.racks.back().is_some_and(|r| r.0 >= at) {
+                    let (_, replaced) = self.racks.pop_back().expect("peeked");
+                    self.discard(Used::Rack(replaced));
+                }
+                self.racks.push_back((at, modules));
+            }
+            Ready::Tempo { at, bpm } => {
+                while self.tempos.back().is_some_and(|t| t.0 >= at) {
+                    self.tempos.pop_back();
+                }
+                self.tempos.push_back((at, bpm.clamp(20.0, 400.0)));
+            }
+            Ready::Events(events) => {
+                for e in &events {
+                    insert_by_time(&mut self.queue, *e, |e| e.at);
+                }
+                self.discard(Used::Events(events));
+            }
+            Ready::Set(sets) => {
+                for s in &sets {
+                    insert_by_time(&mut self.sets, *s, |s| s.at);
+                }
+                self.discard(Used::Set(sets));
+            }
+            Ready::Stop => {
+                self.queue.clear();
+                self.sets.clear();
+                self.apply_changes(f64::INFINITY);
+                for s in self.live.slots.iter_mut() {
+                    s.proc.release_all();
+                }
+            }
+            Ready::Silence(ids) => {
+                self.queue.retain(|e| !ids.contains(&e.module));
+                for s in self.live.slots.iter_mut().filter(|s| ids.contains(&s.id)) {
+                    s.proc.release_all();
+                }
+                self.discard(Used::Silence(ids));
+            }
+        }
+    }
+
+    /// Sends memory back to be freed by the sender, or without one, frees it here.
+    fn discard(&mut self, used: Used) {
+        if let Some(link) = &self.link {
+            // The sender leaves room for everything it sends to come back, so this fails
+            // only once the sender is gone.
+            let _ = link.used.try_send(used);
+        }
+    }
+
+    /// Makes the rack and tempo changes due before `end`.
+    fn apply_changes(&mut self, end: f64) {
+        while self.tempos.front().is_some_and(|t| t.0 < end) {
+            (_, self.bpm) = self.tempos.pop_front().expect("peeked");
+        }
+        while self.racks.front().is_some_and(|r| r.0 < end) {
+            let (_, mut next) = self.racks.pop_front().expect("peeked");
+            next.take_over(&mut self.live);
+            std::mem::swap(&mut self.live, &mut *next);
+            self.discard(Used::Rack(next));
+        }
+    }
+
+    /// Modules that should have carried on from an earlier rack but weren't there.
+    #[cfg(test)]
+    pub(crate) fn missing_modules(&self) -> usize {
+        self.live.missing()
     }
 
     /// Renders interleaved stereo starting at `start` seconds on the shared clock.
     /// Changes and events due before the end of each 64-frame block are applied at its start.
     pub fn render(&mut self, start: f64, out: &mut [f32]) {
+        while let Some(msg) = self.link.as_ref().and_then(|l| l.messages.try_recv().ok()) {
+            self.receive(msg);
+        }
         let frames = out.len() / 2;
         let mut pos = 0;
         while pos < frames {
@@ -457,27 +554,28 @@ impl Rack {
                 let s = self.sets.pop_front().expect("peeked");
                 let d = discriminant(&s.kind);
                 if let Some(slot) = self
+                    .live
                     .slots
                     .iter_mut()
-                    .find(|x| x.id == s.module && x.kind == d)
+                    .find(|x| x.key() == (s.module, d))
                 {
                     slot.proc.update(&s.kind);
                 }
             }
             while self.queue.front().is_some_and(|e| e.at < block_end) {
                 let e = self.queue.pop_front().expect("peeked");
-                if let Some(slot) = self.slots.iter_mut().find(|s| s.id == e.module) {
+                if let Some(slot) = self.live.slots.iter_mut().find(|s| s.id == e.module) {
                     slot.proc.note(&e.event);
                 }
             }
             self.process_block(n);
             let mut l = [0.0f32; BLOCK];
             let mut r = [0.0f32; BLOCK];
-            for (i, slot) in self.slots.iter().enumerate() {
-                if matches!(slot.proc, Proc::Output(_)) && self.order.contains(&i) {
+            for (i, slot) in self.live.slots.iter().enumerate() {
+                if matches!(slot.proc, Proc::Output(_)) && self.live.order.contains(&i) {
                     for k in 0..n {
-                        l[k] += self.bufs[i][0].l[k];
-                        r[k] += self.bufs[i][0].r[k];
+                        l[k] += self.live.bufs[i][0].l[k];
+                        r[k] += self.live.bufs[i][0].r[k];
                     }
                 }
             }
@@ -491,12 +589,12 @@ impl Rack {
     }
 
     fn process_block(&mut self, n: usize) {
-        for oi in 0..self.order.len() {
-            let i = self.order[oi];
+        for oi in 0..self.live.order.len() {
+            let i = self.live.order[oi];
             let started = self.profile.is_some().then(Instant::now);
-            let mut bufs = std::mem::take(&mut self.bufs[i]);
-            let slot = &mut self.slots[i];
-            let input = |(src, out): (usize, usize)| &self.bufs[src][out];
+            let mut bufs = std::mem::take(&mut self.live.bufs[i]);
+            let slot = &mut self.live.slots[i];
+            let input = |(src, out): (usize, usize)| &self.live.bufs[src][out];
             if let Proc::Mixer(channels) = &slot.proc {
                 let (main, rest) = bufs.split_at_mut(1);
                 let (main, send) = (&mut main[0], &mut rest[0]);
@@ -519,7 +617,7 @@ impl Rack {
                         fx::mix_into(sl, sr, &b.l[..n], &b.r[..n], to_send);
                     }
                 }
-                self.bufs[i] = bufs;
+                self.live.bufs[i] = bufs;
                 self.record(i, started);
                 continue;
             }
@@ -585,18 +683,17 @@ impl Rack {
                     }
                 }
             }
-            self.bufs[i] = bufs;
+            self.live.bufs[i] = bufs;
             self.record(i, started);
         }
     }
 }
 
-/// Queues a change for `at`, dropping any queued for then or later.
-fn queue_change<T>(queue: &mut VecDeque<(f64, T)>, at: f64, change: T) {
-    while queue.back().is_some_and(|c| c.0 >= at) {
-        queue.pop_back();
-    }
-    queue.push_back((at, change));
+/// Queues an item after those due at the same time or before.
+fn insert_by_time<T>(queue: &mut VecDeque<T>, item: T, at: impl Fn(&T) -> f64) {
+    let time = at(&item);
+    let i = queue.partition_point(|x| at(x) <= time);
+    queue.insert(i, item);
 }
 
 #[inline]
