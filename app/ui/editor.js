@@ -27,9 +27,9 @@ const IN = '@in';
 const OUT = '@out';
 export const PARAM_PORT = 'param.';
 // Marks clipboard text as nodes copied from this editor.
-const CLIPBOARD_FORMAT = 'procedural-music/nodes@1';
+const CLIPBOARD_FORMAT = 'componium/nodes@1';
 /** Where the add menu keeps its Recent list, and how long it is. */
-const RECENT_KEY = 'pm.recentNodes';
+const RECENT_KEY = 'componium.recentNodes';
 const RECENT_COUNT = 8;
 
 /** A category's colour, for swatches (Recent has its own). */

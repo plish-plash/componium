@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use pm_synth::{AudioMsg, Rack};
+use componium_synth::{AudioMsg, Rack};
 
 use crate::audition;
 use crate::engine::{Engine, LoopMode};

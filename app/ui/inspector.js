@@ -4,7 +4,7 @@
 
 import { el } from './dom.js';
 
-const COLLAPSED_KEY = 'pm.inspector.collapsed';
+const COLLAPSED_KEY = 'componium.inspector.collapsed';
 
 export class Inspector {
   /**

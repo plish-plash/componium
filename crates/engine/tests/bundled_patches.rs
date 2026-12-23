@@ -3,9 +3,9 @@
 
 use std::path::PathBuf;
 
-use pm_engine::api::parse_graph;
-use pm_engine::json::Json;
-use pm_engine::Engine;
+use componium::api::parse_graph;
+use componium::json::Json;
+use componium::Engine;
 
 fn patches_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/ui/patches")
@@ -22,7 +22,7 @@ fn every_bundled_patch_compiles_cleanly() {
     let mut files: Vec<String> = std::fs::read_dir(patches_dir())
         .expect("app/ui/patches")
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|f| f.ends_with(".pmpatch"))
+        .filter(|f| f.ends_with(".componium"))
         .collect();
     files.sort();
     assert!(files.len() > 1, "found {files:?}");
@@ -51,7 +51,7 @@ fn every_bundled_patch_compiles_cleanly() {
                 .to_string()
         })
         .collect();
-    listed.push("song-template.pmpatch".into());
+    listed.push("song-template.componium".into());
     listed.sort();
     assert_eq!(listed, files);
 }

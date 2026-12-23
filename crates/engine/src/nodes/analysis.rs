@@ -5,7 +5,7 @@
 
 use std::sync::Mutex;
 
-use pm_theory::{Chord, Meter, Scale};
+use componium_theory::{Chord, Meter, Scale};
 
 use super::{Inputs, NodeImpl};
 use crate::graph::{value_view, EvalContext};
@@ -123,7 +123,7 @@ mod tests {
     use crate::graph::tests::{node, wire};
     use crate::graph::{Graph, GraphDoc};
     use crate::spec::ParamValue;
-    use pm_theory::Meter;
+    use componium_theory::Meter;
 
     #[test]
     fn theory_views_show_wired_or_context_harmony() {

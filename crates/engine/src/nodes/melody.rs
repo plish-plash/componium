@@ -1,6 +1,6 @@
 //! Note generators: arpeggios, sequences, random walks, chords, bass and drums.
 
-use pm_theory::{Chord, Note, Onset, Pitch, Rhythm, Scale, Ticks};
+use componium_theory::{Chord, Note, Onset, Pitch, Rhythm, Scale, Ticks};
 
 use super::theory::node;
 use super::{default_pulse, gate, onsets_between, scale_velocity, Inputs, NodeImpl};
@@ -338,7 +338,7 @@ pub(crate) fn degree_in(scale: &Scale, pitch: Pitch, octave: i32) -> Option<i32>
     if scale.tuning() != pitch.tuning() || scale.is_empty() {
         return None;
     }
-    let (idx, oct) = scale.degree_of(scale.quantize(pitch, pm_theory::Rounding::Nearest))?;
+    let (idx, oct) = scale.degree_of(scale.quantize(pitch, componium_theory::Rounding::Nearest))?;
     Some(idx as i32 + scale.len() as i32 * (oct - octave))
 }
 
@@ -931,7 +931,7 @@ pub fn build_drum(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         each_onset(ins, 0, ctx, |t, onset, _| {
             out.push(Note {
                 start: t,
-                duration: onset.duration.clamp(1, pm_theory::PPQ / 4),
+                duration: onset.duration.clamp(1, componium_theory::PPQ / 4),
                 pitch: Pitch::midi(key),
                 velocity: scale_velocity(onset.velocity, vel),
                 voice: 0,
@@ -950,7 +950,7 @@ mod tests {
     use crate::nodes::spec_for;
     use crate::spec::ParamValue;
     use crate::timeline::Timeline;
-    use pm_theory::{Meter, PPQ};
+    use componium_theory::{Meter, PPQ};
     use std::collections::HashMap;
 
     fn ctx(start: Ticks, end: Ticks, salt: u64) -> EvalContext<'static> {

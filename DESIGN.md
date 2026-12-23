@@ -1,4 +1,4 @@
-# Procedural Music Node Graph — Design Document
+# Componium Node Graph — Design Document
 
 Oct 24, 2026 · @Elliot
 
@@ -181,7 +181,7 @@ Clock in and MIDI in can share a port: each input is opened once and its message
 
 **Export.** Standard MIDI file (one track per part, named after its group, with the tempo changes), and WAV render of the internal engine (offline, faster than real time). Exports use the current random salt, so they match what was heard. MIDI CC out streams and live MIDI input are not written to the file. Notation export (MusicXML) is out of scope; MIDI files cover handoff to notation software.
 
-**Headless inspection.** The `pm` command line checks a patch file without the editor, so work can be verified by reading rather than listening (by an agent, or in a script): `check` lists issues, parts that never play, outputs nothing uses and instruments whose sound never reaches an Audio out; `describe` prints the sections, the harmony by 4-bar block and each part's notes as playback evaluates them (counts per bar, ranges, a text piano roll); `render` writes the WAV and measures the mix and each instrument soloed through the rest of the patch (peak, 4x-oversampled true peak, RMS, gated integrated loudness per ITU-R BS.1770, crest, stereo width, spectral centroid and balance) with every bar's level. The measurements live in `pm_synth::analysis`, the reports in `pm_engine::inspect`.
+**Headless inspection.** The `componium-cli` command line checks a patch file without the editor, so work can be verified by reading rather than listening (by an agent, or in a script): `check` lists issues, parts that never play, outputs nothing uses and instruments whose sound never reaches an Audio out; `describe` prints the sections, the harmony by 4-bar block and each part's notes as playback evaluates them (counts per bar, ranges, a text piano roll); `render` writes the WAV and measures the mix and each instrument soloed through the rest of the patch (peak, 4x-oversampled true peak, RMS, gated integrated loudness per ITU-R BS.1770, crest, stereo width, spectral centroid and balance) with every bar's level. The measurements live in `componium_synth::analysis`, the reports in `componium::inspect`.
 
 **After v1**
 
@@ -213,7 +213,7 @@ Decision: a Tauri desktop app, with a Rust engine and a web-technology UI, becau
 
 **Threads.** The UI (a web view) edits the graph model and sends changes to the engine as JSON commands. A scheduler thread polls the engine every millisecond: it compiles graphs when they change, fills the lookahead window, and sends timestamped MIDI. The audio thread renders the internal instruments from a message queue and never blocks on the engine. Everything in the queue carries the time it takes effect (notes, setting changes, and the rack and tempo of a new section or a quantized edit), since the scheduler works ahead. Long counterpoint searches run on background threads.
 
-**Theory core as a library.** Pitch, Interval, Scale, Chord, Rhythm and the voice-leading solver live in pure libraries with no audio or UI dependencies (`pm-theory`, `pm-counterpoint`), so they can be unit-tested against known examples (e.g. textbook species exercises). The synth (`pm-synth`) and the graph engine (`pm-engine`) are separate crates.
+**Theory core as a library.** Pitch, Interval, Scale, Chord, Rhythm and the voice-leading solver live in pure libraries with no audio or UI dependencies (`componium-theory`, `componium-counterpoint`), so they can be unit-tested against known examples (e.g. textbook species exercises). The synth (`componium-synth`) and the graph engine are separate crates. The engine has the plain name, `componium`: it is the one other programs embed, and it re-exports the theory and synth crates whose types its API uses.
 
 **Project files.** JSON with a schema version: nodes (ID, type, parameters, position, groups with their inner graphs and exposed settings), wires, sections with their tempos and overrides, tempo, the project's randomness lock and seed, and the clock out, clock in and MIDI in ports. Saving a file stores the graph, not the rendered notes, so a project stays small and editable; the current project is also autosaved between sessions.
 

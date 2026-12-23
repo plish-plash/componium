@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fmt::Write;
 
-use pm_synth::analysis::{self, Levels};
-use pm_theory::{Ticks, PPQ};
+use componium_synth::analysis::{self, Levels};
+use componium_theory::{Ticks, PPQ};
 
 use crate::engine::Engine;
 use crate::graph::{CompileReport, GraphDoc, SinkOutput};
@@ -204,7 +204,7 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
         if !silent.is_empty() && silent.len() < per_bar.len() {
             let _ = writeln!(out, "  no notes start in bars {}", bar_ranges(&silent));
         }
-        let key = |n: &&&pm_theory::Note| n.pitch.tuning().to_midi(n.pitch.step()).0;
+        let key = |n: &&&componium_theory::Note| n.pitch.tuning().to_midi(n.pitch.step()).0;
         let low = notes.iter().min_by_key(key).unwrap();
         let high = notes.iter().max_by_key(key).unwrap();
         let vel = |f: fn(u8, u8) -> u8| notes.iter().map(|n| n.velocity).reduce(f).unwrap();
@@ -299,7 +299,7 @@ fn bar_ranges(bars: &[usize]) -> String {
 }
 
 /// The most notes sounding at once.
-fn max_overlap(notes: &[&pm_theory::Note]) -> usize {
+fn max_overlap(notes: &[&componium_theory::Note]) -> usize {
     let mut edges: Vec<(Ticks, i32)> = notes
         .iter()
         .flat_map(|n| [(n.start, 1), (n.end(), -1)])
@@ -318,7 +318,7 @@ fn max_overlap(notes: &[&pm_theory::Note]) -> usize {
 /// A text piano roll over the first `bars` bars: one row per pitch played (highest
 /// first), one column per sixteenth. `X` starts a loud note (velocity 100 or more), `x` a
 /// softer one, `-` holds it, `|` marks bar lines.
-fn roll(notes: &[&pm_theory::Note], bar: Ticks, bars: u32) -> String {
+fn roll(notes: &[&componium_theory::Note], bar: Ticks, bars: u32) -> String {
     let step = PPQ / 4;
     let columns = (bar / step) as usize;
     let end = bars * bar;

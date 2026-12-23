@@ -16,5 +16,5 @@ export async function loadExamples() {
 
 /** New ▸ Song: four parts as groups, and a short arrangement to build on. */
 export async function songTemplate(bpm = 110) {
-  return { ...(await fetchJson('patches/song-template.pmpatch')), bpm };
+  return { ...(await fetchJson('patches/song-template.componium')), bpm };
 }

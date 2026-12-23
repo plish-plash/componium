@@ -10,9 +10,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use componium_synth::{AudioMsg, Rack};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
-use pm_synth::{AudioMsg, Rack};
 
 #[derive(Clone, Debug, Default)]
 pub struct AudioStatus {

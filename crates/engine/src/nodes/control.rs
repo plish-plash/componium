@@ -1,7 +1,7 @@
 //! Control sources: numbers over time that automate other nodes' parameters (wired into a
 //! pinned parameter's input).
 
-use pm_theory::Rhythm;
+use componium_theory::Rhythm;
 
 use super::theory::node;
 use super::{Inputs, NodeImpl};

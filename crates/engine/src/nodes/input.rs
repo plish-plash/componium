@@ -1,7 +1,7 @@
 //! MIDI input: notes recorded into the project, and live notes and controllers (in
 //! Perform mode).
 
-use pm_theory::{Chord, Note, Pitch, Ticks, PPQ};
+use componium_theory::{Chord, Note, Pitch, Ticks, PPQ};
 
 use super::{step_ticks, Inputs, NodeImpl};
 use crate::control::Control;
@@ -314,7 +314,7 @@ mod tests {
     use super::*;
     use crate::live::{LiveCtx, LiveInput};
     use crate::spec::ParamValue;
-    use pm_theory::Meter;
+    use componium_theory::Meter;
     use std::collections::HashMap;
 
     fn build(spec: &'static NodeSpec, params: &[(&str, ParamValue)]) -> Box<dyn NodeImpl> {

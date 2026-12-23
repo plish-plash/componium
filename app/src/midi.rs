@@ -8,7 +8,7 @@ use midir::{
     MidiOutputPort,
 };
 
-const CLIENT: &str = "Procedural Music";
+const CLIENT: &str = "Componium";
 
 /// ALSA's loopback port on Linux: what is sent to it comes back in from it.
 const LOOPBACK: &str = "Midi Through:";
@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(
             names(&[
                 "Midi Through:Midi Through Port-0 14:0",
-                "Procedural Music:out 128:0",
+                "Componium:out 128:0",
                 "Keys:Keys MIDI 1 24:0",
                 "Keys:Keys MIDI 1 28:0",
                 "Take 5:in 5 129:1",

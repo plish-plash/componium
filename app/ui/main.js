@@ -6,8 +6,8 @@ import { loadExamples, songTemplate } from './patches.js';
 import { Timeline } from './timeline.js';
 
 const $ = (id) => document.getElementById(id);
-const AUTOSAVE_KEY = 'pm.autosave';
-const MODE_KEY = 'pm.mode';
+const AUTOSAVE_KEY = 'componium.autosave';
+const MODE_KEY = 'componium.mode';
 
 let editor;
 let inspector;
@@ -33,7 +33,7 @@ function baseName(path) {
 function updateTitle() {
   const name = baseName(filePath) + (dirty ? ' •' : '');
   $('file-name').textContent = name;
-  document.title = `${name} — Procedural Music`;
+  document.title = `${name} — Componium`;
 }
 
 function autosave() {
@@ -255,7 +255,7 @@ async function playFrom(port) {
 }
 
 // The live lookahead suits this computer, like latency, so it is kept in local storage.
-const LIVE_KEY = 'pm.liveLookahead';
+const LIVE_KEY = 'componium.liveLookahead';
 
 function savedLiveLookahead() {
   try {
@@ -326,7 +326,7 @@ async function followClock(port) {
 
 // Latency offsets belong to this computer's MIDI setup, not to a song, so they are kept in
 // local storage rather than the project.
-const LATENCY_KEY = 'pm.midiLatency';
+const LATENCY_KEY = 'componium.midiLatency';
 let midiPorts = [];
 
 function savedLatency() {

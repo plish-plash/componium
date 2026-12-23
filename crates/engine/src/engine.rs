@@ -14,8 +14,8 @@
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 
-use pm_synth::{AudioMsg, ModuleKind, NoteEvent, RackDesc, TimedEvent, TimedSet};
-use pm_theory::{Chord, Meter, Note, Pitch, Spelling, Ticks, PPQ};
+use componium_synth::{AudioMsg, ModuleKind, NoteEvent, RackDesc, TimedEvent, TimedSet};
+use componium_theory::{Chord, Meter, Note, Pitch, Spelling, Ticks, PPQ};
 
 use crate::audition;
 use crate::graph::{

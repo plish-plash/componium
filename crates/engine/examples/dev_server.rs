@@ -2,7 +2,7 @@
 //! real engine, so the editor can be tried in a browser without the desktop app.
 //! MIDI is not sent anywhere; note-ons are counted instead.
 //!
-//! Run from the workspace root: `cargo run -p pm-engine --example dev_server -- 8765`
+//! Run from the workspace root: `cargo run -p componium --example dev_server -- 8765`
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -11,9 +11,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use pm_engine::api;
-use pm_engine::json::Json;
-use pm_engine::Engine;
+use componium::api;
+use componium::json::Json;
+use componium::Engine;
 
 struct State {
     engine: Mutex<Engine>,
@@ -57,9 +57,9 @@ fn main() {
                 .take_audio()
                 .iter()
                 .map(|m| match m {
-                    pm_synth::AudioMsg::Events(e) => e
+                    componium_synth::AudioMsg::Events(e) => e
                         .iter()
-                        .filter(|e| matches!(e.event, pm_synth::NoteEvent::On { .. }))
+                        .filter(|e| matches!(e.event, componium_synth::NoteEvent::On { .. }))
                         .count(),
                     _ => 0,
                 })
@@ -116,7 +116,7 @@ fn serve(mut stream: TcpStream, state: &State) -> std::io::Result<()> {
                 let bars = args.get("bars").and_then(Json::as_f64).unwrap_or(8.0) as u32;
                 let bytes = {
                     let engine = state.engine.lock().unwrap();
-                    pm_engine::smf::export(&engine, bars)
+                    componium::smf::export(&engine, bars)
                 };
                 std::fs::write("export.mid", bytes)
                     .map(|_| Json::str("export.mid"))
@@ -128,10 +128,13 @@ fn serve(mut stream: TcpStream, state: &State) -> std::io::Result<()> {
                     let engine = state.engine.lock().unwrap();
                     (engine.doc().clone(), engine.bpm(), engine.salt())
                 };
-                let audio = pm_engine::offline::render(&doc, bpm, bars, 2.0, 48_000, salt);
-                std::fs::write("export.wav", pm_synth::wav::encode_stereo(&audio, 48_000))
-                    .map(|_| Json::str("export.wav"))
-                    .map_err(|e| e.to_string())
+                let audio = componium::offline::render(&doc, bpm, bars, 2.0, 48_000, salt);
+                std::fs::write(
+                    "export.wav",
+                    componium_synth::wav::encode_stereo(&audio, 48_000),
+                )
+                .map(|_| Json::str("export.wav"))
+                .map_err(|e| e.to_string())
             }
             _ => {
                 let now = state.start.elapsed().as_secs_f64();

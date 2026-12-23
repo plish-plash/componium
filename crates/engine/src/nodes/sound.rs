@@ -1,19 +1,19 @@
 //! Built-in sound: instruments, effects, the mixer and the audio output. These nodes
-//! become modules in the audio rack (`pm-synth`); in the event graph, instruments are
+//! become modules in the audio rack (`componium-synth`); in the event graph, instruments are
 //! note sinks and the rest do nothing.
 
-use pm_synth::drums::DrumParams;
-use pm_synth::dsp::{db, FilterMode, Wave};
-use pm_synth::fx::{
+use componium_synth::drums::DrumParams;
+use componium_synth::dsp::{db, FilterMode, Wave};
+use componium_synth::fx::{
     ChannelParams, ChorusParams, DelayParams, DriveParams, FilterParams, ReverbParams,
 };
-use pm_synth::mallet::{MalletParams, Material};
-use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
-use pm_synth::membrane::MembraneParams;
-use pm_synth::string::{Body, StringParams};
-use pm_synth::synth::{MonoParams, SynthParams};
-use pm_synth::wind::{Bore, WindParams};
-use pm_synth::ModuleKind;
+use componium_synth::mallet::{MalletParams, Material};
+use componium_synth::master::{CompressorParams, EqParams, LimiterParams};
+use componium_synth::membrane::MembraneParams;
+use componium_synth::string::{Body, StringParams};
+use componium_synth::synth::{MonoParams, SynthParams};
+use componium_synth::wind::{Bore, WindParams};
+use componium_synth::ModuleKind;
 
 use super::{Inputs, NodeImpl, Sink};
 use crate::graph::EvalContext;

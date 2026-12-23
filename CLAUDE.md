@@ -2,35 +2,35 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Procedural Music is a node-graph music app: typed theory values (scales, chords, rhythms) flow between nodes and become notes for built-in synths or MIDI. Rust engine, Tauri 2 desktop app, plain-JS editor UI. `README.md` is the user guide; `DESIGN.md` is the design doc and should stay accurate to how the app actually works (update it when behaviour it describes changes).
+Componium is a node-graph music app: typed theory values (scales, chords, rhythms) flow between nodes and become notes for built-in synths or MIDI. Rust engine, Tauri 2 desktop app, plain-JS editor UI. `README.md` is the user guide; `DESIGN.md` is the design doc and should stay accurate to how the app actually works (update it when behaviour it describes changes).
 
 ## Commands
 
 ```
-cargo test --workspace                          # all crate tests (theory, synth, counterpoint, engine, cli)
-cargo test -p pm-engine <name filter>           # one test, or a module (e.g. `nodes::melody`)
-cargo build -p pm-theory --no-default-features  # the theory core must stay no_std
-cargo check --manifest-path app/Cargo.toml      # the desktop app is a separate Cargo workspace
-cargo run --manifest-path app/Cargo.toml        # run the desktop app
-cargo run -p pm-engine --example dev_server     # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
-cargo run --release -p pm-cli -- check patch.pmpatch      # issues, parts that never play, loose outputs, sound not reaching Audio out
-cargo run --release -p pm-cli -- describe patch.pmpatch   # sections, harmony, each part's notes per bar and a text piano roll
-cargo run --release -p pm-cli -- render patch.pmpatch out.wav   # (or out.mid) render and measure: the mix, each part
-                                                # alone, RMS per bar, live CPU load; --solo node, --profile, --bars, --salt
-cargo run --release -p pm-synth --example bench # rack worst case, and a check that decaying tails don't hit denormals
-cargo fmt --all; cd app; cargo fmt --all          # default rustfmt settings, both workspaces; run before committing
-cargo clippy --workspace --all-targets          # keep at zero warnings (and `cargo clippy --all-targets` in app/)
+cargo test --workspace                                                  # all crate tests (theory, synth, counterpoint, engine, cli)
+cargo test -p componium <name filter>                                   # one test, or a module (e.g. `nodes::melody`)
+cargo build -p componium-theory --no-default-features                   # the theory core must stay no_std
+cargo check --manifest-path app/Cargo.toml                              # the desktop app is a separate Cargo workspace
+cargo run --manifest-path app/Cargo.toml                                # run the desktop app
+cargo run -p componium --example dev_server                             # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
+cargo run --release -p componium-cli -- check patch.componium           # issues, parts that never play, loose outputs, sound not reaching Audio out
+cargo run --release -p componium-cli -- describe patch.componium        # sections, harmony, each part's notes per bar and a text piano roll
+cargo run --release -p componium-cli -- render patch.componium out.wav  # (or out.mid) render and measure: the mix, each part
+                                                                        # alone, RMS per bar, live CPU load; --solo node, --profile, --bars, --salt
+cargo run --release -p componium-synth --example bench                  # rack worst case, and a check that decaying tails don't hit denormals
+cargo fmt --all; cd app; cargo fmt --all                                # default rustfmt settings, both workspaces; run before committing
+cargo clippy --workspace --all-targets                                  # keep at zero warnings (and `cargo clippy --all-targets` in app/)
 ```
 
 The UI has no build step and no test runner. On Linux the app draws it in WebKitGTK, which differs from the Chromium browsers, so check UI changes in the real app rather than only through the dev server: run it in a headless sway session (`~/Documents/frit/tools/headless/start.sh NAME`, then source `$XDG_RUNTIME_DIR/frit-headless-NAME/env`; `stop.sh NAME` ends it), screenshot with `grim`, type with `wtype`, and click by writing `extent WIDTH HEIGHT` (the output's size, once), then `move X Y`, `press` and `release` to `$POINTER`. Give the app its own `XDG_DATA_HOME` so it doesn't touch the user's autosave. The UI files are embedded at compile time, so rebuild after changing them.
 
 Two WebKitGTK rules: write text that is refreshed on a timer with `setText` (`dom.js`), because replacing a text node while the mouse is pressed on it loses the click; and leave the window's `theme` in `tauri.conf.json` dark, because GTK draws the open dropdown lists.
 
-After changing sound or a bundled patch, check it with `pm check`, `pm describe` and `pm render` rather than reasoning about it: compare levels per part and per bar, look at what each part plays, and check the harmony the parts follow.
+After changing sound or a bundled patch, check it with `componium-cli`'s `check`, `describe` and `render` rather than reasoning about it: compare levels per part and per bar, look at what each part plays, and check the harmony the parts follow.
 
 ## Architecture
 
-Crates (dependency order): `pm-theory` (pitches, scales, chords, rhythms, voicing, harmony; no deps, `no_std`, fixed-size `Copy` values) → `pm-synth` (instruments, effects, the audio rack) and `pm-counterpoint` (beam-search solver with rule costs and explanations) → `pm-engine` (nodes, graph, scheduler, JSON API) → `app` (Tauri host: scheduler thread, `cpal` audio thread, `midir` MIDI).
+Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms, voicing, harmony; no deps, `no_std`, fixed-size `Copy` values) → `componium-synth` (instruments, effects, the audio rack) and `componium-counterpoint` (beam-search solver with rule costs and explanations) → `componium` in `crates/engine` (nodes, graph, scheduler, JSON API) → `app` (Tauri host: scheduler thread, `cpal` audio thread, `midir` MIDI).
 
 **The graph is a pure function of time.** `Graph::compile` (crates/engine/src/graph.rs) flattens groups into path ids (`drums/k`), orders nodes and resolves wires into slots. Each window is evaluated with an `EvalContext` (start/end ticks, meter, salt, section, repeat). Theory values are whole looping `Timeline`s; note generators return only notes starting in the window, and sinks keep only those. Nodes needing a wider span of input (counterpoint phrases, note delays, Markov training) override `NodeImpl::input_window` and trim their own output.
 
@@ -46,10 +46,10 @@ Crates (dependency order): `pm-theory` (pitches, scales, chords, rhythms, voicin
 
 ## Adding or changing a node
 
-1. Define a `NodeSpec` and a `build_*` fn in the matching `crates/engine/src/nodes/<category>.rs` (closure nodes via `theory::node`, or a struct implementing `NodeImpl` for sinks, views or wider input windows). Put pure music logic in `pm-theory` with unit tests.
+1. Define a `NodeSpec` and a `build_*` fn in the matching `crates/engine/src/nodes/<category>.rs` (closure nodes via `theory::node`, or a struct implementing `NodeImpl` for sinks, views or wider input windows). Put pure music logic in `componium-theory` with unit tests.
 2. Register it in `SPECS` (menu order) and the `build` match in `crates/engine/src/nodes/mod.rs`. `every_spec_builds_with_defaults` checks defaults.
 3. Give it a `summary` (one short phrase for the add menu, 48 characters at most, no full stop; `every_spec_has_a_short_summary` checks) and a `help`. Keep `help` concise and about that node only: don't explain pinning/automation, Lock/Seed, the Harmonic context, previews, or sections restarting time (documented once, globally).
-4. If ports or params change, update the bundled patches in `app/ui/patches/` (examples and `song-template.pmpatch`) so they still load without issues; `cargo test -p pm-engine --test bundled_patches` checks them. The Full song example and the template share their four parts, so change both.
+4. If ports or params change, update the bundled patches in `app/ui/patches/` (examples and `song-template.componium`) so they still load without issues; `cargo test -p componium --test bundled_patches` checks them. The Full song example and the template share their four parts, so change both.
 
 Saved projects don't need backward compatibility yet: rename or remove params and kinds freely, without migration code. Keep the version-keyed framework in `app/ui/editor.js` (`DOC_VERSION`, `MIGRATIONS`, `migrateDoc`) for later.
 

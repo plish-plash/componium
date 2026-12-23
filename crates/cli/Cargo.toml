@@ -1,15 +1,11 @@
 [package]
-name = "pm-cli"
-description = "Command-line tools: the theory core, and headless checks of patch files."
+name = "componium-cli"
+description = "Command-line tools for Componium: music theory lookups, and headless checks of patch files."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[[bin]]
-name = "pm"
-path = "src/main.rs"
-
 [dependencies]
-pm-theory = { path = "../theory" }
-pm-engine = { path = "../engine" }
-pm-synth = { path = "../synth" }
+componium-theory = { path = "../theory" }
+componium = { path = "../engine" }
+componium-synth = { path = "../synth" }

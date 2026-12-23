@@ -5,7 +5,7 @@ use super::{default_pulse, step_ticks, NodeImpl, STEP_OPTIONS};
 use crate::rng;
 use crate::spec::{optional, port, NodeSpec, ParamKind, ParamSpec, Params, PortType};
 use crate::value::Value;
-use pm_theory::{Meter, Onset, Rhythm, Ticks};
+use componium_theory::{Meter, Onset, Rhythm, Ticks};
 
 const STEP_PARAM: ParamSpec = ParamSpec {
     name: "step",
@@ -104,7 +104,7 @@ pub fn build_combine(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
             format!(
                 "too many hits: the rhythms only line up every {} bars, and a rhythm holds at most {}",
                 (bars * 100.0).round() / 100.0,
-                pm_theory::MAX_ONSETS
+                componium_theory::MAX_ONSETS
             )
         })?;
         Ok(vec![Some(Value::Rhythm(Box::new(out)))])

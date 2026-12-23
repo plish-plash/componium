@@ -2,57 +2,57 @@
   {
     "name": "Full song",
     "description": "Drums, bass, pads and lead as groups, arranged Intro / A / B / A / Outro. B moves up a fourth with busier drums. Open a group to see inside.",
-    "file": "full-song.pmpatch"
+    "file": "full-song.componium"
   },
-  {"name": "Modal explorer", "description": "One scale, seven modes: move the Degree slider while it plays.", "file": "modal-explorer.pmpatch"},
+  {"name": "Modal explorer", "description": "One scale, seven modes: move the Degree slider while it plays.", "file": "modal-explorer.componium"},
   {
     "name": "Progression to pads",
     "description": "I–vi–IV–V voiced in four parts and voice-led. Disconnect Voice lead to hear the difference.",
-    "file": "progression-to-pads.pmpatch"
+    "file": "progression-to-pads.componium"
   },
   {
     "name": "Full band",
     "description": "Pads, bass, an arpeggiated lead and drums on the built-in synths, all following one progression.",
-    "file": "full-band.pmpatch"
+    "file": "full-band.componium"
   },
   {
     "name": "Plucked strings",
     "description": "Two String synths in D Hirajoshi: a bright picked melody that bends into each note, over a soft, ringing harp-like figure.",
-    "file": "plucked-strings.pmpatch"
+    "file": "plucked-strings.componium"
   },
   {
     "name": "Mallets",
     "description": "Vibraphone chords (Mallet synth, Metal, with tremolo) over a marimba arpeggio (Wood), on one progression.",
-    "file": "mallets.pmpatch"
+    "file": "mallets.componium"
   },
   {
     "name": "Bends",
     "description": "Pitch shape at work, in D In: a koto-like String synth pressing some notes up a whole tone and releasing others from a semitone above, over a breathy, shakuhachi-like Wind synth that scoops into notes and slides between them.",
-    "file": "bends.pmpatch"
+    "file": "bends.componium"
   },
   {
     "name": "Tuned drums",
     "description": "Three Tuned drums on the chord roots of a D minor progression: a deep, centre-struck drum that drops in pitch on accents, a mid drum on the fifth and a tight high drum thinned by Probability, under a breathy Wind synth.",
-    "file": "tuned-drums.pmpatch"
+    "file": "tuned-drums.componium"
   },
   {
     "name": "Game loop",
     "description": "Six gentle parts that loop and keep changing, for game background music: pad, bass, a harp-like arpeggio and a picked melody (String synths), marimba and light percussion, with a shared reverb and a limiter. Also the CPU benchmark patch.",
-    "file": "game-loop.pmpatch"
+    "file": "game-loop.componium"
   },
   {
     "name": "First species",
     "description": "Fux's cantus firmus in D Dorian in the bass; the solver writes the soprano. Try other species, or switch rule groups off.",
-    "file": "first-species.pmpatch"
+    "file": "first-species.componium"
   },
   {
     "name": "Chorale",
     "description": "Four voices written over a progression in chorale style: chord tones, smooth lines, no parallels. Hover a note to see why it was chosen.",
-    "file": "chorale.pmpatch"
+    "file": "chorale.componium"
   },
   {
     "name": "Full band (MIDI)",
     "description": "The Full band patch sent to MIDI ports instead, for external synths (or the Windows GS synth).",
-    "file": "full-band-midi.pmpatch"
+    "file": "full-band-midi.componium"
   }
 ]

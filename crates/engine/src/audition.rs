@@ -2,11 +2,11 @@
 //! wiring it to an output. Every rack the engine sends carries the preview instruments,
 //! so an audition sounds whatever the patch is.
 
-use pm_synth::drums::DrumParams;
-use pm_synth::dsp::Wave;
-use pm_synth::synth::SynthParams;
-use pm_synth::{ModuleDesc, ModuleKind, RackDesc};
-use pm_theory::{Meter, Note, Pitch, Ticks, PPQ};
+use componium_synth::drums::DrumParams;
+use componium_synth::dsp::Wave;
+use componium_synth::synth::SynthParams;
+use componium_synth::{ModuleDesc, ModuleKind, RackDesc};
+use componium_theory::{Meter, Note, Pitch, Ticks, PPQ};
 
 use crate::value::Value;
 
@@ -137,7 +137,7 @@ pub fn notes(value: &Value, meter: Meter) -> Result<Vec<(u64, Note)>, String> {
 mod tests {
     use super::*;
     use crate::timeline::Timeline;
-    use pm_theory::{Chord, Rhythm, Scale};
+    use componium_theory::{Chord, Rhythm, Scale};
 
     #[test]
     fn scale_runs_to_the_octave() {

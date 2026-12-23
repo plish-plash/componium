@@ -1,6 +1,6 @@
 //! Standard MIDI file export: one track per part, plus a tempo track.
 
-use pm_theory::{Ticks, PPQ};
+use componium_theory::{Ticks, PPQ};
 
 use crate::engine::Engine;
 use crate::graph::SinkOutput;

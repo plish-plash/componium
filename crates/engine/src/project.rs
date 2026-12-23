@@ -273,7 +273,7 @@ fn resolve(
 mod tests {
     use super::*;
     use crate::graph::{EvalContext, Graph};
-    use pm_theory::Meter;
+    use componium_theory::Meter;
 
     fn parse(text: &str) -> GraphDoc {
         parse_project(&Json::parse(text).unwrap()).unwrap()

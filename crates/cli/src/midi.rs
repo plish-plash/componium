@@ -1,6 +1,6 @@
 //! A minimal Standard MIDI File (format 1) writer.
 
-use pm_theory::{Note, Ticks, PPQ};
+use componium_theory::{Note, Ticks, PPQ};
 
 /// One track of timed MIDI messages.
 #[derive(Default)]

@@ -3,34 +3,34 @@
 version = 4
 
 [[package]]
-name = "pm-cli"
+name = "componium"
 version = "0.1.0"
 dependencies = [
- "pm-engine",
- "pm-synth",
- "pm-theory",
+ "componium-counterpoint",
+ "componium-synth",
+ "componium-theory",
 ]
 
 [[package]]
-name = "pm-counterpoint"
+name = "componium-cli"
 version = "0.1.0"
 dependencies = [
- "pm-theory",
+ "componium",
+ "componium-synth",
+ "componium-theory",
 ]
 
 [[package]]
-name = "pm-engine"
+name = "componium-counterpoint"
 version = "0.1.0"
 dependencies = [
- "pm-counterpoint",
- "pm-synth",
- "pm-theory",
+ "componium-theory",
 ]
 
 [[package]]
-name = "pm-synth"
+name = "componium-synth"
 version = "0.1.0"
 
 [[package]]
-name = "pm-theory"
+name = "componium-theory"
 version = "0.1.0"

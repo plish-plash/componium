@@ -342,6 +342,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "componium"
+version = "0.1.0"
+dependencies = [
+ "componium-counterpoint",
+ "componium-synth",
+ "componium-theory",
+]
+
+[[package]]
+name = "componium-app"
+version = "0.1.0"
+dependencies = [
+ "componium",
+ "componium-synth",
+ "cpal",
+ "midir",
+ "rfd",
+ "tauri",
+ "tauri-build",
+]
+
+[[package]]
+name = "componium-counterpoint"
+version = "0.1.0"
+dependencies = [
+ "componium-theory",
+]
+
+[[package]]
+name = "componium-synth"
+version = "0.1.0"
+
+[[package]]
+name = "componium-theory"
+version = "0.1.0"
+
+[[package]]
 name = "concurrent-queue"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2398,43 +2435,6 @@ dependencies = [
  "serde",
  "time",
 ]
-
-[[package]]
-name = "pm-app"
-version = "0.1.0"
-dependencies = [
- "cpal",
- "midir",
- "pm-engine",
- "pm-synth",
- "rfd",
- "tauri",
- "tauri-build",
-]
-
-[[package]]
-name = "pm-counterpoint"
-version = "0.1.0"
-dependencies = [
- "pm-theory",
-]
-
-[[package]]
-name = "pm-engine"
-version = "0.1.0"
-dependencies = [
- "pm-counterpoint",
- "pm-synth",
- "pm-theory",
-]
-
-[[package]]
-name = "pm-synth"
-version = "0.1.0"
-
-[[package]]
-name = "pm-theory"
-version = "0.1.0"
 
 [[package]]
 name = "png"

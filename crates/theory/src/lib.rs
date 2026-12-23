@@ -1,4 +1,4 @@
-//! Music theory core for the procedural music node graph.
+//! Music theory core of Componium.
 //!
 //! Every value here is a small `Copy` type with a fixed maximum size, so the
 //! crate builds without the standard library or a heap (`--no-default-features`).

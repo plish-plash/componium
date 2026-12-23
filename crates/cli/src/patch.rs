@@ -1,10 +1,10 @@
-//! Commands on patch files (`.pmpatch`): check, describe and render.
+//! Commands on patch files (`.componium`): check, describe and render.
 
-use pm_engine::api::parse_graph;
-use pm_engine::inspect;
-use pm_engine::json::Json;
-use pm_engine::offline::RenderOptions;
-use pm_engine::{smf, CompileReport, Engine};
+use componium::api::parse_graph;
+use componium::inspect;
+use componium::json::Json;
+use componium::offline::RenderOptions;
+use componium::{smf, CompileReport, Engine};
 
 use crate::CmdResult;
 
@@ -159,7 +159,7 @@ pub fn cmd_render(args: &[String]) -> CmdResult {
         ..Default::default()
     };
     let (audio, stats, report) = inspect::levels(&p.engine, p.bpm, &options, o.parts);
-    let wav = pm_synth::wav::encode_stereo(&audio, options.sample_rate);
+    let wav = componium_synth::wav::encode_stereo(&audio, options.sample_rate);
     std::fs::write(out, wav).map_err(|e| format!("can't write {out}: {e}"))?;
     println!(
         "{:.1} s of audio (measured in {:.1} s); live at {} kHz: audio {:.2}% of one core, \

@@ -12,7 +12,7 @@ async function post(path, body) {
   return json;
 }
 
-/** Runs an engine command (see pm_engine::api::handle for the list). */
+/** Runs an engine command (see componium::api::handle for the list). */
 export async function call(command, args = null) {
   if (tauri) {
     const text = await tauri.invoke('engine', { command, args: JSON.stringify(args) });
@@ -52,9 +52,9 @@ export async function saveProject(contents, path) {
   // Browser fallback: download a file.
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([contents], { type: 'application/json' }));
-  a.download = 'untitled.pmpatch';
+  a.download = 'untitled.componium';
   a.click();
-  return 'untitled.pmpatch';
+  return 'untitled.componium';
 }
 
 /** Renders the song (or `bars` bars without one) through the built-in instruments and asks where to save the WAV. */
@@ -71,7 +71,7 @@ export async function exportMidi(bars) {
 
 // The group library: saved groups, shared between projects. In the app they are files in
 // the app's data folder; in a browser they live in local storage.
-const LIBRARY_KEY = 'pm.library';
+const LIBRARY_KEY = 'componium.library';
 
 function browserLibrary() {
   try {
@@ -109,7 +109,7 @@ export async function openProject() {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.pmpatch,.json';
+    input.accept = '.componium,.json';
     input.onchange = async () => {
       const f = input.files[0];
       resolve(f ? [f.name, await f.text()] : null);

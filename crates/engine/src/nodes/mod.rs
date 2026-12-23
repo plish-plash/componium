@@ -14,9 +14,9 @@ mod theory;
 
 use std::collections::HashMap;
 
-use pm_theory::{Chord, Note, Rhythm, Scale, Ticks, PPQ};
+use componium_theory::{Chord, Note, Rhythm, Scale, Ticks, PPQ};
 
-use pm_synth::ModuleKind;
+use componium_synth::ModuleKind;
 
 pub use counterpoint::solve_generation;
 pub(crate) use melody::degree_in;

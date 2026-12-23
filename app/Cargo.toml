@@ -1,12 +1,12 @@
 [package]
-name = "pm-app"
-description = "Procedural Music: desktop node-graph app"
+name = "componium-app"
+description = "Componium: desktop node-graph app"
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 
 [[bin]]
-name = "procedural-music"
+name = "componium"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -19,8 +19,8 @@ tauri = { version = "2", features = ["custom-protocol"] }
 midir = "0.11"
 rfd = "0.18"
 cpal = "0.18"
-pm-engine = { path = "../crates/engine" }
-pm-synth = { path = "../crates/synth" }
+componium = { path = "../crates/engine" }
+componium-synth = { path = "../crates/synth" }
 
 # The app is its own workspace so the engine crates still build and test without
 # downloading Tauri. Build it with: cargo build --manifest-path app/Cargo.toml
@@ -31,15 +31,15 @@ pm-synth = { path = "../crates/synth" }
 lto = true
 
 # Audio code must keep up in real time even in debug builds.
-[profile.dev.package.pm-synth]
+[profile.dev.package.componium-synth]
 opt-level = 3
 
-[profile.dev.package.pm-engine]
+[profile.dev.package.componium]
 opt-level = 2
 
-[profile.dev.package.pm-theory]
+[profile.dev.package.componium-theory]
 opt-level = 2
 
 # The counterpoint solver searches thousands of lines; unoptimized it is ~20x slower.
-[profile.dev.package.pm-counterpoint]
+[profile.dev.package.componium-counterpoint]
 opt-level = 3

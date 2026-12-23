@@ -1,23 +1,28 @@
-//! `pm`: the procedural music theory core from the command line, and headless checks of
-//! patch files (problems, what each part plays, and how the render measures).
+//! `componium-cli`: the theory core from the command line, and headless checks of patch
+//! files (problems, what each part plays, and how the render measures).
 
 mod midi;
 mod patch;
 
 use std::process::ExitCode;
 
-use pm_theory::{voicing, Chord, Meter, Note, Pitch, Progression, Rhythm, Scale, Tuning, PPQ};
+use componium_theory::{
+    voicing, Chord, Meter, Note, Pitch, Progression, Rhythm, Scale, Tuning, PPQ,
+};
 
 const HELP: &str = "\
-pm - procedural music from the command line
+componium-cli - music theory and patch checks from the command line
 
-PATCHES (.pmpatch files, as the app saves them)
-  pm check <patch>                problems: issues, parts that never play, outputs that go
-                                  nowhere, sound that never reaches an Audio out (exit 1 if any)
-  pm describe <patch>             tempo, sections, harmony every 4 bars, and each part's notes
-                                  with a piano roll of its first bars
-  pm render <patch> <out.wav>     render and measure: the mix, each part alone, every bar's
-                                  level (or <out.mid> for a MIDI file)
+USAGE
+  componium-cli <command> [options]
+
+PATCHES (.componium files, as the app saves them)
+  check <patch>                problems: issues, parts that never play, outputs that go
+                               nowhere, sound that never reaches an Audio out (exit 1 if any)
+  describe <patch>             tempo, sections, harmony every 4 bars, and each part's notes
+                               with a piano roll of its first bars
+  render <patch> <out.wav>     render and measure: the mix, each part alone, every bar's
+                               level (or <out.mid> for a MIDI file)
 
 PATCH OPTIONS
   --bars <n>        length without an arrangement (default 8)
@@ -28,12 +33,12 @@ PATCH OPTIONS
   --profile         render: time each sound node
 
 THEORY
-  pm scale <name>                 e.g. pm scale \"Bb dorian\"
-  pm chord <symbol>               e.g. pm chord F#m7b5
-  pm edo <divisions> <steps>      e.g. pm edo 19 3,3,2,3,3,3,2
-  pm rhythm <grid>                e.g. pm rhythm \"X..x..x.\"
-  pm euclid <hits> <steps>        e.g. pm euclid 5 8
-  pm prog [options] <chords>      e.g. pm prog --key \"C major\" \"ii7 V7 Imaj7 -\"
+  scale <name>                 e.g. scale \"Bb dorian\"
+  chord <symbol>               e.g. chord F#m7b5
+  edo <divisions> <steps>      e.g. edo 19 3,3,2,3,3,3,2
+  rhythm <grid>                e.g. rhythm \"X..x..x.\"
+  euclid <hits> <steps>        e.g. euclid 5 8
+  prog [options] <chords>      e.g. prog --key \"C major\" \"ii7 V7 Imaj7 -\"
 
 PROG OPTIONS
   --key <scale>     read chords as Roman numerals in this key (otherwise chord symbols)
@@ -60,7 +65,9 @@ fn main() -> ExitCode {
             print!("{HELP}");
             Ok(())
         }
-        Some(other) => Err(format!("unknown command '{other}' (try `pm help`)")),
+        Some(other) => Err(format!(
+            "unknown command '{other}' (try `componium-cli help`)"
+        )),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

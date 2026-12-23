@@ -1,6 +1,6 @@
 //! Operations on note streams.
 
-use pm_theory::{Expression, Note, Pitch, Rounding, Scale, Ticks, Vibrato, PPQ};
+use componium_theory::{Expression, Note, Pitch, Rounding, Scale, Ticks, Vibrato, PPQ};
 
 use super::theory::node;
 use super::{scale_velocity, step_ticks, Inputs, NodeImpl, STEP_OPTIONS};
@@ -975,7 +975,7 @@ mod tests {
     use crate::nodes::{build, spec_for};
     use crate::spec::ParamValue;
     use crate::timeline::Timeline;
-    use pm_theory::{Meter, Scale};
+    use componium_theory::{Meter, Scale};
     use std::collections::HashMap;
 
     const BAR: Ticks = PPQ * 4;
@@ -1236,7 +1236,7 @@ mod tests {
         // Hits on beats 1 and 3; notes on beat 1 (a two-note chord) and beat 2.
         let rhythm = || {
             Some(Value::Rhythm(Box::new(
-                pm_theory::Rhythm::from_grid("X.x.", PPQ).unwrap(),
+                componium_theory::Rhythm::from_grid("X.x.", PPQ).unwrap(),
             )))
         };
         let line = || {
@@ -1274,7 +1274,7 @@ mod tests {
             BAR,
         );
         assert!(replaced.iter().all(|n| n.duration == PPQ));
-        assert_eq!(replaced[0].velocity, pm_theory::Onset::ACCENT);
+        assert_eq!(replaced[0].velocity, componium_theory::Onset::ACCENT);
         // The empty hit on beat 3 repeats the latest notes, D4, with the hit's length and loudness.
         assert_eq!(
             gate("Or"),
@@ -1290,7 +1290,7 @@ mod tests {
         );
         assert_eq!(
             (or[3].duration, or[3].velocity),
-            (PPQ, pm_theory::Onset::NORMAL)
+            (PPQ, componium_theory::Onset::NORMAL)
         );
         // In the next bar, with no notes of its own, the hits repeat the bar before's last note.
         let next = run(

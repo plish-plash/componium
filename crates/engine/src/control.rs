@@ -5,7 +5,7 @@
 
 use std::f64::consts::TAU;
 
-use pm_theory::{Rhythm, Ticks};
+use componium_theory::{Rhythm, Ticks};
 
 use crate::nodes::onsets_between;
 use crate::rng;

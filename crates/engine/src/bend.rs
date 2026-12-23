@@ -1,9 +1,9 @@
 //! A note's pitch expression in real time: as a shape for the built-in instruments, and as
 //! the MIDI pitch-bend messages that play it on a channel.
 
-use pm_synth::expression::ShapeGlide;
-use pm_synth::PitchShape;
-use pm_theory::Expression;
+use componium_synth::expression::ShapeGlide;
+use componium_synth::PitchShape;
+use componium_theory::Expression;
 
 /// Pitch-bend centre (no bend), of the 14-bit range 0–16383.
 pub const CENTRE: u16 = 8192;
@@ -72,7 +72,7 @@ pub fn bend_message(channel: u8, value: u16) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pm_theory::PPQ;
+    use componium_theory::PPQ;
 
     #[test]
     fn values_cover_the_range() {

@@ -1,9 +1,9 @@
-# Procedural Music
+# Componium
 
 A desktop app for making music by wiring up music theory.
 
-In Procedural Music, scales, chords, progressions and rhythms are values that flow along
-typed wires between nodes. Nodes transform them (change mode, voice-lead, substitute,
+In Componium, scales, chords, progressions and rhythms are values that flow along typed
+wires between nodes. Nodes transform them (change mode, voice-lead, substitute,
 syncopate), turn them into notes (arpeggios, basslines, random walks, Markov melodies,
 four-part counterpoint), and play the result through built-in synths and drums or send
 it to your MIDI gear. Every node shows a live preview of what it's producing, so the
@@ -12,6 +12,10 @@ theory is something you can see and hear at each step, not just the end result.
 It's generative but repeatable: random parts play something new on every pass until you
 like what you hear, and then you lock them. And it's live: the graph is evaluated just
 ahead of the playhead, so you can rewire and retune while the music plays.
+
+The name comes from the [Componium](https://en.wikipedia.org/wiki/Componium), a mechanical
+organ built by Dietrich Nikolaus Winkel in 1821 that played endless random variations on a
+theme.
 
 ![The Full song example: key and progression feed a harmonic context that the drums, bass, pads and lead groups follow; the inspector shows the progression's chords, and the timeline below shows the arrangement and every part's notes](docs/full-song.png)
 
@@ -93,7 +97,7 @@ The examples play through the built-in instruments on your default audio output.
   a rhythm as clicks, through a preview instrument, even while the song plays.
 - Hover a wire to see what it carries: the value on that output, drawn like a preview,
   with its text. Wires into and out of groups show the value from the node that makes it.
-- Edits apply while playing. Ctrl+S saves a `.pmpatch` file, and the current patch is
+- Edits apply while playing. Ctrl+S saves a `.componium` file, and the current patch is
   also autosaved between sessions.
 
 ### Harmony
@@ -288,18 +292,18 @@ after its group) and the tempo changes.
 ## Developing
 
 ```
-cargo test --workspace                           # theory, synth, counterpoint and engine tests
-cargo run -p pm-engine --example dev_server      # the editor in a browser at http://127.0.0.1:8765
-cargo run --release -p pm-cli -- check patch.pmpatch          # what looks wrong
-cargo run --release -p pm-cli -- describe patch.pmpatch       # what each part plays
-cargo run --release -p pm-cli -- render patch.pmpatch out.wav # or out.mid; with levels
-cargo run -p pm-cli -- prog --key "C major" --out demo.mid "ii7 V7 Imaj7 -"
+cargo test --workspace                                 # theory, synth, counterpoint and engine tests
+cargo run -p componium --example dev_server            # the editor in a browser at http://127.0.0.1:8765
+cargo run -p componium-cli --release -- check patch.componium           # what looks wrong
+cargo run -p componium-cli --release -- describe patch.componium        # what each part plays
+cargo run -p componium-cli --release -- render patch.componium out.wav  # or out.mid; with levels
+cargo run -p componium-cli -- prog --key "C major" --out demo.mid "ii7 V7 Imaj7 -"
 ```
 
-`pm check` lists problems: issues, parts that never play, outputs nothing uses, and
-instruments whose sound never reaches an Audio out. `pm describe` prints the sections,
+`check` lists problems: issues, parts that never play, outputs nothing uses, and
+instruments whose sound never reaches an Audio out. `describe` prints the sections,
 the harmony every four bars and each part's notes (count per bar, ranges, a text piano
-roll). `pm render` writes the audio and measures it: peak, true peak, RMS, loudness
+roll). `render` writes the audio and measures it: peak, true peak, RMS, loudness
 (LUFS), crest, stereo width and spectral balance for the mix and for each part alone,
 plus every bar's level, so balance can be checked without listening.
 
@@ -310,12 +314,12 @@ handy for working on the editor.
 
 | Path | What it is |
 | --- | --- |
-| `crates/theory` (`pm-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading. No dependencies; builds without `std`. |
-| `crates/synth` (`pm-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a wind synth, a tuned drum, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
-| `crates/counterpoint` (`pm-counterpoint`) | The counterpoint solver: species rhythms, the rule set, beam search with local improvement, and explanations (which rules each note bends, and the next-best note). Depends only on `pm-theory`. |
-| `crates/engine` (`pm-engine`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the three crates above. |
-| `crates/cli` (`pm`) | Command line: theory lookups that write MIDI files, and headless checks of patch files (check, describe, render with measurements). |
-| `app` (`pm-app`) | Tauri 2 desktop app: hosts the editor UI (`app/ui`, plain HTML/JS, no build step), runs the engine on a scheduler thread, plays audio with `cpal` and sends MIDI with `midir`. Its own Cargo workspace. |
+| `crates/theory` (`componium-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading. No dependencies; builds without `std`. |
+| `crates/synth` (`componium-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a wind synth, a tuned drum, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
+| `crates/counterpoint` (`componium-counterpoint`) | The counterpoint solver: species rhythms, the rule set, beam search with local improvement, and explanations (which rules each note bends, and the next-best note). Depends only on `componium-theory`. |
+| `crates/engine` (`componium`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the three crates above, and re-exports the first two. |
+| `crates/cli` (`componium-cli`) | Command line: theory lookups that write MIDI files, and headless checks of patch files (check, describe, render with measurements). |
+| `app` (`componium-app`) | Tauri 2 desktop app: hosts the editor UI (`app/ui`, plain HTML/JS, no build step), runs the engine on a scheduler thread, plays audio with `cpal` and sends MIDI with `midir`. Its own Cargo workspace. |
 
 ## Design decisions in the code
 

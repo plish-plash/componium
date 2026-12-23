@@ -1,4 +1,4 @@
-//! Procedural Music desktop app: hosts the node editor UI, runs the engine on a
+//! Componium desktop app: hosts the node editor UI, runs the engine on a
 //! scheduler thread, plays the built-in instruments through the sound card and sends
 //! MIDI out.
 
@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use pm_engine::api;
-use pm_engine::json::Json;
-use pm_engine::{Engine, MidiMessage};
+use componium::api;
+use componium::json::Json;
+use componium::{Engine, MidiMessage};
 use tauri::Manager;
 
 struct Shared {
@@ -161,7 +161,7 @@ fn salt() -> u64 {
         .unwrap_or(1)
 }
 
-/// Runs a UI command (see `pm_engine::api`). Arguments and reply are JSON text.
+/// Runs a UI command (see `componium::api`). Arguments and reply are JSON text.
 #[tauri::command]
 fn engine(
     state: tauri::State<'_, Arc<Shared>>,
@@ -252,8 +252,8 @@ async fn save_project(contents: String, path: Option<String>) -> Result<Option<S
         Some(p) => std::path::PathBuf::from(p),
         None => match rfd::FileDialog::new()
             .set_title("Save patch")
-            .add_filter("Procedural Music patch", &["pmpatch"])
-            .set_file_name("untitled.pmpatch")
+            .add_filter("Componium patch", &["componium"])
+            .set_file_name("untitled.componium")
             .save_file()
         {
             Some(p) => p,
@@ -270,7 +270,7 @@ async fn save_project(contents: String, path: Option<String>) -> Result<Option<S
 async fn open_project() -> Result<Option<(String, String)>, String> {
     let Some(path) = rfd::FileDialog::new()
         .set_title("Open patch")
-        .add_filter("Procedural Music patch", &["pmpatch", "json"])
+        .add_filter("Componium patch", &["componium", "json"])
         .pick_file()
     else {
         return Ok(None);
@@ -301,8 +301,8 @@ async fn export_wav(
         return Ok(None);
     };
     const RATE: u32 = 48_000;
-    let audio = pm_engine::offline::render(&doc, bpm, bars.clamp(1, 512), 3.0, RATE, salt);
-    std::fs::write(&path, pm_synth::wav::encode_stereo(&audio, RATE))
+    let audio = componium::offline::render(&doc, bpm, bars.clamp(1, 512), 3.0, RATE, salt);
+    std::fs::write(&path, componium_synth::wav::encode_stereo(&audio, RATE))
         .map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
     Ok(Some(path.display().to_string()))
 }
@@ -324,7 +324,7 @@ async fn export_midi(
     };
     let bytes = {
         let engine = state.engine.lock().unwrap();
-        pm_engine::smf::export(&engine, bars.clamp(1, 999))
+        componium::smf::export(&engine, bars.clamp(1, 999))
     };
     std::fs::write(&path, bytes).map_err(|e| format!("couldn't write {}: {e}", path.display()))?;
     Ok(Some(path.display().to_string()))
@@ -352,7 +352,7 @@ fn library_file(name: &str) -> Result<String, String> {
     if clean.is_empty() {
         return Err("give the group a name first".into());
     }
-    Ok(format!("{clean}.pmgroup"))
+    Ok(format!("{clean}.componium-group"))
 }
 
 /// Saved groups as (name, contents).
@@ -365,7 +365,7 @@ fn library_list(app: tauri::AppHandle) -> Result<Vec<(String, String)>, String> 
         .flatten()
     {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("pmgroup") {
+        if path.extension().and_then(|e| e.to_str()) != Some("componium-group") {
             continue;
         }
         if let (Some(stem), Ok(text)) = (
@@ -455,5 +455,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running Procedural Music");
+        .expect("error while running Componium");
 }

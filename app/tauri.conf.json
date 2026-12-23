@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Procedural Music",
+  "productName": "Componium",
   "version": "0.1.0",
-  "identifier": "dev.proceduralmusic.app",
+  "identifier": "io.github.plish-plash.Componium",
   "build": {
     "frontendDist": "ui"
   },
@@ -11,7 +11,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Procedural Music",
+        "title": "Componium",
         "theme": "Dark",
         "width": 1440,
         "height": 900,

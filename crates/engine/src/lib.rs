@@ -1,12 +1,13 @@
-//! Node graph evaluation and MIDI scheduling.
+//! Componium: node graphs that turn music theory into notes and sound.
 //!
 //! The graph is a pure function of musical time: [`Graph::evaluate`] takes a
 //! window of ticks and returns the note events that start in it. The
 //! [`Engine`] drives that function from a clock, keeps a short lookahead queue
 //! of timed MIDI messages, and hands them out as they come due.
 //!
-//! This crate depends only on `pm-theory`, `pm-counterpoint` and `pm-synth`; the desktop
-//! app supplies the clock, the sound card and the MIDI ports.
+//! The program around it supplies the clock, the sound card and the MIDI ports, as the
+//! desktop app does. The [`theory`] values that flow through the graph and the [`synth`]
+//! that plays its sound are crates of their own, re-exported here.
 
 pub mod api;
 mod audition;
@@ -25,6 +26,10 @@ pub mod smf;
 mod spec;
 mod timeline;
 mod value;
+
+// The crates whose types appear in this one's API.
+pub use componium_synth as synth;
+pub use componium_theory as theory;
 
 pub use engine::{Engine, LoopMode, MidiMessage, Position, Section, DEFAULT_PORT};
 pub use graph::{

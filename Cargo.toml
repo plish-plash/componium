@@ -11,8 +11,8 @@ license = "MIT OR Apache-2.0"
 lto = true
 
 # Keep the dev server and tests responsive.
-[profile.dev.package.pm-counterpoint]
+[profile.dev.package.componium-counterpoint]
 opt-level = 3
 
-[profile.dev.package.pm-synth]
+[profile.dev.package.componium-synth]
 opt-level = 3

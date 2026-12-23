@@ -1,6 +1,6 @@
 [package]
-name = "pm-theory"
-description = "Music theory core for the procedural music node graph: tunings, pitches, scales, chords, rhythms, progressions."
+name = "componium-theory"
+description = "Music theory core of Componium: tunings, pitches, scales, chords, rhythms, progressions."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

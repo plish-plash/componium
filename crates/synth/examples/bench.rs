@@ -5,16 +5,16 @@
 //!    tail fades to silence, against the same rack never played. A large ratio means
 //!    denormal numbers (tiny values left in feedback loops) are slowing the CPU down.
 //!
-//! `cargo run --release -p pm-synth --example bench`
+//! `cargo run --release -p componium-synth --example bench`
 
-use pm_synth::fx::{ChannelParams, ChorusParams, DelayParams, ReverbParams, MIXER_CHANNELS};
-use pm_synth::mallet::MalletParams;
-use pm_synth::master::{CompressorParams, EqParams, LimiterParams};
-use pm_synth::membrane::MembraneParams;
-use pm_synth::string::StringParams;
-use pm_synth::synth::{MonoParams, SynthParams};
-use pm_synth::wind::WindParams;
-use pm_synth::*;
+use componium_synth::fx::{ChannelParams, ChorusParams, DelayParams, ReverbParams, MIXER_CHANNELS};
+use componium_synth::mallet::MalletParams;
+use componium_synth::master::{CompressorParams, EqParams, LimiterParams};
+use componium_synth::membrane::MembraneParams;
+use componium_synth::string::StringParams;
+use componium_synth::synth::{MonoParams, SynthParams};
+use componium_synth::wind::WindParams;
+use componium_synth::*;
 use std::time::Instant;
 
 const SR: f32 = 48_000.0;
@@ -112,7 +112,7 @@ fn on(at: f64, module: u64, id: u64, freq: f32, key: u8) -> TimedEvent {
             freq,
             key,
             velocity: 100,
-            shape: pm_synth::PitchShape::FLAT,
+            shape: componium_synth::PitchShape::FLAT,
         },
     }
 }

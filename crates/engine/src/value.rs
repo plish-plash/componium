@@ -1,6 +1,6 @@
 //! Values carried on wires.
 
-use pm_theory::{Chord, Note, Rhythm, Scale};
+use componium_theory::{Chord, Note, Rhythm, Scale};
 
 use crate::control::Control;
 use crate::spec::PortType;

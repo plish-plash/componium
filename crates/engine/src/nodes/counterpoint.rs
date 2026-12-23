@@ -12,8 +12,8 @@ use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use pm_counterpoint::{FixedNote, Problem, RuleSet, Solution, Species, VoiceDef};
-use pm_theory::{Chord, Note, Pitch, Scale, Ticks, Tuning};
+use componium_counterpoint::{FixedNote, Problem, RuleSet, Solution, Species, VoiceDef};
+use componium_theory::{Chord, Note, Pitch, Scale, Ticks, Tuning};
 
 use super::theory::node;
 use super::{Inputs, NodeImpl};
@@ -76,19 +76,19 @@ fn obtain(problem: Problem, sync: bool) -> Arc<Entry> {
     }
     let entry = if sync {
         Arc::new(Entry {
-            solution: Mutex::new(Arc::new(pm_counterpoint::solve(&problem))),
+            solution: Mutex::new(Arc::new(componium_counterpoint::solve(&problem))),
             full: AtomicBool::new(true),
         })
     } else {
         let entry = Arc::new(Entry {
-            solution: Mutex::new(Arc::new(pm_counterpoint::solve_quick(&problem))),
+            solution: Mutex::new(Arc::new(componium_counterpoint::solve_quick(&problem))),
             full: AtomicBool::new(false),
         });
         let e = entry.clone();
         std::thread::Builder::new()
             .name("counterpoint".into())
             .spawn(move || {
-                let full = pm_counterpoint::solve(&problem);
+                let full = componium_counterpoint::solve(&problem);
                 *e.solution.lock().unwrap() = Arc::new(full);
                 e.full.store(true, Ordering::Release);
                 GENERATION.fetch_add(1, Ordering::Relaxed);
@@ -456,7 +456,7 @@ impl NodeImpl for CounterpointNode {
                         ("o", x.other.map_or(Json::Null, |o| Json::Num(o as f64))),
                         ("rule", Json::str(x.rule.name())),
                         ("cost", Json::Num((x.cost * 10.0).round() as f64 / 10.0)),
-                        ("hard", Json::Bool(x.cost >= pm_counterpoint::HARD)),
+                        ("hard", Json::Bool(x.cost >= componium_counterpoint::HARD)),
                     ])
                 })
                 .collect()
@@ -624,7 +624,7 @@ mod tests {
     use super::*;
     use crate::api::{handle, parse_graph};
     use crate::{Engine, Graph};
-    use pm_theory::Meter;
+    use componium_theory::Meter;
 
     fn doc() -> crate::GraphDoc {
         let json = Json::parse(

@@ -1,11 +1,11 @@
 [package]
-name = "pm-engine"
-description = "Node graph evaluation and MIDI scheduling for the procedural music app."
+name = "componium"
+description = "Node graphs that turn music theory into notes and sound: evaluation, arrangement and scheduling."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-pm-theory = { path = "../theory" }
-pm-synth = { path = "../synth" }
-pm-counterpoint = { path = "../counterpoint" }
+componium-theory = { path = "../theory" }
+componium-synth = { path = "../synth" }
+componium-counterpoint = { path = "../counterpoint" }

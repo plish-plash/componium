@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use pm_theory::Ticks;
+use componium_theory::Ticks;
 
 /// How many recent notes are kept for the live nodes (older ones are dropped).
 const KEEP_NOTES: usize = 256;

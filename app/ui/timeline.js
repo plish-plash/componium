@@ -250,7 +250,7 @@ export class Timeline {
   /** The grip on the top edge: drag to set the panel's height (remembered), double-click
    * to go back to fitting the content. */
   setUpResize() {
-    const KEY = 'pm.timelineHeight';
+    const KEY = 'componium.timelineHeight';
     const apply = (h) => {
       if (h) {
         this.root.style.height = `${Math.round(h)}px`;

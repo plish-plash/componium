@@ -1,6 +1,6 @@
 //! Theory sources and transforms: scales, chords, progressions, voicings.
 
-use pm_theory::{
+use componium_theory::{
     harmony, voicing, Chord, Interval, Meter, PcSet, Pitch, Progression, Scale, ScaleKind,
     Spelling, Ticks, Tuning,
 };
@@ -267,7 +267,7 @@ pub fn build_progression(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     let probe = Scale::parse("C major").expect("valid");
     let shape = Progression::from_roman(&text, &probe, duration, octave).ok_or_else(|| {
         bad_token(&text, |t| {
-            pm_theory::parse_roman(t, &probe, octave).is_some()
+            componium_theory::parse_roman(t, &probe, octave).is_some()
         })
     })?;
     if shape.is_empty() {
@@ -365,10 +365,10 @@ fn parse_degrees(text: &str, duration: Ticks) -> Result<Vec<(Ticks, i32)>, Strin
     if steps.is_empty() {
         return Err("no chords".into());
     }
-    if steps.len() > pm_theory::MAX_PROGRESSION_STEPS {
+    if steps.len() > componium_theory::MAX_PROGRESSION_STEPS {
         return Err(format!(
             "at most {} chords",
-            pm_theory::MAX_PROGRESSION_STEPS
+            componium_theory::MAX_PROGRESSION_STEPS
         ));
     }
     Ok(steps)

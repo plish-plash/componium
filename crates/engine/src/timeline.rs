@@ -1,6 +1,6 @@
 //! Values that change over musical time and loop.
 
-use pm_theory::Ticks;
+use componium_theory::Ticks;
 
 /// One stretch of a timeline in absolute ticks.
 #[derive(Clone, Copy, Debug, PartialEq)]

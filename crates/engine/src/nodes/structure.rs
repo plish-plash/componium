@@ -247,7 +247,7 @@ mod tests {
     use crate::graph::tests::{node, wire};
     use crate::graph::{Graph, GraphDoc};
     use crate::spec::ParamValue;
-    use pm_theory::Meter;
+    use componium_theory::Meter;
 
     #[test]
     fn values_by_section() {

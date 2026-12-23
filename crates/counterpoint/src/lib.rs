@@ -14,7 +14,7 @@
 
 pub mod rules;
 
-use pm_theory::{Chord, Pitch, Scale, Ticks};
+use componium_theory::{Chord, Pitch, Scale, Ticks};
 
 pub use rules::{Group, Rule, RuleSet, HARD};
 

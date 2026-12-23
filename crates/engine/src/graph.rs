@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
-use pm_theory::{Chord, Meter, Note, Pitch, Scale, Ticks};
+use componium_theory::{Chord, Meter, Note, Pitch, Scale, Ticks};
 
-use pm_synth::{ModuleDesc, ModuleKind, RackDesc};
+use componium_synth::{ModuleDesc, ModuleKind, RackDesc};
 
 use crate::json::Json;
 use crate::live::LiveCtx;
@@ -932,7 +932,7 @@ impl Graph {
 }
 
 /// How finely previews follow automation: as finely as playback does by default.
-const PREVIEW_SLICE: Ticks = pm_theory::PPQ / 4;
+const PREVIEW_SLICE: Ticks = componium_theory::PPQ / 4;
 
 /// The value a node's preview shows: its preview output, or failing that its first with a value.
 fn shown<'a>(outputs: &'a [Option<Value>], spec: &NodeSpec) -> Option<&'a Value> {
@@ -1201,7 +1201,7 @@ impl PortType {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use pm_theory::PPQ;
+    use componium_theory::PPQ;
 
     pub(crate) fn node(id: &str, kind: &str, params: &[(&str, ParamValue)]) -> NodeDoc {
         NodeDoc {
