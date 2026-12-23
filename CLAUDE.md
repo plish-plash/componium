@@ -13,6 +13,7 @@ cargo build -p componium-theory --no-default-features                   # the th
 cargo check --manifest-path app/Cargo.toml                              # the desktop app is a separate Cargo workspace
 cargo run --manifest-path app/Cargo.toml                                # run the desktop app
 cargo run -p componium --example dev_server                             # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
+cargo run --release -p componium --example game -- patch.componium out.wav  # play it as a game would (runtime.rs), with a stall and a fade
 cargo run --release -p componium-cli -- check patch.componium           # issues, parts that never play, loose outputs, sound not reaching Audio out
 cargo run --release -p componium-cli -- describe patch.componium        # sections, harmony, each part's notes per bar and a text piano roll
 cargo run --release -p componium-cli -- render patch.componium out.wav  # (or out.mid) render and measure: the mix, each part
@@ -35,6 +36,8 @@ Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms,
 **The graph is a pure function of time.** `Graph::compile` (crates/engine/src/graph.rs) flattens groups into path ids (`drums/k`), orders nodes and resolves wires into slots. Each window is evaluated with an `EvalContext` (start/end ticks, meter, salt, section, repeat). Theory values are whole looping `Timeline`s; note generators return only notes starting in the window, and sinks keep only those. Nodes needing a wider span of input (counterpoint phrases, note delays, Markov training) override `NodeImpl::input_window` and trim their own output.
 
 **Engine and transport** (engine.rs): the scheduler evaluates one sixteenth slice at a time (~120 ms ahead), queues timed MIDI and instrument events, and sends rack/tempo/automation messages to the audio thread. Each distinct set of section overrides compiles to its own graph (`Song`), evaluated in section-local time. Previews (`report_for`/`preview_target`) evaluate the 4-bar block under the playhead with the same salt and automation as playback; `previewKey` in status tells the UI when to refetch.
+
+**Embedding** (runtime.rs): `Player` (engine, scheduling, fresh salts) and `Renderer` (rack, volume, fades) for games; time is frames rendered. Nothing reached from `Rack::render` or `Renderer::render` may allocate, free or lock: `synth::channel` builds modules on the sender's side and returns used memory to it. `crates/engine/tests/realtime.rs` checks with a counting allocator.
 
 **Implicit harmonic context:** at compile time, unwired Scale/Chord inputs of nodes that don't feed the `context` node are wired to it (`select_*` nodes excepted). Recorded in `report.context`; the UI marks those ports "(context)".
 

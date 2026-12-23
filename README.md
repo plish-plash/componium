@@ -289,11 +289,48 @@ after its group) and the tempo changes.
 | Zoom, pan, select a box | Mouse wheel, drag the background, Shift-drag |
 | Cue a section (Perform mode) | 1–9 |
 
+## Playing a project in a game
+
+The engine crate, `componium`, plays saved projects inside another Rust program: a
+project's random parts make background music that is new each time. It has no dependencies
+outside this repository, and leaves the sound card to the game's own audio library.
+
+```rust
+let project = std::fs::read_to_string("music.componium")?;
+let (mut player, mut renderer) = componium::Player::load(&project, 48_000)?;
+player.play();
+
+// In the audio callback: interleaved stereo at the sample rate given above.
+renderer.render(&mut samples);
+
+// Every frame:
+player.update();
+
+// When the game wants to:
+player.set_master_volume(0.3); // smoothed
+player.stop(2.0);              // fades out over two seconds
+```
+
+- Without sections the project plays on forever; with them, the arrangement loops.
+- Notes are decided 250 ms ahead (`set_lookahead`), so a slow frame isn't heard. After a
+  longer stall the music has a gap, then carries on in time.
+- The music's clock is the audio rendered, so it pauses when the audio does.
+- An update is usually far below a millisecond, but a Counterpoint node can take about 10
+  ms to start a phrase. With those, call `update` from a thread of its own.
+- `player.issues()` lists what won't be heard, such as MIDI nodes. `player.set_salt(n)`
+  makes the random parts repeatable, and `player.cpu_load()` measures the rendering.
+- Synthesis is slow without optimization. In a game's debug builds, optimize the
+  dependencies: `[profile.dev.package."*"]` with `opt-level = 3`, in its `Cargo.toml`.
+
+`crates/engine/examples/game.rs` plays a project through a stall, a quieter stretch and a
+fade, and writes what is heard to a WAV file.
+
 ## Developing
 
 ```
 cargo test --workspace                                 # theory, synth and engine tests
 cargo run -p componium --example dev_server            # the editor in a browser at http://127.0.0.1:8765
+cargo run -p componium --example game --release         # a project played as a game would, to game.wav
 cargo run -p componium-cli --release -- check patch.componium           # what looks wrong
 cargo run -p componium-cli --release -- describe patch.componium        # what each part plays
 cargo run -p componium-cli --release -- render patch.componium out.wav  # or out.mid; with levels
@@ -316,7 +353,7 @@ handy for working on the editor.
 | --- | --- |
 | `crates/theory` (`componium-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading; and the counterpoint solver (species rhythms, the rule set, beam search with local improvement, and explanations: which rules each note bends, and the next-best note). No dependencies; all but the solver builds without `std`. |
 | `crates/synth` (`componium-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a wind synth, a tuned drum, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
-| `crates/engine` (`componium`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, plus the JSON command API the UI talks to. Depends on the two crates above, and re-exports them. |
+| `crates/engine` (`componium`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, playing projects inside other programs (`Player` and `Renderer`), plus the JSON command API the UI talks to. Depends on the two crates above, and re-exports them. |
 | `crates/cli` (`componium-cli`) | Command line: theory lookups that write MIDI files, and headless checks of patch files (check, describe, render with measurements). |
 | `app` (`componium-app`) | Tauri 2 desktop app: hosts the editor UI (`app/ui`, plain HTML/JS, no build step), runs the engine on a scheduler thread, plays audio with `cpal` and sends MIDI with `midir`. Its own Cargo workspace. |
 
