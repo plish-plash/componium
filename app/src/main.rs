@@ -69,9 +69,7 @@ impl Shared {
 
     /// Forwards rack changes, tempo, notes and stops to the audio thread.
     fn flush_audio(&self, engine: &mut Engine) {
-        for msg in engine.take_audio() {
-            let _ = self.audio.tx.send(msg);
-        }
+        self.audio.send(engine.take_audio());
     }
 
     /// Opens the inputs the routes need and closes the rest. A port that can't be
