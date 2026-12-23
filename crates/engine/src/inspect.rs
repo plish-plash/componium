@@ -100,7 +100,7 @@ pub fn check(engine: &Engine, report: &CompileReport, bars: u32) -> Vec<String> 
 }
 
 /// Whether audio from `node` reaches an `audio_out`, following wires forward.
-fn reaches_output(doc: &GraphDoc, node: &str) -> bool {
+pub(crate) fn reaches_output(doc: &GraphDoc, node: &str) -> bool {
     let mut seen = HashSet::new();
     let mut queue = VecDeque::from([node.to_string()]);
     while let Some(n) = queue.pop_front() {

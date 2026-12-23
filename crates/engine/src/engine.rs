@@ -19,7 +19,8 @@ use componium_theory::{Chord, Meter, Note, Pitch, Spelling, Ticks, PPQ};
 
 use crate::audition;
 use crate::graph::{
-    describe, section_key, value_view, CompileReport, EvalContext, Graph, GraphDoc, SinkOutput,
+    describe, section_key, value_view, CompileReport, EvalContext, Graph, GraphDoc, NodeIssue,
+    SinkOutput,
 };
 use crate::json::Json;
 use crate::live::{LiveCtx, LiveInput, Message};
@@ -112,7 +113,7 @@ struct ClockIn {
 }
 
 /// Delay between a transport event and the first notes it schedules, so they are not
-/// already late (Play and clock pulses use the same).
+/// already late (clock pulses use it too, and Play unless told otherwise).
 const START_DELAY: f64 = 0.05;
 
 /// How late a note can be (in seconds) and still play as if on time. Only a caller that
@@ -404,6 +405,8 @@ pub struct Engine {
     pub quantize_edits: bool,
     /// How far ahead of the playhead to schedule, in seconds.
     pub lookahead: f64,
+    /// How long after Play the music starts, in seconds, so its first notes aren't late.
+    pub start_delay: f64,
     /// Size of each evaluation window in ticks. Graph edits take effect at the next window.
     pub slice: Ticks,
     /// Perform mode: live input nodes play, scheduled with `live_lookahead` and
@@ -468,6 +471,7 @@ impl Engine {
             synchronous: false,
             quantize_edits: false,
             lookahead: 0.12,
+            start_delay: START_DELAY,
             slice: PPQ / 4,
             perform: false,
             live_lookahead: 0.02,
@@ -736,6 +740,12 @@ impl Engine {
     /// Previews and views of the current graph.
     pub fn report(&self) -> CompileReport {
         self.report_for(self.pending_song.as_ref().unwrap_or(&self.song))
+    }
+
+    /// Problems found compiling any of the arrangement's graphs (each distinct set of
+    /// section overrides has its own), so some come more than once.
+    pub fn compile_issues(&self) -> impl Iterator<Item = &NodeIssue> {
+        self.song.graphs.iter().flat_map(|g| g.issues())
     }
 
     /// Notes the caller's clock, so previews know where the playhead is.
@@ -1527,7 +1537,7 @@ impl Engine {
         let first = self.song.locate(self.transport.from);
         let bpm = self.clock_bpm().unwrap_or_else(|| self.section_bpm(first));
         // A small delay so the first notes are not already late.
-        let start_time = now + START_DELAY;
+        let start_time = now + self.start_delay;
         self.tempo = vec![TempoPoint {
             tick: 0.0,
             time: start_time,

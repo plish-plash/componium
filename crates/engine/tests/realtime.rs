@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use componium::api::parse_graph;
 use componium::json::Json;
 use componium::synth::channel::channel;
-use componium::Engine;
+use componium::{Engine, Player};
 
 /// Counts the calls to the allocator made by each thread.
 struct Counting;
@@ -87,6 +87,27 @@ fn rendering_never_touches_the_allocator() {
         played += 1;
     }
     assert!(played > 1);
+}
+
+#[test]
+fn the_renderer_never_touches_the_allocator() {
+    let project = include_str!("../../../app/ui/patches/full-song.componium");
+    let (mut player, mut renderer) = Player::load(project, 48_000).unwrap();
+    let mut out = vec![0.0f32; 2 * 512];
+    let mut calls = 0;
+    for block in 0..4000 {
+        match block % 1000 {
+            10 => player.play(),
+            500 => player.set_master_volume(0.5),
+            800 => player.stop(0.5),
+            _ => {}
+        }
+        player.update();
+        let before = CALLS.get();
+        renderer.render(&mut out);
+        calls += CALLS.get() - before;
+    }
+    assert_eq!(calls, 0);
 }
 
 /// Makes every section of the arrangement one bar long.
