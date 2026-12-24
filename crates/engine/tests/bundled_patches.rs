@@ -1,10 +1,11 @@
 //! The examples and song template bundled with the UI (`app/ui/patches`) must load and
-//! compile without issues, and the example index must list exactly the example files.
+//! compile without issues, and the example index must list exactly the example files. The
+//! patch in `AUTHORING.md` has to work too.
 
 use std::path::PathBuf;
 
 use componium::json::Json;
-use componium::{project, Engine, Project};
+use componium::{inspect, project, Engine, Project};
 
 fn patches_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/ui/patches")
@@ -60,4 +61,16 @@ fn every_bundled_patch_compiles_cleanly() {
     listed.push("song-template.componium".into());
     listed.sort();
     assert_eq!(listed, files);
+}
+
+#[test]
+fn the_authoring_guides_patch_has_no_problems() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../AUTHORING.md");
+    let guide = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+    let (_, rest) = guide.split_once("```json\n").expect("a json block");
+    let (patch, _) = rest.split_once("```").expect("the end of the block");
+    let mut e = Engine::new();
+    e.synchronous = true;
+    let report = e.load(&Project::parse(patch).unwrap());
+    assert_eq!(inspect::check(&e, &report, 8), Vec::<String>::new());
 }

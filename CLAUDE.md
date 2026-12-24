@@ -31,6 +31,8 @@ The UI has no build step and no test runner. On Linux the app draws it in WebKit
 
 Two WebKitGTK rules: write text that is refreshed on a timer with `setText` (`dom.js`), because replacing a text node while the mouse is pressed on it loses the click; and leave the window's `theme` in `tauri.conf.json` dark, because GTK draws the open dropdown lists.
 
+Before writing or changing a patch, read `AUTHORING.md` (recipes, levels, common mistakes); `NODES.md` has every node's settings. Keep `AUTHORING.md` accurate; the `bundled_patches` test checks its example.
+
 After changing sound or a bundled patch, check it with `componium-cli`'s `check`, `describe` and `render` rather than reasoning about it: compare levels per part and per bar, look at what each part plays, and check the harmony the parts follow.
 
 ## Architecture
