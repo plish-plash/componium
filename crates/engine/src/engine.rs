@@ -135,7 +135,7 @@ const CAPTURE_PAUSE: f64 = 2.0;
 /// Keys pressed this close together (in seconds) count as one chord when capturing degrees.
 const CHORD_SPREAD: f64 = 0.04;
 
-/// A note from a held key, sounding until the key is released.
+/// A note whose end isn't queued yet: from a key still held, or sounding past a bar line.
 #[derive(Clone, Debug)]
 enum Sounding {
     Midi { port: String, channel: u8, key: u8 },
@@ -291,24 +291,27 @@ struct Transport {
     range: Option<(Ticks, Ticks)>,
     /// Without a loop: song tick where playback ends.
     end: Option<Ticks>,
+    /// The lap at `p0`. Laps only go up while playing, so a section returned to is on a new
+    /// one, and its random nodes play something new.
+    lap: u64,
 }
 
 impl Transport {
-    /// (song tick, number of times the loop has wrapped), or `None` past the end.
+    /// (song tick, lap), or `None` past the end.
     fn map(&self, p: Ticks) -> Option<(Ticks, u64)> {
         let d = p.saturating_sub(self.p0);
         match self.range {
             Some((a, b)) if b > a => {
                 let off = (self.from - a) as u64 + d as u64;
                 let len = (b - a) as u64;
-                Some((a + (off % len) as Ticks, off / len))
+                Some((a + (off % len) as Ticks, self.lap + off / len))
             }
             _ => {
                 let s = self.from + d;
                 if self.end.is_some_and(|e| s >= e) {
                     None
                 } else {
-                    Some((s, 0))
+                    Some((s, self.lap))
                 }
             }
         }
@@ -353,6 +356,8 @@ pub struct Engine {
     /// Tempo changes while playing, oldest first (never empty while playing).
     tempo: Vec<TempoPoint>,
     transport: Transport,
+    /// The mappings before it that the playhead may still be in, oldest first.
+    past_transports: Vec<Transport>,
     loop_mode: LoopMode,
     /// A section to jump to at the next bar line.
     cue: Option<usize>,
@@ -424,6 +429,9 @@ pub struct Engine {
     game: GameParams,
     /// Notes from keys still held, by tag (see `Note::held`).
     sounding: HashMap<u16, Vec<Sounding>>,
+    /// Notes that sound past the bar line after they start, with the play tick each ends
+    /// at. Their ends are queued a bar ahead, so a switch to another section can end them.
+    crossing: Vec<(Ticks, Sounding)>,
     capture: Option<CaptureState>,
     /// Finished captures, until the editor takes them.
     captured: Vec<Captured>,
@@ -445,6 +453,7 @@ impl Engine {
             playing: false,
             tempo: Vec::new(),
             transport: Transport::default(),
+            past_transports: Vec::new(),
             loop_mode: LoopMode::Song,
             cue: None,
             cursor: 0,
@@ -484,6 +493,7 @@ impl Engine {
             live: LiveInput::default(),
             game: GameParams::default(),
             sounding: HashMap::new(),
+            crossing: Vec::new(),
             capture: None,
             captured: Vec::new(),
         }
@@ -566,8 +576,8 @@ impl Engine {
         if self.playing && range_changed {
             // Sections moved: keep playing from the same song position under the new layout.
             let p = self.scheduled_until;
-            let from = self.transport.map(p).map_or(0, |(s, _)| s);
-            self.transport = self.make_transport(from.min(self.song.length.saturating_sub(1)), p);
+            let (from, lap) = self.transport.map(p).unwrap_or((0, self.transport.lap));
+            self.move_to(from.min(self.song.length.saturating_sub(1)), p, lap);
             self.end_at = None;
         }
     }
@@ -616,7 +626,7 @@ impl Engine {
             0
         };
         let (tick, lap) = if self.playing {
-            self.transport
+            self.transport_at(p)
                 .map(p)
                 .unwrap_or((self.song.length.saturating_sub(1), 0))
         } else {
@@ -1438,7 +1448,7 @@ impl Engine {
     pub fn position(&self, now: f64) -> Position {
         let song = if self.playing {
             let p = self.playhead(now) as Ticks;
-            match self.transport.map(p) {
+            match self.transport_at(p).map(p) {
                 Some((s, _)) => s,
                 None => self.song.length.saturating_sub(1),
             }
@@ -1500,8 +1510,9 @@ impl Engine {
         self.loop_mode = mode;
         if self.playing {
             let p = self.scheduled_until;
-            let from = self.transport.map(p).map_or(self.cursor, |(s, _)| s);
-            self.transport = self.make_transport(from, p);
+            let at = self.transport.map(p);
+            let (from, lap) = at.unwrap_or((self.cursor, self.transport.lap));
+            self.move_to(from, p, lap);
             self.end_at = None;
         }
     }
@@ -1534,6 +1545,29 @@ impl Engine {
         self.cue
     }
 
+    /// The mapping in effect at play tick `p`.
+    fn transport_at(&self, p: Ticks) -> &Transport {
+        let earlier = || self.past_transports.iter().rev().find(|t| t.p0 <= p);
+        if p >= self.transport.p0 {
+            &self.transport
+        } else {
+            earlier().unwrap_or(&self.transport)
+        }
+    }
+
+    /// Carries on from song tick `from` at play tick `p`, on the given lap (or a new one
+    /// if what loops is elsewhere, so playback jumps there).
+    fn move_to(&mut self, from: Ticks, p: Ticks, lap: u64) {
+        let next = self.make_transport(from, p);
+        let lap = if next.from == from { lap } else { lap + 1 };
+        let heard = self.playhead(self.now) as Ticks;
+        self.past_transports.push(self.transport);
+        // Keep those since the playhead, and the one it is in.
+        let since = self.past_transports.partition_point(|t| t.p0 <= heard);
+        self.past_transports.drain(..since.saturating_sub(1));
+        self.transport = Transport { lap, ..next };
+    }
+
     fn make_transport(&self, from: Ticks, p0: Ticks) -> Transport {
         let song = &self.song;
         if song.sections.is_empty() {
@@ -1542,6 +1576,7 @@ impl Engine {
                 from,
                 range: None,
                 end: None,
+                lap: 0,
             };
         }
         let range = match self.loop_mode {
@@ -1562,6 +1597,7 @@ impl Engine {
             } else {
                 None
             },
+            lap: 0,
         }
     }
 
@@ -1593,6 +1629,8 @@ impl Engine {
         self.live.clear_notes();
         self.game.settle();
         self.sounding.clear();
+        self.crossing.clear();
+        self.past_transports.clear();
         self.transport = self.make_transport(self.cursor, 0);
         let first = self.song.locate(self.transport.from);
         let bpm = self.clock_bpm().unwrap_or_else(|| self.section_bpm(first));
@@ -1653,6 +1691,7 @@ impl Engine {
         self.live.clear_notes();
         self.game.settle();
         self.sounding.clear();
+        self.crossing.clear();
         if !self.playing && self.active.is_empty() {
             return out;
         }
@@ -1774,8 +1813,15 @@ impl Engine {
             if let Some(i) = self.cue.take() {
                 self.loop_mode = LoopMode::Section(i);
                 let start = self.song.sections[i].start;
-                self.transport = self.make_transport(start, p);
+                // A new lap, even if the section is the one playing.
+                let lap = self
+                    .transport
+                    .map(p)
+                    .map_or(self.transport.lap, |(_, lap)| lap);
+                self.move_to(start, p, lap + 1);
+                self.release_crossing(p);
             }
+            self.queue_ends(p + bar);
         }
         let Some((s, lap)) = self.transport.map(p) else {
             self.end_at = Some(p);
@@ -1850,6 +1896,70 @@ impl Engine {
             }
             t += pulse;
         }
+    }
+
+    /// Queues the ends of notes that sound past a bar line, up to play tick `until`.
+    fn queue_ends(&mut self, until: Ticks) {
+        let (ends, on): (Vec<_>, Vec<_>) = std::mem::take(&mut self.crossing)
+            .into_iter()
+            .partition(|(end, _)| *end <= until);
+        self.crossing = on;
+        for (end, note) in ends {
+            self.end_note(note, self.time_of(end));
+        }
+    }
+
+    /// Ends the notes still sounding at play tick `p`, where another section takes over, so
+    /// they don't clash with its harmony.
+    fn release_crossing(&mut self, p: Ticks) {
+        let at = self.time_of(p);
+        for (_, note) in std::mem::take(&mut self.crossing) {
+            self.end_note(note, at);
+        }
+        // Nor do their bends carry on. The next note there sets the channel's bend itself.
+        let mut bent = Vec::new();
+        let latency = |port: &str| self.latency.get(port).copied().unwrap_or(0.0);
+        self.queue.retain(|e| match &e.event {
+            Event::Raw(m) if e.at > at + latency(&m.port) && m.bytes[0] & 0xf0 == 0xe0 => {
+                bent.push((m.port.clone(), m.bytes[0] & 0x0f));
+                false
+            }
+            _ => true,
+        });
+        for channel in bent {
+            self.bends_sent.insert(channel, u16::MAX);
+        }
+    }
+
+    fn end_note(&mut self, note: Sounding, at: f64) {
+        match note {
+            Sounding::Midi { port, channel, key } => {
+                self.push(at, Event::Off { port, channel, key })
+            }
+            Sounding::Instrument { module, id } => self.audio_events.push(TimedEvent {
+                at,
+                module,
+                event: NoteEvent::Off { id },
+            }),
+        }
+    }
+
+    /// Queues a note's end, or keeps it for later if it sounds past the next bar line.
+    fn end_later(&mut self, note: &Note, sounding: Sounding) {
+        if note.held != 0 {
+            // Ends when its key is released (see `end_held`).
+            self.sounding.entry(note.held).or_default().push(sounding);
+        } else if note.end() > self.next_bar(note.start) {
+            self.crossing.push((note.end(), sounding));
+        } else {
+            self.end_note(sounding, self.time_of(note.end()));
+        }
+    }
+
+    /// The bar line after play tick `p`.
+    fn next_bar(&self, p: Ticks) -> Ticks {
+        let bar = self.meter.ticks_per_bar();
+        (p / bar + 1) * bar
     }
 
     /// Whether a note is too late to play: it should have started a while ago, and is over
@@ -1944,20 +2054,10 @@ impl Engine {
                 for note in sink.notes {
                     let (on, off) = (self.time_of(note.start), self.time_of(note.end()));
                     let id = self.next_note_id;
-                    let [on, off] = self.instrument_events(sink.module, &note, on, off);
+                    let [on, _] = self.instrument_events(sink.module, &note, on, off);
                     self.audio_events.push(on);
-                    if note.held == 0 {
-                        self.audio_events.push(off);
-                    } else {
-                        // Ends when its key is released (see `end_held`).
-                        self.sounding
-                            .entry(note.held)
-                            .or_default()
-                            .push(Sounding::Instrument {
-                                module: sink.module,
-                                id,
-                            });
-                    }
+                    let module = sink.module;
+                    self.end_later(&note, Sounding::Instrument { module, id });
                 }
                 return;
             }
@@ -1980,14 +2080,7 @@ impl Engine {
                     velocity,
                 },
             );
-            if note.held == 0 {
-                self.push(self.time_of(note.end()), Event::Off { port, channel, key });
-            } else {
-                self.sounding
-                    .entry(note.held)
-                    .or_default()
-                    .push(Sounding::Midi { port, channel, key });
-            }
+            self.end_later(&note, Sounding::Midi { port, channel, key });
         }
     }
 
@@ -2025,17 +2118,8 @@ impl Engine {
             return;
         };
         let at = self.time_of(off);
-        for s in sounding {
-            match s {
-                Sounding::Midi { port, channel, key } => {
-                    self.push(at, Event::Off { port, channel, key })
-                }
-                Sounding::Instrument { module, id } => self.audio_events.push(TimedEvent {
-                    at,
-                    module,
-                    event: NoteEvent::Off { id },
-                }),
-            }
+        for note in sounding {
+            self.end_note(note, at);
         }
     }
 
@@ -2788,6 +2872,79 @@ mod tests {
         e.stop();
         e.set_cursor(3840 + 100);
         assert_eq!(e.position(0.0).song, 3840);
+    }
+
+    /// Two sections: a random melody on channel 1, and two-bar chords on channel 2 that are
+    /// C in A and F# in B.
+    const VISITS: &str = r##"{"bpm":120,"nodes":[
+        {"id":"p","type":"pattern","params":{"pattern":"x","step":"1/8"}},
+        {"id":"s","type":"scale","params":{}},{"id":"w","type":"random_walk","params":{}},
+        {"id":"o","type":"midi_out","params":{"channel":1}},
+        {"id":"c","type":"progression","params":{"chords":"C","notation":"Chord symbols","bars":2}},
+        {"id":"h","type":"play_chords","params":{"gate":100}},
+        {"id":"q","type":"midi_out","params":{"channel":2}}],
+      "wires":[{"from":{"node":"s","port":"scale"},"to":{"node":"w","port":"scale"}},
+        {"from":{"node":"p","port":"rhythm"},"to":{"node":"w","port":"rhythm"}},
+        {"from":{"node":"w","port":"notes"},"to":{"node":"o","port":"notes"}},
+        {"from":{"node":"c","port":"chords"},"to":{"node":"h","port":"chords"}},
+        {"from":{"node":"h","port":"notes"},"to":{"node":"q","port":"notes"}}],
+      "arrangement":{"sections":[{"name":"A","bars":2},
+        {"name":"B","bars":2,"overrides":{"c":{"chords":"F#"}}}]}}"##;
+
+    #[test]
+    fn a_section_returned_to_plays_something_new() {
+        let mut e = Engine::new();
+        e.load(&Project::parse(VISITS).unwrap());
+        e.cue(0);
+        e.play(0.0, 1);
+        let mut bars = vec![Vec::new(); 7];
+        for ms in 0..14_000 {
+            match ms {
+                2_500 => e.cue(1), // from bar 3 (4 s)
+                4_500 => e.cue(0), // from bar 4
+                6_500 => e.cue(0), // again, from bar 5
+                _ => {}
+            }
+            for m in e.poll(ms as f64 / 1000.0) {
+                if m.bytes[0] == 0x90 {
+                    bars[ms / 2000].push(m.bytes[1]);
+                }
+            }
+            // What is heard, not what is being decided.
+            let playing = e.position(ms as f64 / 1000.0).section;
+            assert_eq!(playing, Some((4_050..6_050).contains(&ms) as usize), "{ms}");
+        }
+        let firsts = [&bars[0], &bars[3], &bars[4], &bars[6]];
+        for (i, a) in firsts.iter().enumerate() {
+            assert_eq!(a.len(), 8);
+            assert!(firsts[..i].iter().all(|b| a != b), "{bars:?}");
+        }
+    }
+
+    #[test]
+    fn a_switch_ends_the_notes_still_sounding() {
+        let mut e = Engine::new();
+        e.load(&Project::parse(VISITS).unwrap());
+        e.play(0.0, 1);
+        let mut chords = Vec::new();
+        for ms in 0..5_000 {
+            if ms == 500 {
+                e.cue(1);
+            }
+            for m in e.poll(ms as f64 / 1000.0) {
+                if m.bytes[0] & 0x0f == 1 {
+                    chords.push((ms, m.bytes[0] >> 4, m.bytes[1]));
+                }
+            }
+        }
+        let at = |t: i32, kind: u8| -> Vec<u8> {
+            let near = |c: &&(i32, u8, u8)| (c.0 - t).abs() < 5 && c.1 == kind;
+            chords.iter().filter(near).map(|c| c.2).collect()
+        };
+        assert_eq!(at(50, 9), [60, 64, 67], "{chords:?}");
+        assert_eq!(at(2_050, 8), [60, 64, 67], "released a bar early");
+        assert_eq!(at(2_050, 9), [66, 70, 73]);
+        assert_eq!(chords.len(), 9, "F# is held for its two bars: {chords:?}");
     }
 
     #[test]
