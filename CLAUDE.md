@@ -16,6 +16,7 @@ cargo run -p componium --example dev_server                             # editor
 cargo run --release -p componium --example game -- patch.componium out.wav  # play it as a game would (runtime.rs), with a stall and a fade
 cargo run --release -p componium-cli -- check patch.componium           # issues, parts that never play, loose outputs, sound not reaching Audio out
 cargo run --release -p componium-cli -- describe patch.componium        # sections, harmony, each part's notes per bar and a text piano roll
+cargo run --release -p componium-cli -- probe patch.componium node.port --bar 17  # the value on one output, as text
 cargo run --release -p componium-cli -- render patch.componium out.wav  # (or out.mid) render and measure: the mix, each part
                                                                         # alone, RMS per bar, live CPU load; --solo node,
                                                                         # --set param=0..1, --profile, --bars, --salt

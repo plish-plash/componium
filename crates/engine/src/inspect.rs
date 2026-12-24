@@ -1,17 +1,20 @@
 //! Headless inspection of a patch, for checking work without the editor or ears: what is
-//! wrong with it ([`check`]), what each part plays ([`describe`]) and how its render
-//! measures, as a whole and part by part ([`levels`]).
+//! wrong with it ([`check`]), what each part plays ([`describe`]), what is on one wire
+//! ([`probe`]) and how its render measures, as a whole and part by part ([`levels`]).
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fmt::Write;
 
 use componium_synth::analysis::{self, Levels};
-use componium_theory::{Ticks, PPQ};
+use componium_theory::{Note, Ticks, PPQ};
 
+use crate::control::Control;
 use crate::engine::Engine;
-use crate::graph::{CompileReport, Enter, GraphDoc, SinkOutput};
+use crate::graph::{describe as describe_value, CompileReport, Enter, GraphDoc, SinkOutput};
 use crate::nodes::{spec_for, Sink};
 use crate::offline::{self, RenderOptions};
+use crate::spec::PortType;
+use crate::value::Value;
 
 /// Below this a bar counts as silent, in dBFS.
 const SILENT_DB: f64 = -70.0;
@@ -258,6 +261,89 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
         }
     }
     out
+}
+
+/// What is on one of a node's outputs (by default, the one its preview shows) in the 4-bar
+/// block holding bar `bar` of the song, counted from 1: the editor's text for it, and a
+/// piano roll for notes.
+pub fn probe(engine: &Engine, node: &str, port: Option<&str>, bar: u32) -> Result<String, String> {
+    let spec = spec_for(kind_of(engine.doc(), node)).ok_or_else(|| format!("no node '{node}'"))?;
+    let names: Vec<&str> = spec.outputs.iter().map(|p| p.name).collect();
+    let output = match port {
+        Some(name) => spec.outputs.iter().find(|p| p.name == name),
+        None => spec.outputs.get(spec.preview_output()),
+    };
+    let output = output.ok_or_else(|| match (port, names.as_slice()) {
+        (_, []) => format!("'{node}' ({}) has no outputs", spec.kind),
+        (Some(name), _) => format!(
+            "'{node}' ({}) has no output '{name}', only {}",
+            spec.kind,
+            names.join(", ")
+        ),
+        (None, _) => format!("'{node}' has no output to show"),
+    })?;
+    if output.ty == PortType::Audio {
+        return Err(format!(
+            "'{node}.{}' is sound: `render --solo {node}` measures it",
+            output.name
+        ));
+    }
+
+    let meter = engine.meter();
+    let ticks = meter.ticks_per_bar();
+    let tick = (bar.max(1) - 1).saturating_mul(ticks);
+    let length = engine.song_length();
+    if length > 0 && tick >= length {
+        return Err(format!("the song has only {} bars", length / ticks));
+    }
+    let (value, start) = engine
+        .value_at(node, Some(output.name), tick)
+        .map_err(|e| format!("'{node}.{}': {e}", output.name))?;
+
+    // Values are in the section's own time, so its bars are what the text counts.
+    let section = engine
+        .sections()
+        .iter()
+        .find(|s| tick >= s.start && tick < s.end());
+    let first = start / ticks + 1;
+    let last = section.map_or(first + 3, |s| (first + 3).min((s.end() - s.start) / ticks));
+    let place = section.map_or(String::new(), |s| {
+        format!(" of section {} (time {})", s.name, s.repeat)
+    });
+    // A control that is one number is the one at this bar: it may be gliding.
+    let bars = match &value {
+        Value::Control(Control::Constant(_)) => {
+            let from = section.map_or(0, |s| s.start);
+            format!("bar {}", (tick - from) / ticks + 1)
+        }
+        _ => format!("bars {first}-{last}"),
+    };
+    let mut out = format!(
+        "{node}.{} ({}), {bars}{place}\n",
+        output.name,
+        output.ty.name()
+    );
+    let window = (last + 1 - first) * ticks;
+    if let Value::Notes(notes) = &value {
+        // From the start of the block, as the roll draws them.
+        let notes: Vec<Note> = notes
+            .iter()
+            .filter(|n| n.start >= start && n.start - start < window)
+            .map(|n| Note {
+                start: n.start - start,
+                ..*n
+            })
+            .collect();
+        let _ = writeln!(out, "{} notes", notes.len());
+        out.push_str(&roll(
+            &notes.iter().collect::<Vec<_>>(),
+            ticks,
+            window / ticks,
+        ));
+    } else {
+        let _ = writeln!(out, "{}", describe_value(&value, meter));
+    }
+    Ok(out)
 }
 
 /// A value's description on one line. Timeline lines ("bar  name  notes...") become
@@ -533,6 +619,46 @@ mod tests {
         assert!(
             !problems.iter().any(|p| p.starts_with("a:")),
             "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn probe_shows_one_output() {
+        let (e, _) = engine(TWO_PARTS);
+        let show = |node, port, bar| probe(&e, node, port, bar);
+        assert_eq!(
+            show("s", None, 1).unwrap(),
+            "s.scale (scale), bars 1-4\nC Major · C D E F G A B\n"
+        );
+        let text = show("d", None, 6).unwrap();
+        assert!(
+            text.starts_with("d.notes (notes), bars 5-8\n4 notes\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("   C2 |x...............|x...............|"),
+            "{text}"
+        );
+        assert!(show("s", Some("notes"), 1).unwrap_err().contains("scale"));
+        assert!(show("a", None, 1).unwrap_err().contains("--solo a"));
+        assert!(show("o", None, 1).unwrap_err().contains("no outputs"));
+        assert!(show("nope", None, 1).unwrap_err().contains("no node"));
+    }
+
+    #[test]
+    fn probe_counts_bars_in_the_section() {
+        let patch = r#"{"nodes":[{"id":"s","type":"scale","params":{}}],"wires":[],
+          "arrangement":{"sections":[{"name":"A","bars":4,"overrides":{}},
+            {"name":"B","bars":2,"overrides":{"s":{"root":"D"}}}]}}"#;
+        let (e, _) = engine(patch);
+        let text = probe(&e, "s", None, 6).unwrap();
+        assert_eq!(
+            text,
+            "s.scale (scale), bars 1-2 of section B (time 1)\nD Major · D E F# G A B C#\n"
+        );
+        assert_eq!(
+            probe(&e, "s", None, 7).unwrap_err(),
+            "the song has only 6 bars"
         );
     }
 

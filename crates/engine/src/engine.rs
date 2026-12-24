@@ -797,10 +797,22 @@ impl Engine {
     /// What is on one of a node's outputs in the 4-bar block holding song tick `tick`
     /// (the first time round), as text.
     pub fn probe_at(&self, node: &str, port: Option<&str>, tick: Ticks) -> Result<String, String> {
+        let (value, _) = self.value_at(node, port, tick)?;
+        Ok(describe(&value, self.meter))
+    }
+
+    /// The value [`Engine::probe_at`] describes, and the tick its block starts on, in the
+    /// time of its section.
+    pub(crate) fn value_at(
+        &self,
+        node: &str,
+        port: Option<&str>,
+        tick: Ticks,
+    ) -> Result<(Value, Ticks), String> {
         let song = self.pending_song.as_ref().unwrap_or(&self.song);
         let t = self.target_at(song, tick, 0, None);
         let value = song.graphs[t.graph].output_value(node, port, &t.ctx, t.focus)?;
-        Ok(describe(&value, self.meter))
+        Ok((value, t.ctx.start))
     }
 
     /// The seed that, with Lock on, makes a random node keep playing what the previews

@@ -22,6 +22,8 @@ PATCHES (.componium files, as the app saves them)
                                nowhere, sound that never reaches an Audio out (exit 1 if any)
   describe <patch>             tempo, sections, harmony every 4 bars, and each part's notes
                                with a piano roll of its first bars
+  probe <patch> <node[.port]>  the value on one output (a scale, chords, a rhythm, notes or
+                               a control) over the 4 bars around --bar
   render <patch> <out.wav>     render and measure: the mix, each part alone, every bar's
                                level (or <out.mid> for a MIDI file)
 
@@ -30,6 +32,7 @@ PATCH OPTIONS
   --salt <n>        what unlocked random nodes play (default: the project's
                     seed if its randomness is locked, or 7)
   --set <name>=<v>  a game parameter's value, 0 to 1 (instead of the one saved)
+  --bar <n>         probe: which bar of the song (default 1)
   --roll <n>        describe: bars of piano roll per part (default 4, 0 for none)
   --solo <node>     render: only this instrument (a node id; inside a group, its id there)
   --no-parts        render: measure the mix only
@@ -68,6 +71,7 @@ fn main() -> ExitCode {
         Some("prog") => cmd_prog(&args[1..]),
         Some("check") => patch::cmd_check(&args[1..]),
         Some("describe") => patch::cmd_describe(&args[1..]),
+        Some("probe") => patch::cmd_probe(&args[1..]),
         Some("render") => patch::cmd_render(&args[1..]),
         Some("nodes") => cmd_nodes(&args[1..]),
         Some("help" | "--help" | "-h") | None => {

@@ -1,4 +1,4 @@
-//! Commands on patch files (`.componium`): check, describe and render.
+//! Commands on patch files (`.componium`): check, describe, probe and render.
 
 use componium::inspect;
 use componium::offline::RenderOptions;
@@ -18,8 +18,10 @@ const SALT: u64 = 7;
 /// Options shared by the patch commands.
 struct Options {
     path: String,
-    out: Option<String>,
+    /// The second argument: the output file, or the node to probe.
+    second: Option<String>,
     bars: u32,
+    bar: u32,
     /// Unless given, the seed of a project with its randomness locked, or [`SALT`].
     salt: Option<u64>,
     roll: u32,
@@ -30,11 +32,12 @@ struct Options {
     profile: bool,
 }
 
-fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
+fn parse_options(args: &[String], second: Option<&str>) -> Result<Options, String> {
     let mut o = Options {
         path: String::new(),
-        out: None,
+        second: None,
         bars: 8,
+        bar: 1,
         salt: None,
         roll: 4,
         set: Vec::new(),
@@ -56,6 +59,7 @@ fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
         };
         match a.as_str() {
             "--bars" => o.bars = number(value("--bars")?, "--bars")?.clamp(1, 4096) as u32,
+            "--bar" => o.bar = number(value("--bar")?, "--bar")?.clamp(1, 4096) as u32,
             "--salt" => o.salt = Some(number(value("--salt")?, "--salt")?),
             "--roll" => o.roll = number(value("--roll")?, "--roll")?.min(64) as u32,
             "--set" => {
@@ -76,8 +80,8 @@ fn parse_options(args: &[String], wants_out: bool) -> Result<Options, String> {
     }
     let mut positional = positional.into_iter();
     o.path = positional.next().ok_or("missing patch file")?;
-    if wants_out {
-        o.out = Some(positional.next().ok_or("missing output file")?);
+    if let Some(what) = second {
+        o.second = Some(positional.next().ok_or_else(|| format!("missing {what}"))?);
     }
     if let Some(extra) = positional.next() {
         return Err(format!("unexpected argument '{extra}'"));
@@ -120,13 +124,19 @@ fn find_node(engine: &Engine, name: &str) -> Result<String, String> {
         .collect();
     match matches.as_slice() {
         [one] => Ok(one.to_string()),
-        [] => Err(format!("no node '{name}'")),
+        [] => {
+            let inside = nodes.iter().find(|n| n.id.starts_with(&format!("{name}/")));
+            Err(match inside {
+                Some(n) => format!("'{name}' is a group: name a node in it, such as {}", n.id),
+                None => format!("no node '{name}'"),
+            })
+        }
         many => Err(format!("'{name}' could be any of {}", many.join(", "))),
     }
 }
 
 pub fn cmd_check(args: &[String]) -> CmdResult {
-    let o = parse_options(args, false)?;
+    let o = parse_options(args, None)?;
     let p = load(&o)?;
     let problems = inspect::check(&p.engine, &p.report, o.bars);
     if problems.is_empty() {
@@ -140,7 +150,7 @@ pub fn cmd_check(args: &[String]) -> CmdResult {
 }
 
 pub fn cmd_describe(args: &[String]) -> CmdResult {
-    let o = parse_options(args, false)?;
+    let o = parse_options(args, None)?;
     let p = load(&o)?;
     for issue in &p.report.issues {
         println!("issue: {}: {}", issue.node, issue.message);
@@ -149,13 +159,29 @@ pub fn cmd_describe(args: &[String]) -> CmdResult {
     Ok(())
 }
 
+pub fn cmd_probe(args: &[String]) -> CmdResult {
+    let o = parse_options(args, Some("node to probe"))?;
+    let p = load(&o)?;
+    let name = o.second.as_deref().unwrap_or_default();
+    // A node, or a node and one of its outputs after the last dot.
+    let (node, port) = match (find_node(&p.engine, name), name.rsplit_once('.')) {
+        (Err(_), Some((node, port))) => (find_node(&p.engine, node)?, Some(port)),
+        (found, _) => (found?, None),
+    };
+    for issue in p.report.issues.iter().filter(|i| i.node == node) {
+        println!("issue: {}: {}", issue.node, issue.message);
+    }
+    print!("{}", inspect::probe(&p.engine, &node, port, o.bar)?);
+    Ok(())
+}
+
 pub fn cmd_render(args: &[String]) -> CmdResult {
-    let o = parse_options(args, true)?;
+    let o = parse_options(args, Some("output file"))?;
     let p = load(&o)?;
     for issue in &p.report.issues {
         println!("issue: {}: {}", issue.node, issue.message);
     }
-    let out = o.out.as_deref().unwrap_or_default();
+    let out = o.second.as_deref().unwrap_or_default();
     let started = std::time::Instant::now();
     if out.ends_with(".mid") {
         let bytes = smf::export(&p.engine, o.bars);
