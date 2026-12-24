@@ -190,10 +190,11 @@ content again).
   them. In the inspector, changed parameters show an orange dot; click it to go back to
   the song's value.
 - **Select** nodes (notes, rhythm, chords or scale) pass on one of their inputs, chosen by
-  number (0 for none); pin Input to automate it. A **Section** control outputs a value for
-  each section (`A = 1, Outro = 2`, `*` for any, `A#2` for the second A; a Default for the
-  rest), so wiring it into a Select's Input plays different inputs in different sections,
-  and wiring it into any other setting changes that setting by section. The template's
+  number (0 for none): set *Input* on the node, or wire a control into it. A **Section**
+  control outputs a value for each section (`A = 1, Outro = 2`, `*` for any, `A#2` for the
+  second A; a Default for the rest), so wiring it into a Select's Input plays different
+  inputs in different sections, and wiring it into any other setting changes that setting
+  by section. The template's
   lead plays only in A and B this way. Its *Glide bars* moves from the previous section's
   value instead of jumping: wired to a mixer level, it fades a part in or out.
 - Each section starts its own time from bar 1, so a progression or phrase restarts with

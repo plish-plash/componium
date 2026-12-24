@@ -196,6 +196,20 @@ pub fn condition(node: &str, param: &str) -> Option<(&'static str, &'static [&'s
         .map(|&(_, _, on, values)| (on, values))
 }
 
+/// Settings that a new node starts with pinned, because they are what the node is for:
+/// (node kind, setting).
+static PINNED: &[(&str, &str)] = &[
+    ("select_notes", "input"),
+    ("select_rhythm", "input"),
+    ("select_chord", "input"),
+    ("select_scale", "input"),
+];
+
+/// Whether the editor pins `param` when it adds a `node`.
+pub fn pinned(node: &str, param: &str) -> bool {
+    PINNED.contains(&(node, param))
+}
+
 /// Nodes whose preview shows another output than their first: (node kind, output).
 static PREVIEW_OUTPUTS: &[(&str, &str)] = &[("polyrhythm", "both")];
 

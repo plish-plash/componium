@@ -396,6 +396,9 @@ pub fn specs_json() -> Json {
                     if p.automatable(s) {
                         f.push(("automatable", Json::Bool(true)));
                     }
+                    if crate::spec::pinned(s.kind, p.name) {
+                        f.push(("pinned", Json::Bool(true)));
+                    }
                     match p.kind {
                         ParamKind::Number {
                             min,
@@ -625,6 +628,14 @@ mod tests {
             arp.get("inputs").unwrap().as_array()[1].get("optional"),
             Some(&Json::Bool(true))
         );
+        // Settings pinned from the start are on nodes that can show them.
+        let pinned: Vec<&Json> = nodes
+            .iter()
+            .flat_map(|n| n.get("params").unwrap().as_array())
+            .filter(|p| p.get("pinned").is_some())
+            .collect();
+        assert_eq!(pinned.len(), 4, "the Select nodes' Input");
+        assert!(pinned.iter().all(|p| p.get("automatable").is_some()));
         let compat = s.get("compat").unwrap().to_string();
         assert!(compat.contains(r#"["chord","scale"]"#));
         assert!(!compat.contains(r#"["scale","chord"]"#));

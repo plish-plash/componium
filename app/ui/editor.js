@@ -403,6 +403,8 @@ export class Editor {
       n.params = this.defaultParams(this.specs[type]);
       // Each new random node gets a seed of its own, so two of them don't play alike.
       if ('seed' in n.params) n.params.seed = randomSeed();
+      const pinned = this.specs[type].params.filter((p) => p.pinned).map((p) => p.name);
+      if (pinned.length) n.pins = { params: pinned };
     }
     return this.insertNode(n);
   }
@@ -2114,7 +2116,7 @@ export class Editor {
     const n = spec.kind === 'library' ? this.addLibraryGroup(spec.entry, x, at.y - 20) : this.addNode(spec.kind, x, at.y - 20);
     const port = this.pendingPort(this.specFor(n), pending);
     if (port?.pin) {
-      n.pins = { params: [port.pin] };
+      n.pins = { params: [...new Set([...(n.pins?.params ?? []), port.pin])] };
       this.rerenderNode(n.id);
     }
     if (port) {

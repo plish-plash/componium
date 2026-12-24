@@ -7,7 +7,9 @@ use std::fmt::Write;
 use crate::api::specs_json;
 use crate::json::Json;
 use crate::nodes::specs;
-use crate::spec::{condition, NodeSpec, ParamKind, ParamSpec, PortSpec, PortType, PARAM_PORT};
+use crate::spec::{
+    condition, pinned, NodeSpec, ParamKind, ParamSpec, PortSpec, PortType, PARAM_PORT,
+};
 
 const INTRO: &str = "\
 # Nodes
@@ -92,7 +94,11 @@ fn setting(spec: &NodeSpec, p: &ParamSpec) -> String {
         let when: Vec<String> = when.iter().map(|v| code(v)).collect();
         let _ = write!(label, " (only when `{on}` is {})", when.join(" or "));
     }
-    let auto = if p.automatable(spec) { "yes" } else { "" };
+    let auto = match p.automatable(spec) {
+        true if pinned(spec.kind, p.name) => "yes, pinned at first",
+        true => "yes",
+        false => "",
+    };
     format!(
         "| `{}` | {label} | {values} | {default} | {auto} |\n",
         p.name
@@ -141,7 +147,8 @@ pub fn markdown() -> String {
         out,
         " The types are {}. An input takes one wire.\n\
          - **Automatable** settings can follow a control: wire it to the input `{PARAM_PORT}<setting>`,\n  \
-         and list the setting in the node's `\"pins\": {{\"params\": [...]}}` to show it in the editor.\n\
+         and list the setting in the node's `\"pins\": {{\"params\": [...]}}` to show it in the editor\n  \
+         (which does so itself for one that is *pinned at first*, when it adds the node).\n\
          - **Unwired** scale and chord inputs read the patch's `context` node, if it has one\n  \
          (except on `select_*` nodes, and nodes that feed the `context` node).\n",
         types.join(", ")

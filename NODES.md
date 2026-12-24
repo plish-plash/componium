@@ -10,7 +10,8 @@ wire is `{"from": {"node": "mel", "port": "notes"}, "to": {"node": "harp", "port
 
 - **Wires** join ports of the same type. A chord output also feeds a scale input. The types are scale, chord, rhythm, notes, audio, control. An input takes one wire.
 - **Automatable** settings can follow a control: wire it to the input `param.<setting>`,
-  and list the setting in the node's `"pins": {"params": [...]}` to show it in the editor.
+  and list the setting in the node's `"pins": {"params": [...]}` to show it in the editor
+  (which does so itself for one that is *pinned at first*, when it adds the node).
 - **Unwired** scale and chord inputs read the patch's `context` node, if it has one
   (except on `select_*` nodes, and nodes that feed the `context` node).
 
@@ -951,7 +952,7 @@ Passes on one of its inputs, chosen by number (0 for none). A Section node can c
 
 | Setting | Label | Values | Default | Automatable |
 | --- | --- | --- | --- | --- |
-| `input` | Input | 0 to 4, step 1 | 1 | yes |
+| `input` | Input | 0 to 4, step 1 | 1 | yes, pinned at first |
 
 ### Select (rhythm) `select_rhythm`
 
@@ -962,7 +963,7 @@ Passes on one of its inputs, chosen by number (0 for none). A Section node can c
 
 | Setting | Label | Values | Default | Automatable |
 | --- | --- | --- | --- | --- |
-| `input` | Input | 0 to 4, step 1 | 1 | yes |
+| `input` | Input | 0 to 4, step 1 | 1 | yes, pinned at first |
 
 ### Select (chords) `select_chord`
 
@@ -973,7 +974,7 @@ Passes on one of its inputs, chosen by number (0 for none). A Section node can c
 
 | Setting | Label | Values | Default | Automatable |
 | --- | --- | --- | --- | --- |
-| `input` | Input | 0 to 4, step 1 | 1 | yes |
+| `input` | Input | 0 to 4, step 1 | 1 | yes, pinned at first |
 
 ### Select (scale) `select_scale`
 
@@ -984,7 +985,7 @@ Passes on one of its inputs, chosen by number (0 for none). A Section node can c
 
 | Setting | Label | Values | Default | Automatable |
 | --- | --- | --- | --- | --- |
-| `input` | Input | 0 to 4, step 1 | 1 | yes |
+| `input` | Input | 0 to 4, step 1 | 1 | yes, pinned at first |
 
 ## Input
 
