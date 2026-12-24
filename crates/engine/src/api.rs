@@ -3,6 +3,7 @@
 //! Both the desktop app and the development server route UI calls through
 //! [`handle`], so the protocol lives in one place.
 
+use crate::edit;
 use crate::engine::{Engine, LoopMode, MidiMessage};
 use crate::graph::{CompileReport, GraphDoc};
 use crate::json::Json;
@@ -53,6 +54,7 @@ pub fn handle(
             }
             Ok(Reply::json(report_json(&report)))
         }
+        "lay_out" => Ok(Reply::json(edit::lay_out(args))),
         // The text to save for a document.
         "project_text" => Ok(Reply::json(Json::Str(project::to_text(args)))),
         "set_param" => {

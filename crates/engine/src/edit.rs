@@ -29,6 +29,7 @@
 //! the second A), or by id.
 
 mod layout;
+mod whole;
 
 use crate::graph::section_key;
 use crate::inspect::setting_problem;
@@ -84,6 +85,14 @@ pub fn apply(doc: &Json, ops: &Json) -> Result<Json> {
     layout::place_new(&mut doc);
     Project::from_json(&doc)?;
     Ok(doc)
+}
+
+/// The project document `doc` with a place for every node that has none, or no place that is
+/// two numbers: beside what it is wired to, or laid out as a whole in a graph without any.
+pub fn lay_out(doc: &Json) -> Json {
+    let mut doc = doc.clone();
+    layout::place_new(&mut doc);
+    doc
 }
 
 type Action = fn(&mut Json, &Op) -> Result<()>;
@@ -1592,5 +1601,100 @@ mod tests {
         assert_eq!(params.to_string(), "{}");
         assert_eq!(sections(&doc)[0].get("overrides"), Some(&Json::Obj(vec![])));
         assert_eq!(doc.get("game").unwrap().to_string(), r#"{"Heat":0.5}"#);
+    }
+
+    /// Forgets where every node is.
+    fn unplace(graph: &mut Json) {
+        remove(graph, "io");
+        for n in list(graph, "nodes", GRAPH_FIELDS) {
+            remove(n, "x");
+            remove(n, "y");
+            if let Some(inner) = n.get_mut("graph") {
+                unplace(inner);
+            }
+        }
+    }
+
+    /// Checks that no nodes overlap and that wires lead to the right, in groups too.
+    fn check_layout(graph: &Json, name: &str) {
+        let nodes = items(graph, "nodes");
+        let rects: Vec<layout::Rect> = nodes
+            .iter()
+            .map(|n| layout::rect(n).unwrap_or_else(|| panic!("{name}: {n}")))
+            .collect();
+        for (i, a) in rects.iter().enumerate() {
+            for (j, b) in rects.iter().enumerate().skip(i + 1) {
+                let ids = (text(&nodes[i], "id"), text(&nodes[j], "id"));
+                assert!(!a.near(b, 19.0), "{name}: {ids:?}: {a:?} {b:?}");
+            }
+        }
+        let place = |id: &str| nodes.iter().position(|n| text(n, "id") == id);
+        for w in items(graph, "wires") {
+            if let (Some(a), Some(b)) = (place(end(w, "from").0), place(end(w, "to").0)) {
+                assert!(rects[a].x + rects[a].w < rects[b].x, "{name}: {w}");
+            }
+        }
+        for n in nodes {
+            if let Some(inner) = n.get("graph") {
+                assert!(inner.get("io").is_some());
+                check_layout(inner, name);
+            }
+        }
+    }
+
+    #[test]
+    fn patches_without_positions_are_laid_out() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/ui/patches");
+        for file in std::fs::read_dir(dir).unwrap() {
+            let path = file.unwrap().path();
+            if path.extension().is_some_and(|e| e == "componium") {
+                let name = path.file_name().unwrap().to_string_lossy();
+                let doc = Json::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+                assert_eq!(lay_out(&doc), doc, "{name}: nodes with a place stay there");
+                let mut bare = doc.clone();
+                unplace(&mut bare);
+                let placed = lay_out(&bare);
+                check_layout(&placed, &name);
+                assert_eq!(wires(&placed), wires(&doc));
+            }
+        }
+    }
+
+    #[test]
+    fn joined_ports_are_level() {
+        let mut doc = patch();
+        unplace(&mut doc);
+        let doc = lay_out(&doc);
+        let row = ["mel_n", "mel", "out"].map(|n| at(&doc, n));
+        assert!(row.windows(2).all(|w| w[1].1 == w[0].1), "{row:?}");
+        assert!(row.windows(2).all(|w| w[1].0 == w[0].0 + 230.0), "{row:?}");
+        // The key takes the row, being the first input, and the rhythm goes below it.
+        assert_eq!(at(&doc, "key").1, row[0].1);
+        assert!(at(&doc, "r").1 > row[0].1);
+    }
+
+    #[test]
+    fn a_node_without_a_place_goes_beside_its_wires() {
+        let mut doc = patch();
+        remove(node_mut(&mut doc, "mel").unwrap(), "x");
+        let placed = lay_out(&doc);
+        assert_eq!(at(&placed, "mel"), (516.0, 200.0));
+        assert_eq!(at(&placed, "out"), (746.0, 200.0));
+    }
+
+    #[test]
+    fn loops_and_stray_wires_can_be_laid_out() {
+        let doc = Json::parse(
+            r#"{"nodes": [{"id": "a", "type": "humanize"}, {"id": "b", "type": "legato"},
+                          {"id": "c", "type": "nonsense"}],
+                "wires": [{"from": {"node": "a", "port": "notes"}, "to": {"node": "b", "port": "notes"}},
+                          {"from": {"node": "b", "port": "notes"}, "to": {"node": "a", "port": "notes"}},
+                          {"from": {"node": "gone", "port": "x"}, "to": {"node": "c", "port": "y"}}]}"#,
+        )
+        .unwrap();
+        let doc = lay_out(&doc);
+        assert!(at(&doc, "a").0 < at(&doc, "b").0);
+        at(&doc, "c");
+        lay_out(&Json::Obj(vec![]));
     }
 }

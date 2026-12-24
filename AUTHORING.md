@@ -29,23 +29,23 @@ A key, a melody over it and a bass, ready to play:
   "version": 2,
   "bpm": 80,
   "nodes": [
-    {"id": "key", "type": "scale", "x": 40, "y": 40, "params": {"root": "D", "scale": "Dorian"}},
-    {"id": "prog", "type": "progression", "x": 326, "y": 40, "params": {"chords": "i7 IV7", "bars": 2}},
-    {"id": "ctx", "type": "context", "x": 656, "y": 40, "params": {}},
+    {"id": "key", "type": "scale", "params": {"root": "D", "scale": "Dorian"}},
+    {"id": "prog", "type": "progression", "params": {"chords": "i7 IV7", "bars": 2}},
+    {"id": "ctx", "type": "context", "params": {}},
 
-    {"id": "mel_r", "type": "pattern", "x": 40, "y": 222, "params": {"pattern": "X..x..x. ..x...x.", "step": "1/8"}},
-    {"id": "mel_n", "type": "random_walk", "x": 326, "y": 200, "params": {"octave": 5, "range": 1, "phrase": 4}},
-    {"id": "mel", "type": "string_synth", "x": 556, "y": 200, "params": {"level": -8}},
+    {"id": "mel_r", "type": "pattern", "params": {"pattern": "X..x..x. ..x...x.", "step": "1/8"}},
+    {"id": "mel_n", "type": "random_walk", "params": {"octave": 5, "range": 1, "phrase": 4}},
+    {"id": "mel", "type": "string_synth", "params": {"level": -8}},
 
-    {"id": "bass_r", "type": "euclid", "x": 40, "y": 372, "params": {"hits": 3, "steps": 8, "step": "1/8"}},
-    {"id": "bass_n", "type": "chord_root", "x": 326, "y": 350, "params": {"octave": 2}},
-    {"id": "bass", "type": "mono_synth", "x": 556, "y": 350, "params": {"level": -10}},
+    {"id": "bass_r", "type": "euclid", "params": {"hits": 3, "steps": 8, "step": "1/8"}},
+    {"id": "bass_n", "type": "chord_root", "params": {"octave": 2}},
+    {"id": "bass", "type": "mono_synth", "params": {"level": -10}},
 
-    {"id": "mix", "type": "mixer", "x": 786, "y": 200, "params": {"pan_a": 15, "send_a": -10, "send_b": -24}},
-    {"id": "verb", "type": "fx_reverb", "x": 1016, "y": 330, "params": {"mix": 100}},
-    {"id": "master", "type": "mixer", "x": 1246, "y": 200, "params": {}},
-    {"id": "lim", "type": "fx_limiter", "x": 1476, "y": 200, "params": {}},
-    {"id": "out", "type": "audio_out", "x": 1706, "y": 200, "params": {}}
+    {"id": "mix", "type": "mixer", "params": {"pan_a": 15, "send_a": -10, "send_b": -24}},
+    {"id": "verb", "type": "fx_reverb", "params": {"mix": 100}},
+    {"id": "master", "type": "mixer", "params": {}},
+    {"id": "lim", "type": "fx_limiter", "params": {}},
+    {"id": "out", "type": "audio_out", "params": {}}
   ],
   "wires": [
     {"from": {"node": "key", "port": "scale"}, "to": {"node": "prog", "port": "key"}},
@@ -66,9 +66,9 @@ A key, a melody over it and a bass, ready to play:
 }
 ```
 
-Lay nodes out from left to right, 50 px apart, with a row for each part. Most nodes are 180 px
-wide, or 236 with a preview or a pinned setting. Joined ports line up when a rhythm that feeds a
-node's second input sits 22 px lower than it.
+Nodes need no positions: the app lays them out when it opens the patch, from left to right with a
+row for each part. A node can have an `x` and a `y` (the top left corner, in pixels) to choose its
+place, and one that has them never moves; the ones without go beside what they are wired to.
 
 ## Changing a patch
 

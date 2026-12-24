@@ -21,6 +21,7 @@ import { renderCurve, renderKeys, renderPlain, renderRoll, renderStaff, renderSt
 
 export { el, svg };
 
+// Nodes with wide previews (the engine's layout estimates sizes from the same lists: edit/layout.rs).
 const WIDE = new Set(['progression', 'voice', 'voice_lead', 'drop', 'invert', 'play_chords', 'transpose', 'chord',
   'section', 'tonnetz', 'interval_matrix',
   'chord_degree', 'extend', 'substitute', 'borrow', 'secondary_dominant', 'spread', 'close_open']);

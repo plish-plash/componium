@@ -176,7 +176,13 @@ async function setFocus(index) {
   }
 }
 
+/** Whether some node of a graph has no position (patches written outside the editor). */
+function unplaced(g) {
+  return (g?.nodes ?? []).some((n) => typeof n.x !== 'number' || typeof n.y !== 'number' || unplaced(n.graph));
+}
+
 async function load(doc, path = null, isDirty = false) {
+  if (unplaced(doc)) doc = await api.call('lay_out', doc);
   editor.load(doc);
   filePath = path;
   dirty = isDirty;

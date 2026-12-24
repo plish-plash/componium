@@ -1,5 +1,6 @@
-//! Places for new nodes: right of what feeds them, or left of what they feed, in the nearest
-//! free space. Nothing already placed moves.
+//! Places for nodes without a position: right of what feeds them, or left of what they feed,
+//! in the nearest free space. Nothing already placed moves. Where nothing is placed at all,
+//! the graph is laid out as a whole (see [`mod@whole`]).
 //!
 //! The editor lays nodes out in the browser, so their sizes here are estimates that follow its
 //! style sheet.
@@ -7,7 +8,7 @@
 use super::*;
 
 /// The space between a node and what it is wired to, and the least around any node.
-const GAP: f64 = 50.0;
+pub(super) const GAP: f64 = 50.0;
 const MARGIN: f64 = 20.0;
 /// From a node's top to its first port, and from each port to the next.
 const FIRST_PORT: f64 = 46.0;
@@ -39,24 +40,25 @@ const WIDE: &[&str] = &[
 const EXTRA_WIDE: &[&str] = &["counterpoint", "piano_roll"];
 
 #[derive(Clone, Copy, Debug)]
-struct Rect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+pub(super) struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 impl Rect {
-    fn near(&self, o: &Rect) -> bool {
-        self.x < o.x + o.w + MARGIN
-            && o.x < self.x + self.w + MARGIN
-            && self.y < o.y + o.h + MARGIN
-            && o.y < self.y + self.h + MARGIN
+    /// Whether there is less space than `margin` between the two.
+    pub fn near(&self, o: &Rect, margin: f64) -> bool {
+        self.x < o.x + o.w + margin
+            && o.x < self.x + self.w + margin
+            && self.y < o.y + o.h + margin
+            && o.y < self.y + self.h + margin
     }
 }
 
 /// Roughly how large the editor draws a node.
-fn size(n: &Json) -> (f64, f64) {
+pub(super) fn size(n: &Json) -> (f64, f64) {
     let ports = |inputs: usize, outputs: usize| 37.0 + PORT_ROW * inputs.max(outputs) as f64;
     let kind = text(n, "type");
     if let Some(g) = n.get("graph").filter(|_| is_group(n)) {
@@ -86,6 +88,8 @@ fn size(n: &Json) -> (f64, f64) {
     let view = match preview {
         false => 0.0,
         true if spec.category == "Analysis" || EXTRA_WIDE.contains(&kind) => 260.0,
+        true if spec.category == "Rhythm" => 40.0,
+        true if spec.category == "Control" => 70.0,
         true => 95.0,
     };
     let height = ports(spec.inputs.len(), spec.outputs.len()) + view + 34.0 * pinned as f64;
@@ -93,13 +97,10 @@ fn size(n: &Json) -> (f64, f64) {
 }
 
 /// Where a node is, if it has been placed.
-fn rect(n: &Json) -> Option<Rect> {
-    // Only new nodes have an explicit null: one without a position is at 0, as in the editor.
-    if n.get("x") == Some(&Json::Null) {
-        return None;
-    }
+pub(super) fn rect(n: &Json) -> Option<Rect> {
+    let at = |key| n.get(key).and_then(Json::as_f64);
+    let (x, y) = (at("x")?, at("y")?);
     let (w, h) = size(n);
-    let (x, y) = (number(n, "x"), number(n, "y"));
     Some(Rect { x, y, w, h })
 }
 
@@ -113,7 +114,16 @@ pub(super) fn bounds(nodes: &[Json]) -> Option<(f64, f64, f64)> {
 }
 
 /// How far below its node's top a port is.
-fn port_offset(n: &Json, port: &str, output: bool) -> f64 {
+pub(super) fn port_offset(n: &Json, port: &str, output: bool) -> f64 {
+    // The inputs of pinned settings are below the other ports.
+    if let Some(name) = port.strip_prefix(PARAM_PORT).filter(|_| !output) {
+        if let Some(spec) = spec_for(text(n, "type")) {
+            let rows = spec.inputs.len().max(spec.outputs.len());
+            let pins = n.get("pins").map_or(&[][..], |p| items(p, "params"));
+            let pin = pins.iter().position(|p| p.as_str() == Some(name));
+            return FIRST_PORT + PORT_ROW * (rows + pin.unwrap_or(0)) as f64;
+        }
+    }
     let index = if is_group(n) {
         let g = n.get("graph").unwrap_or(&Json::Null);
         group_ports(g, output).iter().position(|p| *p == port)
@@ -123,13 +133,11 @@ fn port_offset(n: &Json, port: &str, output: bool) -> f64 {
             ports.iter().position(|p| p.name == port)
         })
     };
-    // Settings' inputs are below the others: near enough to the first.
     FIRST_PORT + PORT_ROW * index.unwrap_or(0) as f64
 }
 
 /// Gives every node that has no position one, in the song and in every group.
 pub(super) fn place_new(graph: &mut Json) {
-    // Groups first: how large they are doesn't depend on what is in them, but it is simplest.
     if let Some(Json::Arr(nodes)) = graph.get_mut("nodes") {
         for n in nodes {
             if let Some(inner) = n.get_mut("graph") {
@@ -138,16 +146,27 @@ pub(super) fn place_new(graph: &mut Json) {
             }
         }
     }
+    if items(graph, "nodes").iter().all(|n| rect(n).is_none()) {
+        let places = whole::places(graph);
+        for (n, at) in list(graph, "nodes", GRAPH_FIELDS).iter_mut().zip(places) {
+            put_at(n, at);
+        }
+        return;
+    }
     while let Some((id, x, y)) = next_place(graph) {
         let nodes = list(graph, "nodes", GRAPH_FIELDS);
         if let Some(n) = nodes.iter_mut().find(|n| text(n, "id") == id) {
-            put(n, "x", Json::Num(x.round()), NODE_FIELDS);
-            put(n, "y", Json::Num(y.round()), NODE_FIELDS);
+            put_at(n, (x, y));
         }
     }
 }
 
-/// Places the ports of a new group around its nodes.
+fn put_at(n: &mut Json, (x, y): (f64, f64)) {
+    put(n, "x", Json::Num(x.round()), NODE_FIELDS);
+    put(n, "y", Json::Num(y.round()), NODE_FIELDS);
+}
+
+/// Places a group's ports around its nodes, if they have no place.
 fn place_ports(graph: &mut Json) {
     if graph.get("io").is_some() {
         return;
@@ -234,7 +253,7 @@ fn next_place(graph: &Json) -> Option<(String, f64, f64)> {
     let (w, h) = size(n);
     let free = |y: f64| {
         let r = Rect { x, y, w, h };
-        !taken.iter().any(|t| r.near(t))
+        !taken.iter().any(|t| r.near(t, MARGIN))
     };
     let y = (0..)
         .flat_map(|i| [y + i as f64 * STEP, y - i as f64 * STEP])
