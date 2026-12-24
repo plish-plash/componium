@@ -259,3 +259,26 @@ fn a_section_value_glides_from_the_one_before() {
         .collect();
     assert_eq!(exported, notes);
 }
+
+#[test]
+fn the_seasons_example_goes_to_winter_through_the_snow() {
+    let seasons = include_str!("../../../app/ui/patches/seasons.componium");
+    let mut e = Engine::new();
+    e.load(&Project::parse(seasons).unwrap());
+    assert_eq!(e.states(), ["Spring", "Summer", "Autumn", "Winter"]);
+    e.play(0.0, 1);
+    let mut names: Vec<String> = Vec::new();
+    for ms in 0..60_000 {
+        let t = ms as f64 / 1000.0;
+        if ms == 26_000 {
+            e.request_state("Winter"); // in the second Spring section
+        }
+        e.poll(t);
+        let section = &e.sections()[e.position(t).section.unwrap()];
+        let name = format!("{} {}", section.name, section.repeat);
+        if names.last() != Some(&name) {
+            names.push(name);
+        }
+    }
+    assert_eq!(names, ["Spring 1", "Spring 2", "First snow 1", "Winter 1"]);
+}

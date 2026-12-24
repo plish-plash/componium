@@ -58,7 +58,7 @@ Then:
 
 - **File ▾ › Examples…** lists the demo patches with what each shows: *Full song*, *Modal explorer*,
   *Progression to pads*, *Full band*, *Plucked strings*, *Mallets*, *Bends*, *Tuned drums*, *Game loop*,
-  *First species*, *Chorale* (all on the built-in synths) and *Full band (MIDI)*. Press **Space** to play.
+  *Seasons*, *First species*, *Chorale* (all on the built-in synths) and *Full band (MIDI)*. Press **Space** to play.
 - **File ▾ › New song** starts from a template: drums, bass, pads and lead as groups,
   following one key and progression, with a short arrangement. **New empty patch** gives
   a blank canvas.
@@ -191,7 +191,8 @@ content again).
   each section (`A = 1, Outro = 2`, `*` for any, `A#2` for the second A; a Default for the
   rest), so wiring it into a Select's Input plays different inputs in different sections,
   and wiring it into any other setting changes that setting by section. The template's
-  lead plays only in A and B this way.
+  lead plays only in A and B this way. Its *Glide bars* moves from the previous section's
+  value instead of jumping: wired to a mixer level, it fades a part in or out.
 - Each section starts its own time from bar 1, so a progression or phrase restarts with
   every section. Random nodes that aren't locked play something new in each section.
 - **Play once / Loop song / Loop section** sets what Play does.
@@ -201,10 +202,28 @@ content again).
 - **− Fit +** (or Ctrl+wheel) zooms the timeline; the wheel and the scrollbar move along
   the song (Shift+wheel when open lanes are scrolling up and down).
 
+### States
+
+Set **Song** to **States**, beside *Arrangement*, for music that stays in a section until
+something asks for another, as a game would ([Playing a project in a
+game](#playing-a-project-in-a-game)). A button for each state appears above the timeline:
+click one to go there. Sections with the same name are one state, and each section has:
+
+- **Then**: repeat, or go on to another section. Two sections called Spring that lead to
+  each other make a longer, more varied Spring.
+- **Enter**: when it takes over once it's asked for. That's the next bar, the next 2, 4 or 8
+  bars counted from the start of the section playing, or that section's end.
+- **Via**: a section to play once on the way in. It gets no button of its own.
+
+Notes still sounding are let go when the section changes, and a new tempo is reached over
+the first bar. The timeline marks sections that repeat (↻), lead on (→) or lead into a state
+(⇢). Exports play every section once, in order.
+
 ### Performing
 
 **Perform** (top right) hides the timeline and shows a button per section. Click one (or
-press 1–9) to jump to it at the next bar line; it then loops until you cue another.
+press 1–9) to jump to it at the next bar line; it then loops until you cue another. With
+states, the buttons ask for a state, as they do in Compose mode.
 Parameter edits wait for the bar line, and controls shown on groups get bigger. Perform
 mode also plays the live MIDI input nodes (see below).
 
@@ -290,7 +309,7 @@ after its group) and the tempo changes.
 | Show or hide the inspector | I |
 | Save, save as, open | Ctrl+S, Ctrl+Shift+S, Ctrl+O |
 | Zoom, pan, select a box | Mouse wheel, drag the background, Shift-drag |
-| Cue a section (Perform mode) | 1–9 |
+| Cue a section or state (Perform mode) | 1–9 |
 
 ## Playing a project in a game
 
@@ -312,6 +331,7 @@ player.update();
 // When the game wants to:
 player.set_master_volume(0.3); // smoothed
 player.set_param("weather", 0.8); // 0 to 1; false if the project has no such parameter
+player.request_state("winter");   // false if the project has no such state
 player.stop(2.0);              // fades out over two seconds
 ```
 
@@ -332,8 +352,15 @@ that into its own range:
 The *Game loop* example has two. *Energy* sets how busy the harp is and brings in the marimba
 and drums; *Weather* darkens the pad and adds reverb.
 
+**States** are for bigger changes, such as a season or a place. Arrange the project's sections
+as [states](#states), and ask for one by name. The project decides when and how the music
+gets there, so the game can ask every frame: asking for the state that is playing does
+nothing, or drops an earlier request. Before `play()`, it picks where to start.
+`player.state()` is the one being heard, and `player.states()` lists them. The *Seasons*
+example has four, with a snowfall on the way into winter.
 
-- Without sections the project plays on forever; with them, the arrangement loops.
+- Without sections the project plays on forever; with them, the arrangement loops, or stays in
+  a state until you ask for another.
 - Notes are decided 250 ms ahead (`set_lookahead`), so a slow frame isn't heard. After a
   longer stall the music has a gap, then carries on in time.
 - The music's clock is the audio rendered, so it pauses when the audio does.

@@ -41,6 +41,11 @@
     "file": "game-loop.componium"
   },
   {
+    "name": "Seasons",
+    "description": "Game music with a state for each season: it stays in one until you click another. Spring moves between two sections, snow falls on the way into Winter, and the marimba and drums fade out for it. A Weather parameter works in every season.",
+    "file": "seasons.componium"
+  },
+  {
     "name": "First species",
     "description": "Fux's cantus firmus in D Dorian in the bass; the solver writes the soprano. Try other species, or switch rule groups off.",
     "file": "first-species.componium"
