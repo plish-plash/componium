@@ -5,7 +5,8 @@
 use componium::catalog;
 use componium::json::Json;
 
-use crate::patch::{edit_file, Patch, Render, EDIT_OPERATIONS};
+use super::app;
+use crate::patch::{edit_file, Patch, Render, DEFAULT_BARS, EDIT_OPERATIONS};
 
 /// The authoring guide, as in the repository.
 const GUIDE: &str = include_str!("../../../../AUTHORING.md");
@@ -32,9 +33,9 @@ enum Effect {
 }
 
 // Arguments that several tools take.
-const PATCH: &str = r#""patch": {"type": "string", "description": "Path of the .componium file; an absolute path is safest"}"#;
+const PATCH: &str = r#""patch": {"type": "string", "description": "Path of a .componium file, best an absolute one. Leave it out for the patch open in the Componium app"}"#;
 const BARS: &str = r#""bars": {"type": "integer", "minimum": 1, "maximum": 999, "description": "Length of a patch without sections, in bars (default 8)"}"#;
-const SALT: &str = r#""salt": {"type": "integer", "minimum": 0, "description": "What unlocked random nodes play; try a few (default: the patch's seed if its randomness is locked, or 7)"}"#;
+const SALT: &str = r#""salt": {"type": "integer", "minimum": 0, "description": "What unlocked random nodes play; try a few (default: the patch's seed if its randomness is locked, what the app last played, or 7)"}"#;
 const SET: &str = r#""set": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}, "description": "Values for game parameters by name, 0 to 1, instead of the saved ones"}"#;
 
 const TOOLS: &[Tool] = &[
@@ -83,30 +84,40 @@ const TOOLS: &[Tool] = &[
         title: "Get patch",
         description: "The patch as JSON: its nodes, wires and sections, one per line.",
         arguments: &[PATCH],
-        required: &["patch"],
+        required: &[],
         effect: Effect::Reads,
-        run: |args| crate::patch::text(patch(args)?),
+        run: |args| match file(args) {
+            Some(path) => crate::patch::text(path),
+            None => app::text(),
+        },
     },
     Tool {
         name: "edit_patch",
         title: "Edit patch",
         description: "Changes the patch with a list of operations, all or none, then lists the \
-            problems it has. Wrong names, values and port types are refused with the reason.",
+            problems it has. Wrong names, values and port types are refused with the reason. In the \
+            app the change is heard at once, and is one step for the user to undo; only the user \
+            can save it.",
         arguments: &[
             PATCH,
             // The operations' fields are in the description, which `list` completes.
             r#""operations": {"type": "array", "items": {"type": "object", "properties": {"op": {"type": "string"}}, "required": ["op"]}, "description": "@OPERATIONS@"}"#,
             r#""create": {"type": "boolean", "description": "Start a new file, which must not exist yet, from an empty patch (default false)"}"#,
         ],
-        required: &["patch", "operations"],
+        required: &["operations"],
         effect: Effect::Changes,
         run: |args| {
-            let path = patch(args)?;
+            let operations = args.get("operations").unwrap_or(&Json::Null);
             let create = flag(args, "create", false);
+            let Some(path) = file(args) else {
+                if create {
+                    return Err("to create a file, name it in 'patch'".into());
+                }
+                return app::edit(operations);
+            };
             if create && !path.ends_with(".componium") {
                 return Err("a new patch's file name should end in .componium".into());
             }
-            let operations = args.get("operations").unwrap_or(&Json::Null);
             edit_file(path, operations, create, DEFAULT_BARS)
         },
     },
@@ -117,7 +128,7 @@ const TOOLS: &[Tool] = &[
             of range, parts that never play, outputs nothing uses, and sound that never reaches \
             an Audio out.",
         arguments: &[PATCH, BARS, SET, SALT],
-        required: &["patch"],
+        required: &[],
         effect: Effect::Reads,
         run: |args| {
             let problems = load(args)?.check(bars(args));
@@ -141,7 +152,7 @@ const TOOLS: &[Tool] = &[
             SET,
             SALT,
         ],
-        required: &["patch"],
+        required: &[],
         effect: Effect::Reads,
         run: |args| {
             let section = args.get("section").and_then(Json::as_str);
@@ -160,7 +171,7 @@ const TOOLS: &[Tool] = &[
             SET,
             SALT,
         ],
-        required: &["patch", "output"],
+        required: &["output"],
         effect: Effect::Reads,
         run: |args| {
             let output = args.get("output").and_then(Json::as_str);
@@ -184,7 +195,7 @@ const TOOLS: &[Tool] = &[
             SET,
             SALT,
         ],
-        required: &["patch"],
+        required: &[],
         effect: Effect::Writes,
         run: |args| {
             let wav = args.get("wav").and_then(Json::as_str);
@@ -207,11 +218,9 @@ const TOOLS: &[Tool] = &[
     },
 ];
 
-const DEFAULT_BARS: u32 = 8;
-
-fn patch(args: &Json) -> Result<&str, String> {
-    let path = args.get("patch").and_then(Json::as_str);
-    path.ok_or_else(|| "missing 'patch'".into())
+/// The patch's file, or `None` for the one open in the app.
+fn file(args: &Json) -> Option<&str> {
+    args.get("patch").and_then(Json::as_str)
 }
 
 fn load(args: &Json) -> Result<Patch, String> {
@@ -220,7 +229,11 @@ fn load(args: &Json) -> Result<Patch, String> {
         .iter()
         .filter_map(|(name, value)| Some((name.clone(), value.as_f64()?)))
         .collect();
-    Patch::load(patch(args)?, &set, whole(args, "salt"))
+    let salt = whole(args, "salt");
+    match file(args) {
+        Some(path) => Patch::load(path, &set, salt),
+        None => app::patch(&set, salt),
+    }
 }
 
 fn whole(args: &Json, name: &str) -> Option<u64> {

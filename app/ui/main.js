@@ -8,6 +8,7 @@ import { enterText, Timeline } from './timeline.js';
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE_KEY = 'componium.autosave';
 const MODE_KEY = 'componium.mode';
+const AGENTS_KEY = 'componium.agents';
 
 let editor;
 let inspector;
@@ -77,15 +78,20 @@ function undoRedo(redo) {
   to.push(history.current);
   history.current = from.pop();
   history.last = 0;
-  editor.restore(JSON.parse(history.current));
+  showDoc(JSON.parse(history.current));
+  schedulePush();
+  updateUndoButtons();
+  setStatus(redo ? 'Redone' : 'Undone', true);
+}
+
+/** Shows another state of the same project, in the editor and with its settings in the engine. */
+function showDoc(doc) {
+  editor.restore(doc);
   timeline.select(editor.focus);
   dirty = true;
   updateTitle();
   autosave();
   syncSettings().catch((e) => setStatus(`Engine error: ${e.message ?? e}`));
-  schedulePush();
-  updateUndoButtons();
-  setStatus(redo ? 'Redone' : 'Undone', true);
 }
 
 function updateUndoButtons() {
@@ -750,6 +756,94 @@ async function setGameValue(name, value) {
   }
 }
 
+// ---- AI agents ------------------------------------------------------------------
+// Agents (through componium-cli mcp) read the open patch and send it back changed, naming the
+// revision they started from, so that they can't undo what the user did meanwhile.
+
+const agents = { on: false, text: null, revision: 0 };
+/** What the user is in the middle of: a button held down, and when they last typed in a field. */
+const busy = { held: false, typed: -Infinity };
+
+function watchUser() {
+  const held = (e) => { busy.held = e.buttons !== 0; };
+  for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) window.addEventListener(type, held, true);
+  for (const type of ['keydown', 'input']) {
+    window.addEventListener(type, (e) => { if (isTyping(e)) busy.typed = performance.now(); }, true);
+  }
+}
+
+/** Waits for the user to finish a drag or a word, then keeps what is typed in a field. */
+async function userPauses(deadline) {
+  while (busy.held || performance.now() - busy.typed < 1500) {
+    if (Date.now() > deadline) throw new Error('the user is in the middle of a change: try again in a moment');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  // The new document replaces the fields. Leaving one sets its value.
+  const field = document.activeElement;
+  if (field && isTyping({ target: field })) field.blur();
+}
+
+function docRevision() {
+  const text = JSON.stringify(editor.doc);
+  if (text !== agents.text) {
+    agents.text = text;
+    agents.revision += 1;
+  }
+  return agents.revision;
+}
+
+async function answerAgent(command, args, deadline) {
+  if (command === 'document') return { revision: docRevision(), name: baseName(filePath), doc: editor.doc };
+  if (command !== 'replace_document') throw new Error(`unknown request '${command}'`);
+  await userPauses(deadline);
+  // Whoever asked has been told that it failed.
+  if (Date.now() > deadline) throw new Error('too late');
+  if (args.revision !== docRevision()) return { replaced: false };
+  // A step of its own, whatever was changed just before or after.
+  history.last = 0;
+  showDoc(args.doc);
+  recordHistory();
+  history.last = 0;
+  clearTimeout(pushTimer);
+  await pushGraph();
+  setStatus(`An AI agent made ${args.label} (undo with Ctrl+Z)`, true);
+  return { replaced: true };
+}
+
+async function setAgents(on) {
+  try {
+    await api.setAgentAccess(on);
+    agents.on = on;
+  } catch (e) {
+    agents.on = false;
+    setStatus(`Couldn't let agents in: ${e.message ?? e}`);
+  }
+  $('agents-item')?.setAttribute('aria-checked', agents.on);
+}
+
+async function toggleAgents() {
+  await setAgents(!agents.on);
+  try {
+    localStorage.setItem(AGENTS_KEY, agents.on ? '1' : '0');
+  } catch {
+    /* storage unavailable: applies until the app closes */
+  }
+  if (agents.on) setStatus('AI agents on this computer can now read and edit the open patch', true);
+  else setStatus('AI agents can no longer reach the open patch', true);
+}
+
+async function startAgents() {
+  watchUser();
+  await api.onAgentRequest(answerAgent);
+  let on = false;
+  try {
+    on = localStorage.getItem(AGENTS_KEY) === '1';
+  } catch {
+    /* off, as at first */
+  }
+  if (on) await setAgents(true);
+}
+
 // ---- Files and export -----------------------------------------------------------
 
 async function save(saveAs) {
@@ -803,12 +897,14 @@ async function open() {
   }
 }
 
-/** Fills a dropdown menu. Entries are `[title, description, action, shortcut]`, or `null` for a separator. */
+/** Fills a dropdown menu. Entries are `[title, description, action, shortcut, toggleId]`, or `null` for a separator. */
 function menuItems(menu, items) {
   return items.map((item) => {
     if (item === null) return el('hr');
-    const [title, description, action, shortcut] = item;
-    const b = el('button', { class: 'menu-item' },
+    const [title, description, action, shortcut, id] = item;
+    // Items with an id can be on or off.
+    const toggle = id ? { id, role: 'menuitemcheckbox', 'aria-checked': 'false' } : {};
+    const b = el('button', { class: 'menu-item', ...toggle },
       el('span', { class: 'mi-title' }, title),
       shortcut ? el('kbd', {}, shortcut) : null,
       description ? el('small', {}, description) : null);
@@ -911,6 +1007,10 @@ async function init() {
     null,
     ['Export WAV audio…', 'The built-in instruments, rendered faster than real time', () => exportFile('wav')],
     ['Export MIDI file…', 'One track per part, with tempo changes', () => exportFile('midi')],
+    ...(api.inApp ? [
+      null,
+      ['Let AI agents edit this patch', 'Agents on this computer, through componium-cli mcp. Each change is one undo step', toggleAgents, null, 'agents-item'],
+    ] : []),
   ]);
   dropdown('btn-midi', 'midi-menu');
   document.addEventListener('click', () => {
@@ -1009,6 +1109,7 @@ async function init() {
   }
   await setMode(savedMode === 'perform' ? 'perform' : 'compose');
   setInterval(pollStatus, 60);
+  await startAgents();
   $('canvas').focus();
 }
 

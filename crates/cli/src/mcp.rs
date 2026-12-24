@@ -5,6 +5,7 @@
 //! 2026-07-28 every request names its version in `_meta` and there is no handshake; before
 //! that a client starts with `initialize`. The tools are the same, and keep no state.
 
+mod app;
 mod tools;
 
 use std::io::{BufRead, Write};
@@ -35,7 +36,8 @@ const TTL_MS: f64 = 3_600_000.0;
 
 const INSTRUCTIONS: &str = "\
 Componium is a node-graph music app: a patch (a .componium file) joins nodes for scales, chords \
-and rhythms to instruments. These tools write and check patches. Read authoring_guide before \
+and rhythms to instruments. These tools write and check patches: the one open in the app, which the user \
+sees and hears change, or with 'patch', a file. Read authoring_guide before \
 writing one; list_nodes and describe_nodes have every node's exact ports and settings. Work in \
 small steps: edit_patch, then check_patch, describe_patch (what each part plays) and render \
 (levels). The numbers can't show that music sounds good, so ask the user to listen.";

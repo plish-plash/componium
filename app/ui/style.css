@@ -122,6 +122,7 @@ input:focus, select:focus { outline: 1px solid var(--accent); border-color: var(
 }
 .menu-item:hover { background: #2e3646; }
 .menu-item .mi-title { flex: 1; }
+.menu-item[aria-checked="true"] .mi-title::after { content: ' ✓'; color: var(--accent); }
 .menu-item kbd { font: 11px var(--mono); color: var(--text-3); }
 .menu-item small { flex-basis: 100%; color: var(--text-3); }
 .menu-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; }

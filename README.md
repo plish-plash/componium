@@ -408,13 +408,17 @@ listening. `--spectrum` adds the octave bands of every bar, for sweeps and build
 `--solo node`, of one part.
 
 `componium-cli mcp` gives AI agents the same commands as tools, over MCP (Model Context Protocol):
-the authoring guide, the node catalog, and creating, editing, checking and rendering patch files.
-To add it to Claude Code:
+the authoring guide, the node catalog, and creating, editing, checking and rendering patches, in
+files or open in the app. To add it to Claude Code:
 
 ```
 cargo build --release -p componium-cli
 claude mcp add componium -- "$PWD/target/release/componium-cli" mcp
 ```
+
+For an agent to work on the patch you have open, turn on *File → Let AI agents edit this patch*
+(off at first, then remembered). You see and hear each change at once, and undo it as one step.
+Saving stays with you. Only programs running as you, on this computer, can connect.
 
 The dev server runs the real engine behind the UI but sends no MIDI, which makes it
 handy for working on the editor.

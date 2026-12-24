@@ -356,6 +356,7 @@ dependencies = [
  "componium",
  "componium-synth",
  "cpal",
+ "getrandom 0.4.4",
  "midir",
  "rfd",
  "tauri",

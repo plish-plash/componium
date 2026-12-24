@@ -21,6 +21,7 @@ pub mod game;
 mod graph;
 pub mod inspect;
 pub mod json;
+pub mod link;
 pub mod live;
 mod nodes;
 pub mod offline;

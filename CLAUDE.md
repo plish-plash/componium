@@ -58,6 +58,8 @@ Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms,
 
 **States:** with `arrangement.mode` `"states"`, `Engine::next_section` decides at each bar line whether to leave the section (`then`, `enter`, `via` in `SectionDoc`). Each move is a new `Transport` on a new lap, so randomness is fresh; notes crossing a bar line have their ends queued a bar ahead (`crossing`) so a move can end them. `LoopMode::Off` (exports) plays sections once in order.
 
+**Agents** (`componium-cli mcp`): tools in crates/cli/src/mcp/tools.rs work on a file, or on the patch open in the app through `link.rs` (engine: port and token), `app/src/agent.rs` (passes requests to the webview) and `answerAgent` in `main.js` (revisions, undo). Inspection and edits run in the server's process, never on the app's engine.
+
 **UI** (`app/ui`, ES modules): `api.js` calls the engine through Tauri `invoke`, or HTTP `POST /api/<command>` on the dev server; commands are handled in `crates/engine/src/api.rs`. `editor.js` is the canvas and document model, `inspector.js` the side panel, `views.js` the preview renderers, `timeline.js` the arrangement, `main.js` the wiring and toolbar, `patches.js` loads the built-in patches. The examples and the song template are ordinary project files in `app/ui/patches/` (`index.json` gives the examples' menu order, names and descriptions); the `bundled_patches` test compiles each one. The UI is spec-driven: `specs_json()` sends every node's ports and params (with kinds such as `pitchset`, and `when` show-if conditions from the `CONDITIONS` table in spec.rs, and `pinned` settings from `PINNED`), so most node work needs no UI changes.
 
 ## Adding or changing a node

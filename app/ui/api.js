@@ -33,6 +33,29 @@ export async function setMidiIn(port) {
   return null;
 }
 
+/**
+ * Lets AI agents on this computer (componium-cli mcp) reach the open patch, or stops them.
+ */
+export async function setAgentAccess(on) {
+  if (tauri) return tauri.invoke('set_agent_access', { on });
+  if (on) throw new Error('agents need the desktop app');
+  return null;
+}
+
+/** Answers agents' requests with `answer(command, args, deadline)`, from now on. */
+export async function onAgentRequest(answer) {
+  if (!tauri) return;
+  await window.__TAURI__.event.listen('agent', async ({ payload }) => {
+    const { id, command, args, deadline } = JSON.parse(payload);
+    try {
+      const reply = await answer(command, args, deadline);
+      await tauri.invoke('agent_reply', { id, reply: JSON.stringify(reply ?? null) });
+    } catch (e) {
+      await tauri.invoke('agent_reply', { id, error: String(e.message ?? e) });
+    }
+  });
+}
+
 /** MIDI input ports, for following an external clock or playing in (none outside the app). */
 export async function midiInPorts() {
   if (tauri) return tauri.invoke('midi_in_ports');

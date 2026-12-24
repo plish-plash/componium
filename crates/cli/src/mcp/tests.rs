@@ -184,7 +184,12 @@ fn arguments_are_checked() {
         let error = call(name, arguments).unwrap_err();
         assert!(error.contains(expected), "{error}");
     };
-    wrong("get_patch", "{}", "missing 'patch'");
+    wrong("edit_patch", "{}", "missing 'operations'");
+    wrong(
+        "edit_patch",
+        r#"{"operations": [], "create": true}"#,
+        "name it in 'patch'",
+    );
     wrong(
         "get_patch",
         r#"{"patch": 3}"#,

@@ -27,6 +27,9 @@ pub const EDIT_OPERATIONS: &str =
 /// What unlocked random nodes play from, unless the command or the project says.
 const SALT: u64 = 7;
 
+/// The length of a patch without sections, in bars, unless the command says.
+pub const DEFAULT_BARS: u32 = 8;
+
 /// A loaded patch: the engine set up to play it, and its compile report.
 pub struct Patch {
     engine: Engine,
@@ -46,26 +49,41 @@ pub struct Render {
 }
 
 impl Patch {
-    /// Loads a file, with game parameters set to the values in `set`. Unlocked random nodes
-    /// play from `salt`, or else the seed of a project with its randomness locked, or
-    /// [`SALT`].
+    /// Loads a file: see [`Patch::new`].
     pub fn load(path: &str, set: &[(String, f64)], salt: Option<u64>) -> Result<Patch, String> {
         let project = Project::parse(&read(path)?).map_err(|e| format!("{path}: {e}"))?;
+        Patch::new(&project, set, salt)
+    }
+
+    /// Sets a project up, with game parameters set to the values in `set`. Unlocked random
+    /// nodes play from `salt`, or else the seed of a project with its randomness locked, or
+    /// [`SALT`].
+    pub fn new(
+        project: &Project,
+        set: &[(String, f64)],
+        salt: Option<u64>,
+    ) -> Result<Patch, String> {
         let mut engine = Engine::new();
         engine.synchronous = true;
-        let mut report = engine.load(&project);
+        let report = engine.load(project);
+        engine.set_salt(salt.or(project.seed).unwrap_or(SALT));
+        let mut patch = Patch { engine, report };
+        patch.set_params(set)?;
+        Ok(patch)
+    }
+
+    pub fn set_params(&mut self, set: &[(String, f64)]) -> Result<(), String> {
         for (name, value) in set {
-            if !engine.set_param(name, *value) {
-                let names: Vec<&str> = engine.params().map(|p| p.0).collect();
+            if !self.engine.set_param(name, *value) {
+                let names: Vec<&str> = self.engine.params().map(|p| p.0).collect();
                 return Err(match names.as_slice() {
                     [] => format!("no game parameter '{name}': the patch has none"),
                     _ => format!("no game parameter '{name}', only {}", names.join(", ")),
                 });
             }
-            report = engine.report();
+            self.report = self.engine.report();
         }
-        engine.set_salt(salt.or(project.seed).unwrap_or(SALT));
-        Ok(Patch { engine, report })
+        Ok(())
     }
 
     /// The compile issues, one per line: all of them, or one node's.
@@ -177,17 +195,17 @@ pub fn edit_file(path: &str, ops: &Json, create: bool, bars: u32) -> Result<Stri
     std::fs::write(path, project::to_text(&edited))
         .map_err(|e| format!("can't write {path}: {e}"))?;
     let done = if create { "created" } else { "edited" };
-    let mut out = format!("{done} {path}\n");
-
     // The edit is done, whatever is still wrong with the patch.
     let problems = Patch::load(path, &[], None)?.check(bars);
+    Ok(format!("{done} {path}\n{}", problems_text(&problems)))
+}
+
+/// The problems left after an edit, one per line.
+pub fn problems_text(problems: &[String]) -> String {
     if problems.is_empty() {
-        out.push_str("no problems\n");
+        return "no problems\n".into();
     }
-    for problem in &problems {
-        let _ = writeln!(out, "problem: {problem}");
-    }
-    Ok(out)
+    problems.iter().map(|p| format!("problem: {p}\n")).collect()
 }
 
 /// Options shared by the patch commands.
@@ -214,7 +232,7 @@ fn parse_options(args: &[String], second: Option<&str>) -> Result<Options, Strin
     let mut o = Options {
         path: String::new(),
         second: None,
-        bars: 8,
+        bars: DEFAULT_BARS,
         bar: 1,
         salt: None,
         roll: 4,

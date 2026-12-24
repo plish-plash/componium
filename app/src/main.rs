@@ -4,6 +4,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent;
 mod audio;
 mod midi;
 
@@ -425,6 +426,7 @@ fn main() {
 
     tauri::Builder::default()
         .manage(shared)
+        .manage(agent::Agents::default())
         .invoke_handler(tauri::generate_handler![
             engine,
             midi_ports,
@@ -437,10 +439,13 @@ fn main() {
             export_midi,
             library_list,
             library_save,
-            library_delete
+            library_delete,
+            agent::set_agent_access,
+            agent::agent_reply
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { .. } = event {
+                window.state::<agent::Agents>().close();
                 // Release any sounding notes before the app goes away.
                 let shared = window.state::<Arc<Shared>>();
                 let offs = {

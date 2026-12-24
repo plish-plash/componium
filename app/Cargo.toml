@@ -19,6 +19,7 @@ tauri = { version = "2", features = ["custom-protocol"] }
 midir = "0.11"
 rfd = "0.18"
 cpal = "0.18"
+getrandom = "0.4"
 componium = { path = "../crates/engine" }
 componium-synth = { path = "../crates/synth" }
 
