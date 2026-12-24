@@ -27,6 +27,8 @@ PATCHES (.componium files, as the app saves them)
                                a control) over the 4 bars around --bar
   render <patch> <out.wav>     render and measure: the mix, each part alone, every bar's
                                level (or <out.mid> for a MIDI file)
+  edit <patch> <ops.json>      change the file with a list of operations ('-' reads them
+                               from standard input), all or none, then list its problems
 
 PATCH OPTIONS
   --bars <n>        length without an arrangement (default 8)
@@ -39,6 +41,22 @@ PATCH OPTIONS
   --solo <node>     render: only this instrument (a node id; inside a group, its id there)
   --no-parts        render: measure the mix only
   --profile         render: time each sound node
+
+EDIT OPERATIONS
+  A list such as [{\"op\": \"wire\", \"from\": \"mel.notes\", \"to\": \"synth.notes\"}, ...]. Each has an
+  op and its fields; those with ? can be left out. A null clears a value.
+  add_node        type, id?, params?, x?, y?    placed beside its wires without x and y
+  remove_node     node
+  wire            from, to                      replaces the wire already into that input
+  unwire          to
+  set             node, params, section?        for one section, or the whole song
+  group           nodes, id?, title?
+  ungroup         node
+  remove_port     port                          a group's input or output
+  add_section     name, bars?, bpm?, copy?, after?, then?, enter?, via?
+  set_section     section, name?, bars?, bpm?, after?, then?, enter?, via?
+  remove_section  section
+  set_song        bpm?, mode?, seed?, game?     mode \"song\" or \"states\"; game {name: 0..1}
 
 NODES
   nodes                        every node kind, its ports and settings (NODES.md)
@@ -75,6 +93,7 @@ fn main() -> ExitCode {
         Some("describe") => patch::cmd_describe(&args[1..]),
         Some("probe") => patch::cmd_probe(&args[1..]),
         Some("render") => patch::cmd_render(&args[1..]),
+        Some("edit") => patch::cmd_edit(&args[1..]),
         Some("nodes") => cmd_nodes(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             print!("{HELP}");

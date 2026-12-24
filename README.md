@@ -388,10 +388,12 @@ cargo run -p componium-cli --release -- check patch.componium           # what l
 cargo run -p componium-cli --release -- describe patch.componium        # what each part plays
 cargo run -p componium-cli --release -- probe patch.componium node.port   # what is on one wire
 cargo run -p componium-cli --release -- render patch.componium out.wav  # or out.mid; with levels
+cargo run -p componium-cli --release -- edit patch.componium ops.json   # change it with a list of operations
 cargo run -p componium-cli -- nodes euclid             # a node's ports and settings; NODES.md has them all
 cargo run -p componium-cli -- prog --key "C major" --out demo.mid "ii7 V7 Imaj7 -"
 ```
 
+`edit` is for scripts and AI agents: [AUTHORING.md](AUTHORING.md#changing-a-patch) shows how.
 `check` lists problems: issues, settings that don't exist or are out of range, parts that never play, outputs nothing uses, and
 instruments whose sound never reaches an Audio out. `describe` prints the sections,
 the harmony every four bars and each part's notes (count per bar, ranges, a text piano

@@ -71,7 +71,7 @@ fn note_parts(engine: &Engine, bars: u32) -> Vec<SinkOutput> {
 
 /// What is wrong with a value given to setting `name` of a node of kind `spec`, if
 /// anything. The engine plays on with the default, or the nearest value in range.
-fn setting_problem(spec: &NodeSpec, name: &str, value: &ParamValue) -> Option<String> {
+pub(crate) fn setting_problem(spec: &NodeSpec, name: &str, value: &ParamValue) -> Option<String> {
     let Some(p) = spec.params.iter().find(|p| p.name == name) else {
         return Some(format!("{} has no setting '{name}'", spec.kind));
     };

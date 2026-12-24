@@ -70,6 +70,33 @@ Lay nodes out from left to right, 50 px apart, with a row for each part. Most no
 wide, or 236 with a preview or a pinned setting. Joined ports line up when a rhythm that feeds a
 node's second input sits 22 px lower than it.
 
+## Changing a patch
+
+`componium-cli edit patch.componium ops.json` changes a file with a list of operations (`-` reads
+them from standard input), then prints the problems left in it. All of them are done or none, and
+a wrong name, value or port type is refused with the reason. This takes the pan off the melody
+above, humanizes it, and adds a quieter ending:
+
+```json
+[
+  {"op": "add_node", "id": "mel_h", "type": "humanize", "params": {"timing": 12}},
+  {"op": "wire", "from": "mel_n.notes", "to": "mel_h.notes"},
+  {"op": "wire", "from": "mel_h.notes", "to": "mel.notes"},
+  {"op": "set", "node": "mix", "params": {"pan_a": null}},
+  {"op": "add_section", "name": "A", "bars": 16},
+  {"op": "add_section", "name": "End", "bars": 4},
+  {"op": "set", "node": "mel", "section": "End", "params": {"level": -14}}
+]
+```
+
+- `wire` replaces the wire already into that input. Wiring into `param.<setting>` automates it.
+- Leave out `x` and `y`: a new node goes beside what it is wired to, in free space.
+- A node in a group is `drums/k`. A wire into or out of a group makes the ports it needs.
+- When a section's name comes twice, `A` is the first and `A#2` the second, as in `describe`.
+- `null` puts a setting back to its default, or with `section`, to what the song has.
+
+`componium-cli help` lists every operation and its fields.
+
 ## A part: rhythm → notes → instrument
 
 - **Rhythm.** `pattern` for something exact, `euclid` for an even spread. Thin either out with

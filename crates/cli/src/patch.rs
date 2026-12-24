@@ -1,8 +1,8 @@
-//! Commands on patch files (`.componium`): check, describe, probe and render.
+//! Commands on patch files (`.componium`): check, describe, probe, render and edit.
 
-use componium::inspect;
+use componium::json::Json;
 use componium::offline::RenderOptions;
-use componium::{smf, CompileReport, Engine, Project};
+use componium::{edit, inspect, project, smf, CompileReport, Engine, Project};
 
 use crate::CmdResult;
 
@@ -18,7 +18,7 @@ const SALT: u64 = 7;
 /// Options shared by the patch commands.
 struct Options {
     path: String,
-    /// The second argument: the output file, or the node to probe.
+    /// The second argument: the output file, the node to probe, or the operations.
     second: Option<String>,
     bars: u32,
     bar: u32,
@@ -93,10 +93,12 @@ fn parse_options(args: &[String], second: Option<&str>) -> Result<Options, Strin
     Ok(o)
 }
 
+fn read(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|e| format!("can't read {path}: {e}"))
+}
+
 fn load(o: &Options) -> Result<Patch, String> {
-    let text =
-        std::fs::read_to_string(&o.path).map_err(|e| format!("can't read {}: {e}", o.path))?;
-    let project = Project::parse(&text).map_err(|e| format!("{}: {e}", o.path))?;
+    let project = Project::parse(&read(&o.path)?).map_err(|e| format!("{}: {e}", o.path))?;
     let mut engine = Engine::new();
     engine.synchronous = true;
     let mut report = engine.load(&project);
@@ -231,5 +233,31 @@ pub fn cmd_render(args: &[String]) -> CmdResult {
         }
     }
     print!("\n{report}");
+    Ok(())
+}
+
+pub fn cmd_edit(args: &[String]) -> CmdResult {
+    let o = parse_options(args, Some("file of operations ('-' for standard input)"))?;
+    let doc = Json::parse(&read(&o.path)?).map_err(|e| format!("{}: {e}", o.path))?;
+    let from = o.second.as_deref().unwrap_or_default();
+    let ops = match from {
+        "-" => std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?,
+        path => read(path)?,
+    };
+    let ops = Json::parse(&ops).map_err(|e| format!("the operations: {e}"))?;
+    let edited = edit::apply(&doc, &ops).map_err(|e| format!("nothing changed: {e}"))?;
+    std::fs::write(&o.path, project::to_text(&edited))
+        .map_err(|e| format!("can't write {}: {e}", o.path))?;
+    println!("edited {}", o.path);
+
+    // The edit is done, whatever is still wrong with the patch.
+    let p = load(&o)?;
+    let problems = inspect::check(&p.engine, &p.report, o.bars);
+    if problems.is_empty() {
+        println!("no problems");
+    }
+    for problem in &problems {
+        println!("problem: {problem}");
+    }
     Ok(())
 }

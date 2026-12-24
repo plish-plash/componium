@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use componium::json::Json;
-use componium::{inspect, project, Engine, Project};
+use componium::{edit, inspect, project, Engine, Project};
 
 fn patches_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/ui/patches")
@@ -69,13 +69,23 @@ fn every_bundled_patch_compiles_cleanly() {
 }
 
 #[test]
-fn the_authoring_guides_patch_has_no_problems() {
+fn the_authoring_guides_examples_have_no_problems() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../AUTHORING.md");
     let guide = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
-    let (_, rest) = guide.split_once("```json\n").expect("a json block");
-    let (patch, _) = rest.split_once("```").expect("the end of the block");
-    let mut e = Engine::new();
-    e.synchronous = true;
-    let report = e.load(&Project::parse(patch).unwrap());
-    assert_eq!(inspect::check(&e, &report, 8), Vec::<String>::new());
+    let blocks: Vec<Json> = guide
+        .split("```json\n")
+        .skip(1)
+        .map(|rest| rest.split_once("```").expect("the end of the block").0)
+        .map(|block| Json::parse(block).unwrap())
+        .collect();
+    let [patch, operations] = blocks.as_slice() else {
+        panic!("a patch and a list of edits, not {} blocks", blocks.len());
+    };
+    let edited = edit::apply(patch, operations).unwrap();
+    for doc in [patch, &edited] {
+        let mut e = Engine::new();
+        e.synchronous = true;
+        let report = e.load(&Project::from_json(doc).unwrap());
+        assert_eq!(inspect::check(&e, &report, 8), Vec::<String>::new());
+    }
 }
