@@ -1,6 +1,7 @@
 //! `componium-cli`: the theory core from the command line, and headless checks of patch
 //! files (problems, what each part plays, and how the render measures).
 
+mod mcp;
 mod midi;
 mod patch;
 
@@ -46,23 +47,18 @@ PATCH OPTIONS
 EDIT OPERATIONS
   A list such as [{\"op\": \"wire\", \"from\": \"mel.notes\", \"to\": \"synth.notes\"}, ...]. Each has an
   op and its fields; those with ? can be left out. A null clears a value.
-  add_node        type, id?, params?, x?, y?    placed beside its wires without x and y
-  remove_node     node
-  wire            from, to                      replaces the wire already into that input
-  unwire          to
-  set             node, params, section?        for one section, or the whole song
-  group           nodes, id?, title?
-  ungroup         node
-  remove_port     port                          a group's input or output
-  add_section     name, bars?, bpm?, copy?, after?, then?, enter?, via?
-  set_section     section, name?, bars?, bpm?, after?, then?, enter?, via?
-  remove_section  section
-  set_song        bpm?, mode?, seed?, game?     mode \"song\" or \"states\"; game {name: 0..1}
+";
 
+/// The help after the edit operations.
+const HELP_REST: &str = "
 NODES
   nodes                        every node kind, its ports and settings (NODES.md)
   nodes <kind>...              only these, e.g. nodes euclid string_synth
   nodes --json                 every node kind as JSON (NODES.json)
+
+AI AGENTS
+  mcp                          an MCP server on standard input and output, with the patch
+                               commands as tools: claude mcp add componium -- componium-cli mcp
 
 THEORY
   scale <name>                 e.g. scale \"Bb dorian\"
@@ -96,8 +92,9 @@ fn main() -> ExitCode {
         Some("render") => patch::cmd_render(&args[1..]),
         Some("edit") => patch::cmd_edit(&args[1..]),
         Some("nodes") => cmd_nodes(&args[1..]),
+        Some("mcp") => mcp::cmd_mcp(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
-            print!("{HELP}");
+            print!("{HELP}{}{HELP_REST}", patch::EDIT_OPERATIONS);
             Ok(())
         }
         Some(other) => Err(format!(
@@ -121,18 +118,24 @@ fn arg<'a>(args: &'a [String], i: usize, what: &str) -> Result<&'a str, String> 
         .ok_or_else(|| format!("missing {what}"))
 }
 
+/// The catalog's entries for these node kinds.
+fn describe_nodes(kinds: &[&str]) -> Result<String, String> {
+    let mut entries = Vec::new();
+    for kind in kinds {
+        let spec =
+            spec_for(kind).ok_or_else(|| format!("no node kind '{kind}' (`nodes` lists them)"))?;
+        entries.push(catalog::node_markdown(spec));
+    }
+    Ok(entries.join("\n"))
+}
+
 fn cmd_nodes(args: &[String]) -> CmdResult {
     match args {
         [] => print!("{}", catalog::markdown()),
         [flag] if flag == "--json" => print!("{}", catalog::json()),
         kinds => {
-            let mut entries = Vec::new();
-            for kind in kinds {
-                let spec = spec_for(kind)
-                    .ok_or_else(|| format!("no node kind '{kind}' (`nodes` lists them)"))?;
-                entries.push(catalog::node_markdown(spec));
-            }
-            print!("{}", entries.join("\n"));
+            let kinds: Vec<&str> = kinds.iter().map(String::as_str).collect();
+            print!("{}", describe_nodes(&kinds)?);
         }
     }
     Ok(())

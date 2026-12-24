@@ -407,6 +407,15 @@ editor, for the 4 bars around `--bar`. `render` writes the audio and measures it
 listening. `--spectrum` adds the octave bands of every bar, for sweeps and buildups; with
 `--solo node`, of one part.
 
+`componium-cli mcp` gives AI agents the same commands as tools, over MCP (Model Context Protocol):
+the authoring guide, the node catalog, and creating, editing, checking and rendering patch files.
+To add it to Claude Code:
+
+```
+cargo build --release -p componium-cli
+claude mcp add componium -- "$PWD/target/release/componium-cli" mcp
+```
+
 The dev server runs the real engine behind the UI but sends no MIDI, which makes it
 handy for working on the editor.
 
@@ -422,7 +431,7 @@ variation and levels.
 | `crates/theory` (`componium-theory`) | Theory core: tunings, pitches, scales, chords, Roman numerals, rhythms, progressions, voicing and voice leading; and the counterpoint solver (species rhythms, the rule set, beam search with local improvement, and explanations: which rules each note bends, and the next-best note). No dependencies; all but the solver builds without `std`. |
 | `crates/synth` (`componium-synth`) | Built-in sound: poly and mono subtractive synths, a plucked-string synth, a mallet synth, a wind synth, a tuned drum, a synthesized GM drum kit, filter, drive, chorus, delay, reverb, EQ, compressor, limiter, a mixer with a send bus, and the rack that wires them together. No dependencies. |
 | `crates/engine` (`componium`) | Node catalog, graph evaluation, the arrangement and transport, lookahead scheduler, MIDI dispatch, offline rendering and MIDI file export, playing projects inside other programs (`Player` and `Renderer`), plus the JSON command API the UI talks to. Depends on the two crates above, and re-exports them. |
-| `crates/cli` (`componium-cli`) | Command line: theory lookups that write MIDI files, and headless checks of patch files (check, describe, probe, render with measurements). |
+| `crates/cli` (`componium-cli`) | Command line: theory lookups that write MIDI files, and headless checks of patch files (check, describe, probe, render with measurements), edits, and an MCP server for AI agents. |
 | `app` (`componium-app`) | Tauri 2 desktop app: hosts the editor UI (`app/ui`, plain HTML/JS, no build step), runs the engine on a scheduler thread, plays audio with `cpal` and sends MIDI with `midir`. Its own Cargo workspace. |
 
 ## Design decisions in the code

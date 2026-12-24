@@ -18,6 +18,9 @@ Every node kind, with its ports and settings. This file is generated from the no
 don't edit it: run `cargo run -p componium-cli -- nodes > NODES.md` (and `nodes --json >
 NODES.json`, the same as data) after changing one. `componium-cli nodes <kind>` prints one node.
 
+";
+
+const FORMAT: &str = "\
 In a patch, a node is `{\"id\": \"mel\", \"type\": \"<kind>\", \"x\": 0, \"y\": 0, \"params\": {...}}`, where
 `type` is the name in code beside each heading and settings left out have their defaults. A
 wire is `{\"from\": {\"node\": \"mel\", \"port\": \"notes\"}, \"to\": {\"node\": \"harp\", \"port\": \"notes\"}}`.
@@ -129,9 +132,27 @@ pub fn node_markdown(spec: &NodeSpec) -> String {
     out
 }
 
-/// The whole catalog, by category in the add menu's order.
-pub fn markdown() -> String {
-    let mut out = INTRO.to_string();
+/// The categories, in the add menu's order.
+fn categories() -> Vec<&'static str> {
+    let mut categories: Vec<&str> = Vec::new();
+    for s in specs() {
+        if !categories.contains(&s.category) {
+            categories.push(s.category);
+        }
+    }
+    categories
+}
+
+fn within(category: &str) -> impl Iterator<Item = &'static NodeSpec> + '_ {
+    specs()
+        .iter()
+        .copied()
+        .filter(move |s| s.category == category)
+}
+
+/// How nodes and wires are written in a patch, and every node kind in a line each.
+pub fn overview() -> String {
+    let mut out = FORMAT.to_string();
     for (from, to) in PortType::compatibility() {
         if from != to {
             let _ = write!(
@@ -153,22 +174,21 @@ pub fn markdown() -> String {
          (except on `select_*` nodes, and nodes that feed the `context` node).\n",
         types.join(", ")
     );
-    let mut categories: Vec<&str> = Vec::new();
-    for s in specs() {
-        if !categories.contains(&s.category) {
-            categories.push(s.category);
-        }
-    }
-    let within = |c: &'static str| specs().iter().filter(move |s| s.category == c);
     out.push('\n');
-    for c in &categories {
+    for c in categories() {
         let _ = writeln!(out, "**{c}**\n");
         for s in within(c) {
             let _ = writeln!(out, "- `{}`: {}", s.kind, prose(s.summary));
         }
         out.push('\n');
     }
-    for c in &categories {
+    out
+}
+
+/// The whole catalog, by category in the add menu's order.
+pub fn markdown() -> String {
+    let mut out = format!("{INTRO}{}", overview());
+    for c in categories() {
         let _ = write!(out, "## {c}");
         for s in within(c) {
             let _ = write!(out, "\n\n{}", node_markdown(s).trim_end());

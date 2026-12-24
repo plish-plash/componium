@@ -23,6 +23,7 @@ cargo run --release -p componium-cli -- render patch.componium out.wav  # (or ou
                                                                         # --spectrum (bands per bar), --solo node,
                                                                         # --set param=0..1, --profile, --bars, --salt
 cargo run --release -p componium-cli -- edit patch.componium ops.json   # change a patch with a list of operations (crates/engine/src/edit.rs)
+cargo run --release -p componium-cli -- mcp                             # MCP server for AI agents: the patch commands as tools (crates/cli/src/mcp/tools.rs)
 cargo run -q -p componium-cli -- nodes euclid string_synth              # these nodes' ports and settings (all of them: NODES.md)
 cargo run --release -p componium-synth --example bench                  # rack worst case, and a check that decaying tails don't hit denormals
 cargo fmt --all; cd app; cargo fmt --all                                # default rustfmt settings, both workspaces; run before committing
