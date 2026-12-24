@@ -16,7 +16,7 @@
 // params: [name] }` choose what also shows on the node; see `previewPinned`. A pinned
 // automatable parameter gets an input port named `param.<name>` that a Control can drive.
 
-import { el, setText, svg } from './dom.js';
+import { el, setText, sliderValue, svg } from './dom.js';
 import { renderCurve, renderKeys, renderPlain, renderRoll, renderStaff, renderSteps, renderTheory, showPlayhead } from './views.js';
 
 export { el, svg };
@@ -1135,14 +1135,14 @@ export class Editor {
       case 'number': {
         const steps = (p.max - p.min) / p.step;
         if (steps <= 400) {
-          const out = el('output', {}, fmt(value));
           const range = el('input', { type: 'range', min: p.min, max: p.max, step: p.step, value });
+          const box = sliderValue({ ...p, value, format: fmt, set: (v) => { range.value = v; set(v); } });
           range.addEventListener('input', () => {
-            out.textContent = fmt(Number(range.value));
+            box.show(Number(range.value));
             set(Number(range.value));
           });
-          control = el('div', { class: 'slider' }, range, out);
-          update = (v) => { range.value = v; out.textContent = fmt(v); };
+          control = el('div', { class: 'slider' }, range, box);
+          update = (v) => { range.value = v; box.show(v); };
         } else {
           const box = el('input', { type: 'number', min: p.min, max: p.max, step: p.step, value });
           box.addEventListener('change', () => set(Number(box.value)));
@@ -1155,15 +1155,15 @@ export class Editor {
         // Slider position 0..1000 maps exponentially onto min..max.
         const toPos = (v) => Math.round((1000 * Math.log(v / p.min)) / Math.log(p.max / p.min));
         const fromPos = (x) => round3(p.min * Math.pow(p.max / p.min, x / 1000));
-        const out = el('output', {}, fmtLog(value));
         const range = el('input', { type: 'range', min: 0, max: 1000, step: 1, value: toPos(value) });
+        const box = sliderValue({ min: p.min, max: p.max, value, format: fmtLog, set: (v) => { range.value = toPos(v); set(v); } });
         range.addEventListener('input', () => {
           const v = fromPos(Number(range.value));
-          out.textContent = fmtLog(v);
+          box.show(v);
           set(v);
         });
-        control = el('div', { class: 'slider' }, range, out);
-        update = (v) => { range.value = toPos(v); out.textContent = fmtLog(v); };
+        control = el('div', { class: 'slider' }, range, box);
+        update = (v) => { range.value = toPos(v); box.show(v); };
         break;
       }
       case 'text': {

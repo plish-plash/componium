@@ -83,7 +83,8 @@ The examples play through the built-in instruments on your default audio output.
   with the main mix, and end the chain with a **Limiter** so nothing clips.
 - Nodes are compact: a title, ports, and a red ! when something is wrong. Select one to see
   everything about it in the **inspector** on the right (I shows or hides it): its help,
-  problems, a live preview of its output and all its settings.
+  problems, a live preview of its output and all its settings. To give a slider an exact
+  value, click the number beside it and type (`1.2k` works for 1200).
 - Previews draw scales and chords on a keyboard (a progression also gets a strip of its
   chords; hover one to see it), rhythms as a step grid, notes as a small piano roll and
   controls as a curve. They show what is playing: the 4 bars around the playhead, in the

@@ -263,8 +263,14 @@ body.perform .head-buttons.rand .mini { font-size: 15px; padding: 2px 8px; }
 .param { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 6px; }
 .param > span { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .param input[type=text], .param select, .param input[type=number] { width: 100%; }
-.param .slider { display: grid; grid-template-columns: 1fr 38px; gap: 6px; align-items: center; }
-.param .slider output { font-family: var(--mono); font-size: 12px; text-align: right; color: var(--text); }
+.param .slider { display: grid; grid-template-columns: 1fr 42px; gap: 4px; align-items: center; }
+/* A slider's value: plain text until it's pointed at or typed in */
+input[type=text].slider-value {
+  width: 42px; padding: 0 1px; border: 1px solid transparent; border-radius: 4px; background: none;
+  font: 12px var(--mono); text-align: right; color: var(--text); cursor: text;
+}
+input[type=text].slider-value:hover { border-color: var(--line); background: #11141a; }
+input[type=text].slider-value:focus { border-color: var(--accent); background: #11141a; }
 .param input[type=range] { width: 100%; accent-color: var(--cat); }
 .param input[type=checkbox] { justify-self: start; accent-color: var(--cat); width: 16px; height: 16px; }
 .pc-set { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; }
@@ -660,10 +666,9 @@ body.perform #timeline { display: none; }
 #game-bar[hidden], #cue-bar[hidden] { display: none; }
 .game-param { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
 .game-param span { color: var(--text-2); }
-.game-param input { width: 140px; accent-color: var(--t-control); }
-.game-param output { font-family: var(--mono); min-width: 32px; text-align: right; }
+.game-param input[type=range] { width: 140px; accent-color: var(--t-control); }
 body.perform .game-param { font-size: 14px; }
-body.perform .game-param input { width: 200px; height: 22px; }
+body.perform .game-param input[type=range] { width: 200px; height: 22px; }
 #cue-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex-wrap: wrap; }
 body.perform #game-row { flex-direction: column; }
 .cue-label { color: var(--text-3); font-size: 12px; margin-right: 4px; }

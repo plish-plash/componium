@@ -1,5 +1,5 @@
 import * as api from './api.js';
-import { setText } from './dom.js';
+import { setText, sliderValue } from './dom.js';
 import { Editor, isTyping, el } from './editor.js';
 import { Inspector } from './inspector.js';
 import { loadExamples, songTemplate } from './patches.js';
@@ -691,14 +691,16 @@ function showGameBar(params) {
       ...names.map((name) => el('label', { class: 'game-param' },
         el('span', {}, name),
         el('input', { type: 'range', min: 0, max: 1, step: 0.01, oninput: (e) => setGameValue(name, Number(e.target.value)) }),
-        el('output'))),
+        sliderValue({
+          min: 0, max: 1, step: 0.01, value: gameValue(name), format: (v) => v.toFixed(2), set: (v) => setGameValue(name, v),
+        }))),
     );
   }
   bar.querySelectorAll('.game-param').forEach((label, i) => {
     const value = gameValue(names[i]);
-    const input = label.querySelector('input');
+    const input = label.querySelector('input[type=range]');
     if (Number(input.value) !== value) input.value = value;
-    setText(label.querySelector('output'), value.toFixed(2));
+    label.querySelector('.slider-value').show(value);
   });
 }
 
