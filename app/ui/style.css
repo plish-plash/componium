@@ -437,6 +437,14 @@ button.mini { padding: 1px 7px; font-size: 11px; border-radius: 5px; background:
 }
 .param:hover .pin, .param .pin.on { visibility: visible; }
 .param .pin.on { color: #8fb0ff; }
+/* A node with settings changed for the section in focus */
+.node.has-overrides { border-color: var(--override); box-shadow: 0 0 0 3px var(--override), 0 6px 18px rgba(0,0,0,0.35); }
+.node.has-overrides.selected { border-color: #8aa6ff; box-shadow: 0 0 0 1px #8aa6ff, 0 0 0 4px var(--override), 0 6px 18px rgba(0,0,0,0.35); }
+.node .over-count {
+  display: none; position: absolute; top: -12px; left: -12px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px;
+  background: var(--override); color: #1f1405; font-weight: 700; font-size: 13px; line-height: 22px; text-align: center; cursor: help;
+}
+.node.has-overrides .over-count { display: block; }
 .param.overridden .pname { color: var(--override); }
 .param .over-dot {
   display: inline-block; width: 8px; height: 8px; border-radius: 50%; padding: 0; margin-right: 5px;

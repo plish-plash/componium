@@ -184,8 +184,10 @@ content again).
   there. Drag sections to reorder them; **+ Section**, **Duplicate** and **Delete** do
   what they say. Click the ruler to start from another bar.
 - **Edit *B* only**: while on (the canvas gets an orange edge), parameter changes apply to
-  the selected section only. Changed parameters show an orange dot; click it to go back
-  to the song's value. Groups show how many of their parameters a section changes.
+  the selected section only. Nodes the section changes have an orange outline and a count
+  of their changed settings (a group counts those inside it); hover over the count to list
+  them. In the inspector, changed parameters show an orange dot; click it to go back to
+  the song's value.
 - **Select** nodes (notes, rhythm, chords or scale) pass on one of their inputs, chosen by
   number (0 for none); pin Input to automate it. A **Section** control outputs a value for
   each section (`A = 1, Outro = 2`, `*` for any, `A#2` for the second A; a Default for the

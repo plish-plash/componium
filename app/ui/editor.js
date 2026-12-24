@@ -863,6 +863,8 @@ export class Editor {
       owner.params[name] = v;
       if (owner.type === 'game_param' && name === 'name') this.refreshTitle(owner);
     }
+    // The node on the canvas that this belongs to: itself, or the group around it.
+    if (flat.startsWith(this.prefix)) this.markOverrides(this.node(flat.slice(this.prefix.length).split('/')[0]));
     this.changed(true);
   }
 
@@ -902,6 +904,29 @@ export class Editor {
     return Object.entries(s.overrides)
       .filter(([k]) => k.startsWith(`${flat}/`))
       .reduce((sum, [, v]) => sum + Object.keys(v).length, 0);
+  }
+
+  /** Marks a node whose settings (or, for a group, those inside) the section in focus changes. */
+  markOverrides(n, node = n && this.nodeEl(n.id)) {
+    const badge = node?.querySelector('.over-count');
+    if (!badge) return;
+    const s = this.section();
+    const flat = this.flat(n.id);
+    const changed = Object.entries(s?.overrides[flat] ?? {});
+    const count = n.type === 'group' ? this.overridesUnder(flat) : changed.length;
+    node.classList.toggle('has-overrides', count > 0);
+    setText(badge, count ? String(count) : '');
+    if (!count) return;
+    if (n.type === 'group') {
+      badge.title = `${count} setting${count === 1 ? '' : 's'} inside changed for ${s.name}`;
+      return;
+    }
+    const params = this.specFor(n).params;
+    const lines = changed.map(([name, value]) => {
+      const p = params.find((q) => q.name === name);
+      return `${p?.label ?? name}: ${value} (song: ${n.params[name] ?? p?.default})`;
+    });
+    badge.title = [`Changed for ${s.name}:`, ...lines].join('\n');
   }
 
   // ---- Rendering ----------------------------------------------------------------
@@ -981,11 +1006,13 @@ export class Editor {
       style: `left:${n.x}px;top:${n.y}px`,
     },
     head,
+    el('span', { class: 'over-count' }),
     (spec.inputs.length || spec.outputs.length) ? el('div', { class: 'node-ports' }, ins, outs) : null,
     pinned.length ? el('div', { class: 'node-pins' }, ...pinned.map((p) => this.renderPinnedParam(n, p))) : null,
     isGroup && spec.params.length ? el('div', { class: 'node-params' }, ...spec.params.map((p) => this.renderParam(n, p))) : null,
     showView ? el('div', { class: 'node-view' }) : null,
     isGroup ? el('div', { class: 'group-info' }) : null);
+    this.markOverrides(n, node);
     return node;
   }
 
@@ -1331,6 +1358,7 @@ export class Editor {
       if (!node) continue;
       const mine = this.issuesFor(n);
       node.classList.toggle('has-issue', mine.length > 0);
+      this.markOverrides(n, node);
       const mark = node.querySelector('.issue-mark');
       if (mark) mark.title = mine.join('\n');
       const info = node.querySelector('.group-info');
