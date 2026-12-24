@@ -13,6 +13,7 @@
 pub mod api;
 mod audition;
 pub mod bend;
+pub mod catalog;
 pub mod control;
 mod engine;
 pub mod game;

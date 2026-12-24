@@ -6,6 +6,7 @@ mod patch;
 
 use std::process::ExitCode;
 
+use componium::{catalog, spec_for};
 use componium_theory::{
     voicing, Chord, Meter, Note, Pitch, Progression, Rhythm, Scale, Tuning, PPQ,
 };
@@ -33,6 +34,11 @@ PATCH OPTIONS
   --solo <node>     render: only this instrument (a node id; inside a group, its id there)
   --no-parts        render: measure the mix only
   --profile         render: time each sound node
+
+NODES
+  nodes                        every node kind, its ports and settings (NODES.md)
+  nodes <kind>...              only these, e.g. nodes euclid string_synth
+  nodes --json                 every node kind as JSON (NODES.json)
 
 THEORY
   scale <name>                 e.g. scale \"Bb dorian\"
@@ -63,6 +69,7 @@ fn main() -> ExitCode {
         Some("check") => patch::cmd_check(&args[1..]),
         Some("describe") => patch::cmd_describe(&args[1..]),
         Some("render") => patch::cmd_render(&args[1..]),
+        Some("nodes") => cmd_nodes(&args[1..]),
         Some("help" | "--help" | "-h") | None => {
             print!("{HELP}");
             Ok(())
@@ -86,6 +93,23 @@ fn arg<'a>(args: &'a [String], i: usize, what: &str) -> Result<&'a str, String> 
     args.get(i)
         .map(String::as_str)
         .ok_or_else(|| format!("missing {what}"))
+}
+
+fn cmd_nodes(args: &[String]) -> CmdResult {
+    match args {
+        [] => print!("{}", catalog::markdown()),
+        [flag] if flag == "--json" => print!("{}", catalog::json()),
+        kinds => {
+            let mut entries = Vec::new();
+            for kind in kinds {
+                let spec = spec_for(kind)
+                    .ok_or_else(|| format!("no node kind '{kind}' (`nodes` lists them)"))?;
+                entries.push(catalog::node_markdown(spec));
+            }
+            print!("{}", entries.join("\n"));
+        }
+    }
+    Ok(())
 }
 
 fn cmd_scale(args: &[String]) -> CmdResult {

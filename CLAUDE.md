@@ -19,6 +19,7 @@ cargo run --release -p componium-cli -- describe patch.componium        # sectio
 cargo run --release -p componium-cli -- render patch.componium out.wav  # (or out.mid) render and measure: the mix, each part
                                                                         # alone, RMS per bar, live CPU load; --solo node,
                                                                         # --set param=0..1, --profile, --bars, --salt
+cargo run -q -p componium-cli -- nodes euclid string_synth              # these nodes' ports and settings (all of them: NODES.md)
 cargo run --release -p componium-synth --example bench                  # rack worst case, and a check that decaying tails don't hit denormals
 cargo fmt --all; cd app; cargo fmt --all                                # default rustfmt settings, both workspaces; run before committing
 cargo clippy --workspace --all-targets                                  # keep at zero warnings (and `cargo clippy --all-targets` in app/)
@@ -57,7 +58,8 @@ Crates (dependency order): `componium-theory` (pitches, scales, chords, rhythms,
 1. Define a `NodeSpec` and a `build_*` fn in the matching `crates/engine/src/nodes/<category>.rs` (closure nodes via `theory::node`, or a struct implementing `NodeImpl` for sinks, views or wider input windows). Put pure music logic in `componium-theory` with unit tests.
 2. Register it in `SPECS` (menu order) and the `build` match in `crates/engine/src/nodes/mod.rs`. `every_spec_builds_with_defaults` checks defaults.
 3. Give it a `summary` (one short phrase for the add menu, 48 characters at most, no full stop; `every_spec_has_a_short_summary` checks) and a `help`. Keep `help` concise and about that node only: don't explain pinning/automation, Lock/Seed, the Harmonic context, previews, or sections restarting time (documented once, globally).
-4. If ports or params change, update the bundled patches in `app/ui/patches/` (examples and `song-template.componium`) so they still load without issues; `cargo test -p componium --test bundled_patches` checks them. The Full song example and the template share their four parts, so change both.
+4. Regenerate the node catalog, which lists every spec for agents and other programs: `cargo run -q -p componium-cli -- nodes > NODES.md` and `nodes --json > NODES.json` (the `catalog` test fails while they're out of date).
+5. If ports or params change, update the bundled patches in `app/ui/patches/` (examples and `song-template.componium`) so they still load without issues; `cargo test -p componium --test bundled_patches` checks them. The Full song example and the template share their four parts, so change both.
 
 Saved projects don't need backward compatibility yet: rename or remove params and kinds freely, without migration code. Keep the version-keyed framework in `app/ui/editor.js` (`DOC_VERSION`, `MIGRATIONS`, `migrateDoc`) for later; `VERSION` in crates/engine/src/project.rs must match `DOC_VERSION`.
 
