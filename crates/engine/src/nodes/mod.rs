@@ -65,6 +65,35 @@ pub trait NodeImpl: Send + Sync {
     fn view(&self) -> Option<crate::json::Json> {
         None
     }
+
+    /// For the counterpoint solver: the phrases it solved since the last call, when
+    /// evaluated with [`EvalContext::explain`].
+    fn take_phrases(&self) -> Vec<Phrase> {
+        Vec::new()
+    }
+}
+
+/// A phrase as the counterpoint solver wrote it, and what is wrong with it. Times are in
+/// the section's own time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Phrase {
+    pub start: Ticks,
+    pub length: Ticks,
+    /// The solver's total, minor preferences included: lower is better.
+    pub cost: f32,
+    pub faults: Vec<Fault>,
+}
+
+/// A rule of counterpoint that a phrase breaks.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fault {
+    pub at: Ticks,
+    pub rule: &'static str,
+    pub cost: f32,
+    /// Whether it breaks a hard rule, rather than costing a little.
+    pub broken: bool,
+    /// The notes at fault: "Alto E4, Bass A2".
+    pub notes: String,
 }
 
 /// Where a sink node sends its notes.

@@ -18,7 +18,7 @@ use componium_theory::counterpoint::{
 use componium_theory::{Chord, Note, Pitch, Scale, Ticks, Tuning};
 
 use super::theory::node;
-use super::{Inputs, NodeImpl};
+use super::{Fault, Inputs, NodeImpl, Phrase};
 use crate::graph::EvalContext;
 use crate::json::Json;
 use crate::spec::{optional, port, NodeSpec, ParamKind, ParamSpec, Params, PortType};
@@ -158,6 +158,7 @@ enum Mode {
     Fixed,
 }
 
+#[derive(Clone)]
 struct ViewState {
     start: Ticks,
     length: Ticks,
@@ -166,6 +167,44 @@ struct ViewState {
     /// SATB index of each solver voice.
     voice_map: Vec<usize>,
     key: Scale,
+}
+
+impl ViewState {
+    /// A MIDI note's name, spelled in the phrase's key.
+    fn name(&self, midi: i32) -> String {
+        let pitch = Pitch::midi(midi);
+        pitch
+            .with_spelling(self.key.spell_pc(pitch.pitch_class()))
+            .to_string()
+    }
+
+    fn phrase(&self) -> Phrase {
+        let sol = self.entry.solution.lock().unwrap().clone();
+        let note = |i: usize| {
+            let voice = VOICE_NAMES[self.voice_map[sol.slots[i].voice]];
+            format!("{voice} {}", self.name(sol.pitches[i]))
+        };
+        let mut faults: Vec<Fault> = sol
+            .issues()
+            .map(|x| Fault {
+                at: sol.slots[x.slot].start,
+                rule: x.rule.name(),
+                cost: x.cost,
+                broken: x.cost >= counterpoint::HARD,
+                notes: match x.other {
+                    Some(o) => format!("{}, {}", note(x.slot), note(o)),
+                    None => note(x.slot),
+                },
+            })
+            .collect();
+        faults.sort_by_key(|f| f.at);
+        Phrase {
+            start: self.start,
+            length: self.length,
+            cost: sol.cost,
+            faults,
+        }
+    }
 }
 
 struct CounterpointNode {
@@ -180,6 +219,8 @@ struct CounterpointNode {
     velocity: u8,
     marks: bool,
     view: Mutex<Option<ViewState>>,
+    /// Every phrase solved while asked to explain, for [`NodeImpl::take_phrases`].
+    phrases: Mutex<Vec<ViewState>>,
 }
 
 fn parse_range(text: &str, voice: &str) -> Result<(i32, i32), String> {
@@ -256,6 +297,7 @@ pub fn build_counterpoint(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
         velocity: p.int("velocity").clamp(1, 127) as u8,
         marks: p.flag("marks"),
         view: Mutex::new(None),
+        phrases: Mutex::new(Vec::new()),
     }))
 }
 
@@ -409,15 +451,22 @@ impl NodeImpl for CounterpointNode {
                     });
                 }
             }
+            let state = ViewState {
+                start: t,
+                length: l,
+                bar: ctx.meter.ticks_per_bar(),
+                entry,
+                voice_map,
+                key,
+            };
+            if ctx.explain {
+                // Automation evaluates in slices, so a phrase can come round again.
+                let mut phrases = self.phrases.lock().unwrap();
+                phrases.retain(|p| p.start != t);
+                phrases.push(state.clone());
+            }
             if ctx.preview && t == 0 {
-                *self.view.lock().unwrap() = Some(ViewState {
-                    start: t,
-                    length: l,
-                    bar: ctx.meter.ticks_per_bar(),
-                    entry,
-                    voice_map,
-                    key,
-                });
+                *self.view.lock().unwrap() = Some(state);
             }
             t += l;
         }
@@ -425,16 +474,17 @@ impl NodeImpl for CounterpointNode {
         Ok(vec![Some(Value::Notes(out))])
     }
 
+    fn take_phrases(&self) -> Vec<Phrase> {
+        let mut phrases = std::mem::take(&mut *self.phrases.lock().unwrap());
+        phrases.sort_by_key(|p| p.start);
+        phrases.iter().map(ViewState::phrase).collect()
+    }
+
     fn view(&self) -> Option<Json> {
         let guard = self.view.lock().unwrap();
         let v = guard.as_ref()?;
         let sol = v.entry.solution.lock().unwrap().clone();
-        let name = |p: i32| {
-            let pitch = Pitch::midi(p);
-            pitch
-                .with_spelling(v.key.spell_pc(pitch.pitch_class()))
-                .to_string()
-        };
+        let name = |p: i32| v.name(p);
         let notes = sol
             .slots
             .iter()

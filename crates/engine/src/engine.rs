@@ -27,7 +27,7 @@ use crate::json::Json;
 use crate::live::{LiveCtx, LiveInput, Message};
 use crate::nodes::control::MAX_GLIDE;
 use crate::nodes::input::encode_recorded;
-use crate::nodes::{degree_in, ControlMessage, Sink};
+use crate::nodes::{degree_in, ControlMessage, Phrase, Sink};
 use crate::project::Project;
 use crate::rng;
 use crate::spec::{Capture, ParamValue, Params};
@@ -813,6 +813,25 @@ impl Engine {
         let t = self.target_at(song, tick, 0, None);
         let value = song.graphs[t.graph].output_value(node, port, &t.ctx, t.focus)?;
         Ok((value, t.ctx.start))
+    }
+
+    /// The phrases each Counterpoint node writes in a section (or in the first `length`
+    /// ticks, without an arrangement), with the rules they break, in the section's time.
+    pub(crate) fn phrases(
+        &self,
+        section: Option<usize>,
+        length: Ticks,
+    ) -> Vec<(String, Vec<Phrase>)> {
+        let song = self.pending_song.as_ref().unwrap_or(&self.song);
+        let (start, length) = section.map_or((0, length), |i| {
+            (song.sections[i].start, song.sections[i].length)
+        });
+        let t = self.target_at(song, start, 0, None);
+        song.graphs[t.graph].phrases(&EvalContext {
+            end: length,
+            sync: true,
+            ..t.ctx
+        })
     }
 
     /// The seed that, with Lock on, makes a random node keep playing what the previews

@@ -395,7 +395,7 @@ cargo run -p componium-cli -- prog --key "C major" --out demo.mid "ii7 V7 Imaj7 
 `check` lists problems: issues, parts that never play, outputs nothing uses, and
 instruments whose sound never reaches an Audio out. `describe` prints the sections,
 the harmony every four bars and each part's notes (count per bar, ranges, a text piano
-roll). `probe` prints the value on one node's output, as hovering over its wire does in the
+roll), and the rules Counterpoint nodes broke; `--section B` keeps to one section. `probe` prints the value on one node's output, as hovering over its wire does in the
 editor, for the 4 bars around `--bar`. `render` writes the audio and measures it: peak, true peak, RMS, loudness
 (LUFS), crest, stereo width and spectral balance for the mix and for each part alone,
 plus every bar's level, so balance can be checked without listening.

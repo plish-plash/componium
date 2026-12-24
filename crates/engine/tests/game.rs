@@ -112,12 +112,12 @@ fn exported(e: &Engine) -> Vec<u8> {
 #[test]
 fn exports_and_previews_use_the_latest_value() {
     let mut e = engine("", "");
-    let before = (e.preview_key(), exported(&e), describe(&e, 1, 1));
+    let before = (e.preview_key(), exported(&e), describe(&e, 1, 1, None));
     assert!(before.2.contains("game parameter Danger = 0"));
     assert!(e.set_param("DANGER ", 3.0), "names ignore case");
     assert_ne!(e.preview_key(), before.0);
     assert_ne!(exported(&e), before.1);
-    assert!(describe(&e, 1, 1).contains("game parameter Danger = 1"));
+    assert!(describe(&e, 1, 1, None).contains("game parameter Danger = 1"));
     let key = e.preview_key();
     e.set_param("danger", 1.0);
     assert_eq!(e.preview_key(), key, "nothing changed");

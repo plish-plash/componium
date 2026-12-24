@@ -11,7 +11,7 @@ use componium_synth::{ModuleDesc, ModuleKind, RackDesc};
 use crate::game::GameCtx;
 use crate::json::Json;
 use crate::live::LiveCtx;
-use crate::nodes::{self, Inputs, NodeImpl, Sink};
+use crate::nodes::{self, Inputs, NodeImpl, Phrase, Sink};
 use crate::spec::{NodeSpec, ParamSpec, ParamValue, PortType, PARAM_PORT};
 use crate::timeline::Timeline;
 use crate::value::Value;
@@ -154,6 +154,8 @@ pub struct EvalContext<'a> {
     pub game: Option<GameCtx<'a>>,
     /// The section played before this one, if any.
     pub previous: Option<PreviousSection>,
+    /// True to have the Counterpoint nodes keep what they solve, to be asked about it.
+    pub explain: bool,
 }
 
 /// The section played before the one being evaluated.
@@ -203,6 +205,7 @@ impl EvalContext<'_> {
             live: None,
             game: None,
             previous: None,
+            explain: false,
         }
     }
 
@@ -776,6 +779,21 @@ impl Graph {
             t = end;
         }
         out
+    }
+
+    /// The phrases each Counterpoint node writes over the window of `ctx`, with the rules
+    /// they break: (node id, phrases).
+    pub(crate) fn phrases(&self, ctx: &EvalContext) -> Vec<(String, Vec<Phrase>)> {
+        let explain = EvalContext {
+            explain: true,
+            ..*ctx
+        };
+        self.run_preview(&explain, ctx.start);
+        self.nodes
+            .iter()
+            .filter_map(|n| Some((n.id.clone(), n.imp.as_ref()?.take_phrases())))
+            .filter(|(_, phrases)| !phrases.is_empty())
+            .collect()
     }
 
     /// Evaluates a preview window as playback would hear it. Without automation that is

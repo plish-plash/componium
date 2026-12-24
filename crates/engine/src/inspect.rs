@@ -9,9 +9,11 @@ use componium_synth::analysis::{self, Levels};
 use componium_theory::{Note, Ticks, PPQ};
 
 use crate::control::Control;
-use crate::engine::Engine;
-use crate::graph::{describe as describe_value, CompileReport, Enter, GraphDoc, SinkOutput};
-use crate::nodes::{spec_for, Sink};
+use crate::engine::{Engine, Section};
+use crate::graph::{
+    describe as describe_value, section_key, CompileReport, Enter, GraphDoc, SinkOutput,
+};
+use crate::nodes::{spec_for, Fault, Sink};
 use crate::offline::{self, RenderOptions};
 use crate::spec::PortType;
 use crate::value::Value;
@@ -121,13 +123,18 @@ pub(crate) fn reaches_output(doc: &GraphDoc, node: &str) -> bool {
 
 /// What the patch plays, as text: tempo, meter and sections, the harmony every four
 /// bars, then each part's notes (count per bar, pitch, velocity and length ranges, most
-/// notes at once) and a piano roll of its first `roll_bars` bars.
-pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
+/// notes at once) and a piano roll of its first `roll_bars` bars, and the rules that
+/// Counterpoint nodes broke. With `only`, an index into the engine's sections, just that
+/// section (bars still count from the start of the song).
+pub fn describe(engine: &Engine, bars: u32, roll_bars: u32, only: Option<usize>) -> String {
     let mut out = String::new();
     let meter = engine.meter();
     let bar = meter.ticks_per_bar();
     let len = length(engine, bars);
     let total_bars = len.div_ceil(bar);
+    let sections = engine.sections();
+    // The span described.
+    let (from, to) = only.map_or((0, len), |i| (sections[i].start, sections[i].end()));
     let _ = writeln!(
         out,
         "{} bpm, {}/{}, {} bars, {:.1} s",
@@ -138,7 +145,10 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
         seconds_at(engine, len)
     );
     let states = engine.states();
-    for (i, s) in engine.sections().iter().enumerate() {
+    for (i, s) in sections.iter().enumerate() {
+        if only.is_some_and(|o| o != i) {
+            continue;
+        }
         let _ = writeln!(
             out,
             "  section {} (time {}): bars {}-{}{}",
@@ -149,12 +159,9 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
             s.bpm.map_or(String::new(), |b| format!(", {b} bpm"))
         );
         if !states.is_empty() {
-            let name = |i: usize| match &engine.sections()[i] {
-                s if s.repeat > 1 => format!("{}#{}", s.name, s.repeat),
-                s => s.name.clone(),
-            };
-            let leads = |t: &usize| engine.sections()[*t].via == Some(i);
-            if let Some(t) = (0..engine.sections().len()).find(leads) {
+            let name = |i: usize| section_label(&sections[i]);
+            let leads = |t: &usize| sections[*t].via == Some(i);
+            if let Some(t) = (0..sections.len()).find(leads) {
                 let _ = writeln!(out, "    plays once on the way to {}", name(t));
                 continue;
             }
@@ -183,11 +190,13 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
 
     if let Some(ctx) = engine.doc().nodes.iter().find(|n| n.kind == "context") {
         let _ = writeln!(out, "\nHarmony (the Harmonic context, by 4-bar block):");
-        // Each block's key and chords; a run of identical blocks prints once.
-        let block = 4 * bar;
+        // Each block's key and chords; a run of identical blocks prints once. Blocks start
+        // with their section, whose own time they are in.
         let mut runs: Vec<(Ticks, Ticks, String)> = Vec::new();
-        let mut tick = 0;
-        while tick < len {
+        let mut tick = from;
+        while tick < to {
+            let section = sections.iter().find(|s| tick >= s.start && tick < s.end());
+            let end = (tick + 4 * bar).min(section.map_or(to, |s| s.end()));
             let mut text = String::new();
             for port in ["key", "chords"] {
                 if let Ok(t) = engine.probe_at(&ctx.id, Some(port), tick) {
@@ -197,17 +206,17 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
                 }
             }
             match runs.last_mut() {
-                Some(run) if run.2 == text => run.1 = tick + block,
-                _ => runs.push((tick, tick + block, text)),
+                Some(run) if run.2 == text => run.1 = end,
+                _ => runs.push((tick, end, text)),
             }
-            tick += block;
+            tick = end;
         }
-        for (from, to, text) in runs {
+        for (first, end, text) in runs {
             let _ = writeln!(
                 out,
                 "  bars {}-{}:{text}",
-                from / bar + 1,
-                to.min(len).div_ceil(bar)
+                first / bar + 1,
+                end.div_ceil(bar)
             );
         }
     }
@@ -220,12 +229,23 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
             label(engine, &p.node),
             p.node
         );
-        let notes: Vec<_> = p.notes.iter().filter(|n| n.start < len).collect();
+        // From the start of the span.
+        let notes: Vec<Note> = p
+            .notes
+            .iter()
+            .filter(|n| n.start >= from && n.start < to)
+            .map(|n| Note {
+                start: n.start - from,
+                ..*n
+            })
+            .collect();
+        let notes: Vec<&Note> = notes.iter().collect();
         if notes.is_empty() {
             let _ = writeln!(out, "  no notes");
             continue;
         }
-        let mut per_bar = vec![0usize; total_bars as usize];
+        let first = (from / bar) as usize;
+        let mut per_bar = vec![0usize; (to - from).div_ceil(bar) as usize];
         for n in &notes {
             per_bar[(n.start / bar) as usize] += 1;
         }
@@ -233,9 +253,12 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
             out,
             "  {} notes; per bar: {}",
             notes.len(),
-            bar_counts(&per_bar)
+            bar_counts(&per_bar, first)
         );
-        let silent: Vec<usize> = (0..per_bar.len()).filter(|&i| per_bar[i] == 0).collect();
+        let silent: Vec<usize> = (0..per_bar.len())
+            .filter(|&i| per_bar[i] == 0)
+            .map(|i| i + first)
+            .collect();
         if !silent.is_empty() && silent.len() < per_bar.len() {
             let _ = writeln!(out, "  no notes start in bars {}", bar_ranges(&silent));
         }
@@ -257,10 +280,113 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
             max_overlap(&notes)
         );
         if roll_bars > 0 {
-            out.push_str(&roll(&notes, bar, roll_bars.min(total_bars)));
+            out.push_str(&roll(&notes, bar, roll_bars.min((to - from).div_ceil(bar))));
         }
     }
+    if engine.doc().nodes.iter().any(|n| n.kind == "counterpoint") {
+        out.push_str(&counterpoint(engine, len, only));
+    }
     out
+}
+
+/// A section's name, with which time it comes round if that isn't the first: "A#2".
+fn section_label(s: &Section) -> String {
+    match s.repeat {
+        0 | 1 => s.name.clone(),
+        n => format!("{}#{n}", s.name),
+    }
+}
+
+/// The index of the section called `name`: "A", or "A#2" for the second time it comes.
+pub fn find_section(engine: &Engine, name: &str) -> Result<usize, String> {
+    let sections = engine.sections();
+    let key = section_key(name);
+    let labels: Vec<String> = sections.iter().map(section_label).collect();
+    labels
+        .iter()
+        .position(|l| section_key(l) == key)
+        .ok_or_else(|| match labels.as_slice() {
+            [] => format!("no section '{name}': the patch has no arrangement"),
+            _ => format!("no section '{name}', only {}", labels.join(", ")),
+        })
+}
+
+/// The most minor issues listed for each phrase of counterpoint: the costliest.
+const MINOR_FAULTS: usize = 6;
+
+/// What the Counterpoint nodes got wrong, phrase by phrase: every rule broken, and the
+/// costliest minor issues.
+fn counterpoint(engine: &Engine, length: Ticks, only: Option<usize>) -> String {
+    let bar = engine.meter().ticks_per_bar();
+    let beat = bar / engine.meter().beats as Ticks;
+    let mut by_node: Vec<(String, String)> = Vec::new();
+    let spans: Vec<Option<usize>> = match (only, engine.sections().len()) {
+        (Some(i), _) => vec![Some(i)],
+        (None, 0) => vec![None],
+        (None, n) => (0..n).map(Some).collect(),
+    };
+    for section in spans {
+        let (start, end) = section.map_or((0, length), |i| {
+            let s = &engine.sections()[i];
+            (s.start, s.end())
+        });
+        for (node, phrases) in engine.phrases(section, length) {
+            let mut out = String::new();
+            for p in &phrases {
+                let first = start + p.start;
+                // A section can end before its last phrase does.
+                let heard = |f: &&Fault| start + f.at < end;
+                let (broken, mut minor): (Vec<&Fault>, Vec<&Fault>) =
+                    p.faults.iter().filter(heard).partition(|f| f.broken);
+                let _ = writeln!(
+                    out,
+                    "  bars {}-{}: {} broken, {} minor (cost {:.1})",
+                    first / bar + 1,
+                    (first + p.length).min(end).div_ceil(bar),
+                    broken.len(),
+                    minor.len(),
+                    p.cost
+                );
+                let more = minor.len().saturating_sub(MINOR_FAULTS);
+                minor.sort_by(|a, b| b.cost.total_cmp(&a.cost));
+                minor.truncate(MINOR_FAULTS);
+                let mut listed = [broken, minor].concat();
+                listed.sort_by_key(|f| f.at);
+                for f in listed {
+                    let at = start + f.at;
+                    let weight = match f.broken {
+                        true => "BROKEN".to_string(),
+                        false => format!("cost {:.1}", f.cost),
+                    };
+                    let _ = writeln!(
+                        out,
+                        "    bar {} beat {}: {} ({}), {weight}",
+                        at / bar + 1,
+                        num((at % bar) as f64 / beat as f64 + 1.0),
+                        f.rule,
+                        f.notes
+                    );
+                }
+                if more > 0 {
+                    let _ = writeln!(out, "    and {more} more minor");
+                }
+            }
+            match by_node.iter_mut().find(|(n, _)| *n == node) {
+                Some((_, text)) => text.push_str(&out),
+                None => by_node.push((node, out)),
+            }
+        }
+    }
+    let mut out = String::new();
+    for (node, text) in by_node {
+        let _ = write!(out, "\nCounterpoint rules (node {node}):\n{text}");
+    }
+    out
+}
+
+/// A number to two decimals at most.
+fn num(v: f64) -> String {
+    ((v * 100.0).round() / 100.0).to_string()
 }
 
 /// What is on one of a node's outputs (by default, the one its preview shows) in the 4-bar
@@ -365,8 +491,9 @@ fn one_line(text: &str) -> String {
     lines.join(" · ")
 }
 
-/// Notes per bar, as a list for a few bars, or as runs ("bars 1-8: 4 · 9-24: 16").
-fn bar_counts(per_bar: &[usize]) -> String {
+/// Notes per bar, as a list for a few bars, or as runs ("bars 1-8: 4 · 9-24: 16"). The
+/// first is bar `first`, counted from 0.
+fn bar_counts(per_bar: &[usize], first: usize) -> String {
     let mut runs: Vec<(usize, usize, usize)> = Vec::new();
     for (i, &n) in per_bar.iter().enumerate() {
         match runs.last_mut() {
@@ -383,7 +510,8 @@ fn bar_counts(per_bar: &[usize]) -> String {
     }
     let runs: Vec<String> = runs
         .iter()
-        .map(|&(a, b, n)| {
+        .map(|&(a, b, n)| (a + first, b + first, n))
+        .map(|(a, b, n)| {
             if a == b {
                 format!("{}: {n}", a + 1)
             } else {
@@ -645,6 +773,78 @@ mod tests {
         assert!(show("nope", None, 1).unwrap_err().contains("no node"));
     }
 
+    const SECTIONS: &str = r#"{"nodes":[
+        {"id":"s","type":"scale","params":{}},
+        {"id":"c","type":"context","params":{}},
+        {"id":"p","type":"pattern","params":{"pattern":"x...","step":"1/4"}},
+        {"id":"q","type":"sequencer","params":{"degrees":"1"}},
+        {"id":"a","type":"poly_synth","params":{}}],
+      "wires":[{"from":{"node":"s","port":"scale"},"to":{"node":"c","port":"key"}},
+        {"from":{"node":"p","port":"rhythm"},"to":{"node":"q","port":"rhythm"}},
+        {"from":{"node":"q","port":"notes"},"to":{"node":"a","port":"notes"}}],
+      "arrangement":{"sections":[{"name":"A","bars":2,"overrides":{}},
+        {"name":"B","bars":4,"overrides":{"s":{"root":"D"}}},
+        {"name":"A","bars":2,"overrides":{"p":{"pattern":"x.x."}}}]}}"#;
+
+    #[test]
+    fn describe_one_section() {
+        let (e, _) = engine(SECTIONS);
+        assert_eq!(find_section(&e, "a"), Ok(0));
+        assert_eq!(find_section(&e, "A#2"), Ok(2));
+        assert_eq!(
+            find_section(&e, "C").unwrap_err(),
+            "no section 'C', only A, B, A#2"
+        );
+        let text = describe(&e, 8, 4, Some(1));
+        assert!(text.contains("section B (time 1): bars 3-6"), "{text}");
+        assert!(!text.contains("section A"), "{text}");
+        assert!(text.contains("  bars 3-6:\n    key: D Major"), "{text}");
+        assert!(text.contains("4 notes; per bar: bars 3-6: 1"), "{text}");
+        assert!(!text.contains("C Major"), "{text}");
+        let text = describe(&e, 8, 4, Some(2));
+        assert!(text.contains("4 notes; per bar: bars 7-8: 2"), "{text}");
+        assert!(
+            text.contains("   C4 |x---....x---....|x---....x---....|"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn harmony_blocks_start_with_their_section() {
+        let (e, _) = engine(SECTIONS);
+        let text = describe(&e, 8, 0, None);
+        for bars in ["1-2", "3-6", "7-8"] {
+            assert!(text.contains(&format!("  bars {bars}:\n")), "{text}");
+        }
+    }
+
+    #[test]
+    fn describe_lists_broken_counterpoint_rules() {
+        // The soprano may only sing C and G, which both clash with the bass's C#.
+        let patch = r#"{"nodes":[
+            {"id":"r","type":"pattern","params":{"pattern":"x","step":"1/1"}},
+            {"id":"s","type":"scale","params":{"root":"C#"}},
+            {"id":"k","type":"scale","params":{"scale":"Custom","notes":"C G"}},
+            {"id":"q","type":"sequencer","params":{"degrees":"1","octave":3}},
+            {"id":"cp","type":"counterpoint","params":{"bars":4,"soprano":"Free",
+              "alto":"Off","tenor":"Off","bass":"Fixed"}}],
+          "wires":[{"from":{"node":"r","port":"rhythm"},"to":{"node":"q","port":"rhythm"}},
+            {"from":{"node":"s","port":"scale"},"to":{"node":"q","port":"scale"}},
+            {"from":{"node":"q","port":"notes"},"to":{"node":"cp","port":"fixed"}},
+            {"from":{"node":"k","port":"scale"},"to":{"node":"cp","port":"key"}}]}"#;
+        let (e, _) = engine(patch);
+        let text = describe(&e, 8, 0, None);
+        assert!(text.contains("\nCounterpoint rules (node cp):\n"), "{text}");
+        // Both phrases, though the node's own view has only the first.
+        assert!(text.contains("  bars 1-4: "), "{text}");
+        assert!(text.contains("  bars 5-8: "), "{text}");
+        for bar in [2, 6] {
+            let clash = format!("    bar {bar} beat 1: Dissonance on a strong beat");
+            assert!(text.contains(&clash), "{text}");
+        }
+        assert!(text.contains("), BROKEN\n"), "{text}");
+    }
+
     #[test]
     fn probe_counts_bars_in_the_section() {
         let patch = r#"{"nodes":[{"id":"s","type":"scale","params":{}}],"wires":[],
@@ -665,7 +865,7 @@ mod tests {
     #[test]
     fn describe_lists_parts_with_a_roll() {
         let (e, _) = engine(TWO_PARTS);
-        let text = describe(&e, 2, 1);
+        let text = describe(&e, 2, 1, None);
         assert!(text.starts_with("120 bpm, 4/4, 2 bars"), "{text}");
         assert!(
             text.contains("\nk (drum_synth, node k)\n  2 notes; per bar: bars 1-2: 1"),
@@ -715,8 +915,9 @@ mod tests {
 
     #[test]
     fn counts_and_ranges_compress() {
-        assert_eq!(bar_counts(&[1, 0, 2, 1]), "1 0 2 1");
-        assert_eq!(bar_counts(&[4, 4, 4, 0, 0]), "bars 1-3: 4 · 4-5: 0");
+        assert_eq!(bar_counts(&[1, 0, 2, 1], 0), "1 0 2 1");
+        assert_eq!(bar_counts(&[4, 4, 4, 0, 0], 0), "bars 1-3: 4 · 4-5: 0");
+        assert_eq!(bar_counts(&[4, 4, 4, 0, 0], 8), "bars 9-11: 4 · 12-13: 0");
         assert_eq!(bar_ranges(&[0, 1, 2, 5, 7, 8]), "1-3, 6, 8-9");
     }
 

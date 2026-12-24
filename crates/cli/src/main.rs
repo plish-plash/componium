@@ -21,7 +21,8 @@ PATCHES (.componium files, as the app saves them)
   check <patch>                problems: issues, parts that never play, outputs that go
                                nowhere, sound that never reaches an Audio out (exit 1 if any)
   describe <patch>             tempo, sections, harmony every 4 bars, and each part's notes
-                               with a piano roll of its first bars
+                               with a piano roll of its first bars; and the rules that
+                               Counterpoint nodes broke
   probe <patch> <node[.port]>  the value on one output (a scale, chords, a rhythm, notes or
                                a control) over the 4 bars around --bar
   render <patch> <out.wav>     render and measure: the mix, each part alone, every bar's
@@ -33,6 +34,7 @@ PATCH OPTIONS
                     seed if its randomness is locked, or 7)
   --set <name>=<v>  a game parameter's value, 0 to 1 (instead of the one saved)
   --bar <n>         probe: which bar of the song (default 1)
+  --section <name>  describe: only this section (A#2 for the second A)
   --roll <n>        describe: bars of piano roll per part (default 4, 0 for none)
   --solo <node>     render: only this instrument (a node id; inside a group, its id there)
   --no-parts        render: measure the mix only

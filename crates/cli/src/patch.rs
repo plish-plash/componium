@@ -27,6 +27,8 @@ struct Options {
     roll: u32,
     /// Game parameters to set: (name, value).
     set: Vec<(String, f64)>,
+    /// Describe only this section.
+    section: Option<String>,
     solo: Option<String>,
     parts: bool,
     profile: bool,
@@ -41,6 +43,7 @@ fn parse_options(args: &[String], second: Option<&str>) -> Result<Options, Strin
         salt: None,
         roll: 4,
         set: Vec::new(),
+        section: None,
         solo: None,
         parts: true,
         profile: false,
@@ -71,6 +74,7 @@ fn parse_options(args: &[String], second: Option<&str>) -> Result<Options, Strin
                 o.set
                     .push(set.ok_or_else(|| format!("--set needs name=0..1, not '{v}'"))?);
             }
+            "--section" => o.section = Some(value("--section")?),
             "--solo" => o.solo = Some(value("--solo")?),
             "--no-parts" => o.parts = false,
             "--profile" => o.profile = true,
@@ -152,10 +156,15 @@ pub fn cmd_check(args: &[String]) -> CmdResult {
 pub fn cmd_describe(args: &[String]) -> CmdResult {
     let o = parse_options(args, None)?;
     let p = load(&o)?;
+    let section = o
+        .section
+        .as_deref()
+        .map(|s| inspect::find_section(&p.engine, s))
+        .transpose()?;
     for issue in &p.report.issues {
         println!("issue: {}: {}", issue.node, issue.message);
     }
-    print!("{}", inspect::describe(&p.engine, o.bars, o.roll));
+    print!("{}", inspect::describe(&p.engine, o.bars, o.roll, section));
     Ok(())
 }
 
