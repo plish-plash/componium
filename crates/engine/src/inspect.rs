@@ -135,7 +135,7 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
         seconds_at(engine, len)
     );
     let states = engine.states();
-    for s in engine.sections() {
+    for (i, s) in engine.sections().iter().enumerate() {
         let _ = writeln!(
             out,
             "  section {} (time {}): bars {}-{}{}",
@@ -146,17 +146,28 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
             s.bpm.map_or(String::new(), |b| format!(", {b} bpm"))
         );
         if !states.is_empty() {
-            let name = |i: usize| &engine.sections()[i].name;
+            let name = |i: usize| match &engine.sections()[i] {
+                s if s.repeat > 1 => format!("{}#{}", s.name, s.repeat),
+                s => s.name.clone(),
+            };
+            let leads = |t: &usize| engine.sections()[*t].via == Some(i);
+            if let Some(t) = (0..engine.sections().len()).find(leads) {
+                let _ = writeln!(out, "    plays once on the way to {}", name(t));
+                continue;
+            }
             let enters = match s.enter {
-                Enter::Bars(1) => "on the next bar".into(),
-                Enter::Bars(n) => format!("on the next {n} bars"),
-                Enter::End => "when the section playing ends".to_string(),
+                Enter::Bars(1) => "next bar".into(),
+                Enter::Bars(n) => format!("next {n} bars"),
+                Enter::End => "section end".to_string(),
             };
             let via = s.via.map_or(String::new(), |v| format!(" via {}", name(v)));
             let then = s
                 .then
                 .map_or("repeats".into(), |t| format!("then {}", name(t)));
-            let _ = writeln!(out, "    enters {enters}{via}, {then}");
+            let _ = writeln!(
+                out,
+                "    {then}; when requested, enters at the {enters}{via}"
+            );
         }
     }
     if !states.is_empty() {

@@ -3,7 +3,7 @@ import { setText } from './dom.js';
 import { Editor, isTyping, el } from './editor.js';
 import { Inspector } from './inspector.js';
 import { loadExamples, songTemplate } from './patches.js';
-import { Timeline } from './timeline.js';
+import { enterText, Timeline } from './timeline.js';
 
 const $ = (id) => document.getElementById(id);
 const AUTOSAVE_KEY = 'componium.autosave';
@@ -144,7 +144,6 @@ async function pushGraph() {
     const report = await api.call('set_graph', { doc: editor.doc, focus: editor.focus, quantize: mode === 'perform' });
     editor.setReport(report);
     timeline.render();
-    buildCueBar();
     scheduleSong();
   } catch (e) {
     setStatus(`Engine error: ${e.message ?? e}`);
@@ -540,7 +539,7 @@ async function pollStatus() {
     // Previews show what's playing, so their playheads move whenever something plays.
     editor.setPlayhead(s.playing ? s.tick : null);
     timeline.setStatus(s);
-    updateCueBar(s);
+    showCueBar(s);
     showGameBar(s.gameParams);
     showRandom(s);
     editor.setCapture(s.capture);
@@ -596,43 +595,70 @@ async function setMode(m) {
   if (m === 'perform') {
     // Perform loops one section at a time; cue the next one with the buttons or 1-9.
     const start = editor.focus ?? (status?.section ?? 0);
-    if (editor.doc.arrangement.sections.length) await api.call('cue', { section: start });
+    // States already do.
+    if (editor.doc.arrangement.sections.length && editor.doc.arrangement.mode !== 'states') await api.call('cue', { section: start });
   } else {
     await setLoop(timeline.loop);
   }
   // Perform mode plays the MIDI in nodes, with the short live lookahead.
   await api.call('set_mode', { perform: m === 'perform' });
-  buildCueBar();
   await pushGraph();
   requestAnimationFrame(() => editor.updateWires());
 }
 
-function buildCueBar() {
+/** The cue buttons shown, to rebuild them only when they change. */
+let cueKey = null;
+
+/** What the cue buttons go to: the project's states, or in Perform mode a song's sections. */
+function cueTargets(s) {
+  const { mode: arrangement, sections } = editor.doc.arrangement;
+  if (arrangement === 'states') {
+    return s.states.map((name) => {
+      const section = sections.find((x) => sameName(x.name, name));
+      return { name, title: section ? `${enterText(section, sections)}.` : '' };
+    });
+  }
+  if (mode !== 'perform') return [];
+  return sections.map((x) => ({ name: x.name, title: `${x.bars} bars. Plays from the next bar line and loops.` }));
+}
+
+function showCueBar(s) {
   const bar = $('cue-bar');
-  const sections = editor.doc.arrangement.sections;
-  if (!sections.length) {
-    bar.replaceChildren(el('span', { class: 'cue-empty' }, 'Add sections in Compose mode to cue them here. Edits wait for the next bar line while performing.'));
-    return;
+  const targets = cueTargets(s);
+  const key = JSON.stringify([mode, targets]);
+  if (key !== cueKey) {
+    cueKey = key;
+    bar.hidden = !targets.length && mode !== 'perform';
+    if (targets.length) {
+      const states = editor.doc.arrangement.mode === 'states';
+      bar.replaceChildren(el('span', { class: 'cue-label' }, states ? 'State' : 'Cue'), ...targets.map((t, i) => el('button', {
+        class: 'cue',
+        dataset: { i },
+        title: `${t.name}${mode === 'perform' && i < 9 ? ` (key ${i + 1})` : ''}: ${t.title}`,
+        onclick: () => cue(i),
+      }, mode === 'perform' ? el('small', {}, i < 9 ? String(i + 1) : '') : null, t.name)));
+    } else {
+      bar.replaceChildren(el('span', { class: 'cue-empty' }, 'Add sections in Compose mode to cue them here. Edits wait for the next bar line while performing.'));
+    }
   }
-  bar.replaceChildren(el('span', { class: 'cue-label' }, 'Cue'), ...sections.map((s, i) => el('button', {
-    class: 'cue',
-    dataset: { i },
-    title: `${s.name}: ${s.bars} bars${i < 9 ? ` (key ${i + 1})` : ''}. Plays from the next bar line and loops.`,
-    onclick: () => cue(i),
-  }, el('small', {}, i < 9 ? String(i + 1) : ''), s.name)));
-  if (status) updateCueBar(status);
-}
-
-function updateCueBar(s) {
-  for (const b of document.querySelectorAll('#cue-bar .cue')) {
+  const { mode: arrangement, sections } = editor.doc.arrangement;
+  const states = arrangement === 'states';
+  const cued = s.cued != null ? sections[s.cued] : null;
+  for (const b of bar.querySelectorAll('.cue')) {
     const i = Number(b.dataset.i);
-    b.classList.toggle('current', s.section === i && (s.playing || s.loop === i));
-    b.classList.toggle('cued', s.cued === i);
+    const { name } = targets[i] ?? {};
+    if (name === undefined) continue;
+    b.classList.toggle('current', states ? !!s.state && sameName(s.state, name) : s.section === i && (s.playing || s.loop === i));
+    b.classList.toggle('cued', states ? !!cued && sameName(cued.name, name) : s.cued === i);
   }
 }
 
+/** Goes to a state, or cues a section, by its button's number. */
 async function cue(i) {
-  await api.call('cue', { section: i });
+  const target = status && cueTargets(status)[i];
+  if (!target) return;
+  if (editor.doc.arrangement.mode === 'states') await api.call('request_state', { name: target.name });
+  else await api.call('cue', { section: i });
   await pollStatus();
 }
 
@@ -939,7 +965,7 @@ async function init() {
       inspector.setCollapsed(!inspector.collapsed, true);
     } else if (mode === 'perform' && !mod && !isTyping(e) && /^[1-9]$/.test(e.key)) {
       const i = Number(e.key) - 1;
-      if (i < editor.doc.arrangement.sections.length) cue(i);
+      cue(i);
     }
   });
 

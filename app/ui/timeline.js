@@ -68,6 +68,31 @@ function formatTime(seconds) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/** When a requested section takes over, as the project stores it. */
+const ENTER = [
+  [1, 'Next bar'], [2, 'Next 2 bars'], [4, 'Next 4 bars'], [8, 'Next 8 bars'], ['end', 'Section end'],
+];
+
+/** What to call each section where several can share a name: "A", "B", "A#2". */
+export function sectionLabels(sections) {
+  const seen = new Map();
+  return sections.map((s) => {
+    const key = s.name.trim().toLowerCase();
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n > 1 ? `${s.name}#${n}` : s.name;
+  });
+}
+
+/** How a section is entered as a state, in words. */
+export function enterText(section, sections) {
+  const via = sections.findIndex((s) => s.id === section.via);
+  const when = {
+    1: 'on the next bar', 2: 'on the next 2 bars', 4: 'on the next 4 bars', 8: 'on the next 8 bars', end: 'when the section playing ends',
+  }[section.enter ?? 1];
+  return `When requested, takes over ${when}${via < 0 ? '' : `, by way of ${sectionLabels(sections)[via]}`}`;
+}
+
 export class Timeline {
   /**
    * @param {object} o
@@ -97,6 +122,10 @@ export class Timeline {
     return this.getDoc().arrangement.sections;
   }
 
+  get states() {
+    return this.getDoc().arrangement.mode === 'states';
+  }
+
   build() {
     this.addBtn = el('button', { title: 'Add a section after the selected one. Sections arrange the patch into a song, each with its own length, tempo and settings.', onclick: () => this.addSection() }, '+ Section');
     this.nameIn = el('input', { type: 'text', class: 'tl-name', spellcheck: 'false', title: 'Section name: sections with the same name share a colour, and Section nodes match on it' });
@@ -111,9 +140,18 @@ export class Timeline {
       el('option', { value: 'off' }, 'Play once'),
       el('option', { value: 'song' }, 'Loop song'),
       el('option', { value: 'section' }, 'Loop section'));
+    this.modeSel = el('select', { title: 'Song plays the sections in order. In States, each repeats until another is requested, by a button here or by a game playing the project.' },
+      el('option', { value: 'song' }, 'Song'),
+      el('option', { value: 'states' }, 'States'));
+    this.thenSel = el('select', { title: 'Where it goes after playing once' });
+    this.enterSel = el('select', { title: 'When it takes over once requested, counted from the start of the section playing (or at its end, if sooner)' },
+      ...ENTER.map(([value, label]) => el('option', { value }, label)));
+    this.viaSel = el('select', { title: 'A section played once on the way in when this one is requested' });
+    this.stateFields = el('span', { class: 'tl-selected' },
+      el('label', {}, 'Then ', this.thenSel), el('label', {}, 'Enter ', this.enterSel), el('label', {}, 'Via ', this.viaSel));
     this.info = el('span', { class: 'tl-info' });
     this.selected = el('span', { class: 'tl-selected' },
-      el('label', {}, 'Name ', this.nameIn), el('label', {}, 'Bars ', this.barsIn), el('label', {}, 'BPM ', this.bpmIn),
+      el('label', {}, 'Name ', this.nameIn), el('label', {}, 'Bars ', this.barsIn), el('label', {}, 'BPM ', this.bpmIn), this.stateFields,
       this.leftBtn, this.rightBtn, this.dupBtn, this.delBtn, this.editBtn);
 
     this.nameIn.addEventListener('change', () => this.edit((s) => { s.name = this.nameIn.value.trim() || s.name; }));
@@ -122,6 +160,24 @@ export class Timeline {
       const v = Number(this.bpmIn.value);
       s.bpm = this.bpmIn.value.trim() === '' || !v ? null : Math.max(20, Math.min(400, v));
     }));
+    const set = (field, value) => this.edit((s) => {
+      if (value) s[field] = value;
+      else delete s[field];
+    });
+    this.thenSel.addEventListener('change', () => set('then', this.thenSel.value));
+    this.viaSel.addEventListener('change', () => set('via', this.viaSel.value));
+    this.enterSel.addEventListener('change', () => {
+      const value = this.enterSel.value;
+      set('enter', value === 'end' ? value : value === '1' ? null : Number(value));
+    });
+    this.modeSel.addEventListener('change', () => {
+      const states = this.modeSel.value === 'states';
+      if (states) this.getDoc().arrangement.mode = 'states';
+      else delete this.getDoc().arrangement.mode;
+      if (states) this.setLoop('song');
+      this.onChange(true);
+      this.render();
+    });
     for (const input of [this.nameIn, this.barsIn, this.bpmIn]) {
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
     }
@@ -143,7 +199,7 @@ export class Timeline {
     this.grip = el('div', { class: 'tl-grip', title: 'Drag to resize; double-click for the automatic height' });
     this.root.replaceChildren(
       this.grip,
-      el('div', { class: 'tl-bar' }, el('strong', {}, 'Arrangement'), this.addBtn, this.selected,
+      el('div', { class: 'tl-bar' }, el('strong', {}, 'Arrangement'), this.modeSel, this.addBtn, this.selected,
         el('span', { class: 'tl-spacer' }), zoom, this.loopSel, this.info),
       this.body);
     this.body.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
@@ -199,6 +255,10 @@ export class Timeline {
     const overrides = Object.keys(s.overrides).length;
     if (overrides && !window.confirm(`Delete section ${s.name} and its ${overrides} changed node setting${overrides === 1 ? '' : 's'}?`)) return;
     list.splice(this.focus, 1);
+    for (const other of list) {
+      if (other.then === s.id) delete other.then;
+      if (other.via === s.id) delete other.via;
+    }
     this.onChange(true);
     this.select(list.length ? Math.min(this.focus, list.length - 1) : null);
   }
@@ -388,15 +448,42 @@ export class Timeline {
     });
   }
 
+  /** What a section does as a state: a mark for its label, and in words. */
+  flow(section, names) {
+    const list = this.sections;
+    const leads = list.findIndex((s) => s.via === section.id && s !== section);
+    if (leads >= 0) return [`⇢ ${names[leads]}`, `Plays once on the way to ${names[leads]}.`];
+    const then = list.findIndex((s) => s.id === section.then && s !== section);
+    const enter = enterText(section, list);
+    if (then < 0) return ['↻', `Repeats until another is requested.\n${enter}.`];
+    return [`→ ${names[then]}`, `Goes on to ${names[then]}.\n${enter}.`];
+  }
+
   render() {
     const list = this.sections;
     const has = list.length > 0;
     const s = list[this.focus];
+    const states = this.states;
+    const names = sectionLabels(list);
+    this.modeSel.hidden = !has && !states;
+    this.modeSel.value = states ? 'states' : 'song';
+    this.loopSel.hidden = states;
+    this.stateFields.hidden = !states;
     this.selected.hidden = !s;
     if (s) {
       if (document.activeElement !== this.nameIn) this.nameIn.value = s.name;
       if (document.activeElement !== this.barsIn) this.barsIn.value = s.bars;
       if (document.activeElement !== this.bpmIn) this.bpmIn.value = s.bpm ?? '';
+      if (states) {
+        const others = (none) => [el('option', { value: '' }, none),
+          ...list.flatMap((o, i) => (o === s ? [] : [el('option', { value: o.id }, names[i])]))];
+        const known = (id) => (list.some((o) => o.id === id && o !== s) ? id : '');
+        this.thenSel.replaceChildren(...others('Repeat'));
+        this.thenSel.value = known(s.then);
+        this.viaSel.replaceChildren(...others('None'));
+        this.viaSel.value = known(s.via);
+        this.enterSel.value = String(s.enter ?? 1);
+      }
       this.editBtn.classList.toggle('on', this.sectionEdit);
       const n = Object.values(s.overrides).reduce((sum, o) => sum + Object.keys(o).length, 0);
       this.editBtn.textContent = this.sectionEdit ? `Editing ${s.name} only${n ? ` (${n})` : ''}` : `Edit ${s.name} only${n ? ` (${n})` : ''}`;
@@ -462,10 +549,10 @@ export class Timeline {
       g.append(svg('rect', { x: x(start) + 1, y: RULER + 2, width: Math.max(2, x(length) - 2), height: STRIP - 4, rx: 4 }));
       const label = svg('text', { x: x(start) + 6, y: RULER + STRIP / 2 + 4 });
       const over = Object.values(sec.overrides).reduce((sum, o) => sum + Object.keys(o).length, 0);
-      label.textContent = `${sec.name} · ${sec.bars}${sec.bpm ? ` · ${sec.bpm} bpm` : ''}${over ? ' ✎' : ''}`;
+      label.textContent = `${sec.name} · ${sec.bars}${sec.bpm ? ` · ${sec.bpm} bpm` : ''}${over ? ' ✎' : ''}${states ? ` ${this.flow(sec, names)[0]}` : ''}`;
       g.append(label);
       const title = svg('title');
-      title.textContent = `${sec.name}: ${sec.bars} bars${sec.bpm ? `, ${sec.bpm} bpm` : ''}${over ? `, ${over} changed setting${over === 1 ? '' : 's'}` : ''}\nClick to select (previews show this section); drag to reorder.`;
+      title.textContent = `${sec.name}: ${sec.bars} bars${sec.bpm ? `, ${sec.bpm} bpm` : ''}${over ? `, ${over} changed setting${over === 1 ? '' : 's'}` : ''}${states ? `\n${this.flow(sec, names)[1]}` : ''}\nClick to select (previews show this section); drag to reorder.`;
       g.append(title);
       nodes.push(g);
     });

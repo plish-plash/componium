@@ -3,7 +3,8 @@
 // Document shape (also the saved file format):
 //   { version: 2, bpm, nodes: [{ id, type, x, y, params: {} }],
 //     wires: [{ from: { node, port }, to: { node, port } }],
-//     arrangement: { sections: [{ id, name, bars, bpm, overrides: { "<node path>": { param: value } } }] },
+//     arrangement: { mode?: 'states', sections: [{ id, name, bars, bpm, overrides: { "<node path>": { param: value } },
+//       then?, via?: '<section id>', enter?: 1 | 2 | 4 | 8 | 'end' }] },
 //     game: { "<game parameter>": 0..1 } }
 //
 // A group node ({ type: 'group', title, graph }) holds its own graph: { nodes, wires,
@@ -137,12 +138,17 @@ export function normalizeDoc(doc) {
     nodes: normalizeNodes(doc.nodes),
     wires: normalizeWires(doc.wires),
     arrangement: {
+      // As states, each section repeats until another is requested.
+      ...(doc.arrangement?.mode === 'states' ? { mode: 'states' } : {}),
       sections: (doc.arrangement?.sections ?? []).map((s, i) => ({
         id: s.id ?? `s${i + 1}`,
         name: s.name ?? `Section ${i + 1}`,
         bars: Math.max(1, Math.round(s.bars ?? 8)),
         bpm: s.bpm ?? null,
         overrides: structuredClone(s.overrides ?? {}),
+        ...(s.then ? { then: s.then } : {}),
+        ...(s.enter ? { enter: s.enter } : {}),
+        ...(s.via ? { via: s.via } : {}),
       })),
     },
   };

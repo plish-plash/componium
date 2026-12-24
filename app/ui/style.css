@@ -645,19 +645,22 @@ body.perform #timeline { display: none; }
 
 /* ---- Perform mode ------------------------------------------------------- */
 
-#game-bar { display: flex; align-items: center; gap: 6px 18px; padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--line); flex-wrap: wrap; }
-#game-bar[hidden] { display: none; }
+/* The state buttons and the game parameters' sliders. */
+#game-row { display: flex; flex-wrap: wrap; column-gap: 24px; background: var(--panel); }
+#game-row:has(> :not([hidden])) { border-top: 1px solid var(--line); }
+#game-bar { display: flex; align-items: center; gap: 6px 18px; padding: 6px 10px; flex-wrap: wrap; }
+#game-bar[hidden], #cue-bar[hidden] { display: none; }
 .game-param { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; }
 .game-param span { color: var(--text-2); }
 .game-param input { width: 140px; accent-color: var(--t-control); }
 .game-param output { font-family: var(--mono); min-width: 32px; text-align: right; }
 body.perform .game-param { font-size: 14px; }
 body.perform .game-param input { width: 200px; height: 22px; }
-#cue-bar { display: none; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); flex-wrap: wrap; }
-body.perform #cue-bar { display: flex; }
+#cue-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex-wrap: wrap; }
+body.perform #game-row { flex-direction: column; }
 .cue-label { color: var(--text-3); font-size: 12px; margin-right: 4px; }
 .cue-empty { color: var(--text-3); font-size: 12px; }
-#cue-bar .cue { min-width: 92px; padding: 10px 14px; font-size: 14px; display: inline-flex; gap: 8px; align-items: baseline; }
+body.perform #cue-bar .cue { min-width: 92px; padding: 10px 14px; font-size: 14px; display: inline-flex; gap: 8px; align-items: baseline; }
 #cue-bar .cue small { color: var(--text-3); font-size: 11px; }
 #cue-bar .cue.current { background: #1f3a2f; border-color: #3fcf8e; color: #d6ffe9; }
 #cue-bar .cue.cued { border-color: #ffd27a; box-shadow: 0 0 0 2px rgba(255, 210, 122, 0.3); animation: cue-blink 0.8s steps(2) infinite; }
