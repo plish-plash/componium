@@ -21,7 +21,7 @@ use crate::audition;
 use crate::game::{GameCtx, GameParams};
 use crate::graph::{
     describe, section_key, value_view, CompileReport, Enter, EvalContext, Graph, GraphDoc,
-    NodeIssue, SinkOutput,
+    NodeIssue, PreviousSection, SinkOutput,
 };
 use crate::json::Json;
 use crate::live::{LiveCtx, LiveInput, Message};
@@ -319,6 +319,8 @@ struct Transport {
     target: Option<usize>,
     /// The tempo it was entered at, to move to the section's own over the first bar.
     ramp_from: Option<f64>,
+    /// The section played before the one at `p0`, with `until` as a play tick.
+    previous: Option<PreviousSection>,
 }
 
 impl Transport {
@@ -681,6 +683,16 @@ impl Engine {
             }
             None => (0, tick, 0, 0),
         };
+        // Away from playback, sections follow each other in order.
+        let previous = match live_offset {
+            Some(p) if self.playing => self
+                .previous_section(self.transport_at(p as Ticks), p as Ticks)
+                .map(|b| b.since(p - local as i64)),
+            Some(_) => None,
+            None => section
+                .and_then(|i| i.checked_sub(1))
+                .and_then(|i| self.as_previous(i, 0)),
+        };
         let window = self.meter.ticks_per_bar() * PREVIEW_BARS;
         let start = local - local % window;
         PreviewTarget {
@@ -692,6 +704,7 @@ impl Engine {
                 sync: self.synchronous,
                 section: key,
                 repeat,
+                previous,
                 live: live_offset.and_then(|p| self.live_ctx(p - local as i64)),
                 game: Some(self.game_ctx(live_offset.map(|p| p - local as i64))),
                 ..EvalContext::new(
@@ -1671,6 +1684,10 @@ impl Engine {
     /// Goes to a section at the bar line at play tick `p`.
     fn enter(&mut self, section: usize, target: Option<usize>, p: Ticks) {
         let tempo = self.tempo_at_tick(p as f64).map(|t| t.bpm);
+        let previous = p.checked_sub(1).and_then(|last| {
+            let (tick, _) = self.transport_at(last).map(last)?;
+            self.as_previous(self.song.locate(tick)?, p)
+        });
         // A new lap, even if the section is the one playing.
         let lap = self
             .transport
@@ -1681,8 +1698,34 @@ impl Engine {
         }
         self.move_to(self.song.sections[section].start, p, lap + 1);
         self.transport.target = target;
+        self.transport.previous = previous;
         self.transport.ramp_from = tempo.filter(|_| self.as_states());
         self.release_crossing(p);
+    }
+
+    /// A section as the previous one, having given way at play tick `until`.
+    fn as_previous(&self, section: usize, until: Ticks) -> Option<PreviousSection> {
+        let s = self.song.sections.get(section)?;
+        Some(PreviousSection {
+            section: s.key,
+            repeat: s.repeat,
+            until: until as i64,
+        })
+    }
+
+    /// The section played before the one at play tick `p`, with `until` as a play tick.
+    fn previous_section(&self, transport: &Transport, p: Ticks) -> Option<PreviousSection> {
+        let (tick, _) = transport.map(p)?;
+        let i = self.song.locate(tick)?;
+        let section = &self.song.sections[i];
+        let local = tick - section.start;
+        // Going through the song, the section before in it.
+        let alone = transport.range == Some((section.start, section.end()));
+        if !alone && p - transport.p0 > local {
+            let before = i.checked_sub(1).unwrap_or(self.song.sections.len() - 1);
+            return self.as_previous(before, p - local);
+        }
+        transport.previous
     }
 
     /// The mapping in effect at play tick `p`.
@@ -1702,6 +1745,9 @@ impl Engine {
         let goes_on = next.from == from;
         let lap = if goes_on { lap } else { lap + 1 };
         let target = self.transport.target.filter(|_| goes_on);
+        let previous = self
+            .previous_section(&self.transport, p)
+            .filter(|_| goes_on);
         let heard = self.playhead(self.now) as Ticks;
         self.past_transports.push(self.transport);
         // Keep those since the playhead, and the one it is in.
@@ -1710,6 +1756,7 @@ impl Engine {
         self.transport = Transport {
             lap,
             target,
+            previous,
             ..next
         };
     }
@@ -2011,12 +2058,16 @@ impl Engine {
         if graph != self.rack_now {
             self.push_rack(graph, self.time_of(p));
         }
+        let offset = p as i64 - local as i64;
         let ctx = EvalContext {
             sync: self.synchronous,
             section: key,
             repeat,
-            live: self.live_ctx(p as i64 - local as i64),
-            game: Some(self.game_ctx(Some(p as i64 - local as i64))),
+            previous: self
+                .previous_section(&self.transport, p)
+                .map(|b| b.since(offset)),
+            live: self.live_ctx(offset),
+            game: Some(self.game_ctx(Some(offset))),
             ..EvalContext::new(local, local + len, self.meter, salt)
         };
         let (sinks, modules) = self.song.graphs[graph].evaluate_window(&ctx);
@@ -2283,11 +2334,12 @@ impl Engine {
     /// moves as finely as in playback; without it (the overview), once a beat.
     pub fn song_notes(&self, bars: u32, sync: bool) -> Vec<SinkOutput> {
         let song = self.pending_song.as_ref().unwrap_or(&self.song);
-        let mut spans: Vec<(usize, Ticks, Ticks, u64, u32, u64)> = Vec::new();
+        let mut spans = Vec::new();
         if song.sections.is_empty() {
             let length = bars.max(1) * self.meter.ticks_per_bar();
-            spans.push((0, 0, length, 0, 0, self.section_salt(None, 0)));
+            spans.push((0, 0, length, 0, 0, self.section_salt(None, 0), None));
         } else {
+            let mut before = None;
             for (i, s) in song.sections.iter().enumerate() {
                 spans.push((
                     s.graph,
@@ -2296,17 +2348,24 @@ impl Engine {
                     s.key,
                     s.repeat,
                     self.section_salt(Some(i), 0),
+                    before,
                 ));
+                before = Some(PreviousSection {
+                    section: s.key,
+                    repeat: s.repeat,
+                    until: 0,
+                });
             }
         }
         let slice = if sync { self.slice } else { PPQ };
         let mut out: Vec<SinkOutput> = Vec::new();
-        for (graph, start, length, key, repeat, salt) in spans {
+        for (graph, start, length, key, repeat, salt, before) in spans {
             let ctx = EvalContext {
                 sync,
                 section: key,
                 repeat,
                 game: Some(self.game_ctx(None)),
+                previous: before,
                 ..EvalContext::new(0, length, self.meter, salt)
             };
             for mut sink in song.graphs[graph].evaluate_sliced(&ctx, slice) {

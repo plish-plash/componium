@@ -152,6 +152,28 @@ pub struct EvalContext<'a> {
     pub live: Option<LiveCtx<'a>>,
     /// The game parameters (all 0 without them).
     pub game: Option<GameCtx<'a>>,
+    /// The section played before this one, if any.
+    pub previous: Option<PreviousSection>,
+}
+
+/// The section played before the one being evaluated.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PreviousSection {
+    /// Its [`section_key`] and repeat.
+    pub section: u64,
+    pub repeat: u32,
+    /// The tick of the evaluation at which it gave way (before 0 on later passes).
+    pub until: i64,
+}
+
+impl PreviousSection {
+    /// The same, with `until` counted from tick `offset` on.
+    pub(crate) fn since(self, offset: i64) -> PreviousSection {
+        PreviousSection {
+            until: self.until - offset,
+            ..self
+        }
+    }
 }
 
 /// A section name as nodes compare it: case and surrounding spaces don't matter.
@@ -180,6 +202,7 @@ impl EvalContext<'_> {
             repeat: 0,
             live: None,
             game: None,
+            previous: None,
         }
     }
 

@@ -85,7 +85,8 @@ pub static SECTION: NodeSpec = NodeSpec {
     summary: "A value for each section of the song",
     help: "A value for each section of the arrangement: 'A = 1, B = 2, Outro = 0'. '*' means any \
            section, and 'A#2' only the second time A comes round; the first entry that matches \
-           counts. Default is used for sections not listed, and without an arrangement.",
+           counts. Default is used for sections not listed, and without an arrangement. With \
+           Glide bars, the value moves over that many bars from the one the section before had.",
     inputs: &[],
     outputs: &[port("control", PortType::Control)],
     params: &[
@@ -103,6 +104,16 @@ pub static SECTION: NodeSpec = NodeSpec {
                 min: -20_000.0,
                 max: 20_000.0,
                 step: 0.01,
+                default: 0.0,
+            },
+        },
+        ParamSpec {
+            name: "glide",
+            label: "Glide bars",
+            kind: ParamKind::Number {
+                min: 0.0,
+                max: 16.0,
+                step: 0.25,
                 default: 0.0,
             },
         },
@@ -142,11 +153,11 @@ impl Pattern {
         }
     }
 
-    fn matches(self, ctx: &EvalContext) -> bool {
+    fn matches(self, section: u64, played: u32) -> bool {
         match self {
             Pattern::Any => true,
             Pattern::Section { key, repeat } => {
-                key == ctx.section && repeat.is_none_or(|r| r == ctx.repeat)
+                key == section && repeat.is_none_or(|r| r == played)
             }
         }
     }
@@ -177,25 +188,43 @@ fn parse_values(text: &str) -> Result<Vec<(Pattern, f64)>, String> {
 struct Section {
     values: Vec<(Pattern, f64)>,
     default: f64,
+    /// In bars.
+    glide: f64,
 }
 
 pub fn build_section(p: &Params) -> Result<Box<dyn NodeImpl>, String> {
     Ok(Box::new(Section {
         values: parse_values(&p.text("values"))?,
         default: p.number("default"),
+        glide: p.number("glide"),
     }))
 }
 
 impl Section {
-    /// The value of the first entry matching the section in `ctx`, or the default.
-    fn value(&self, ctx: &EvalContext) -> f64 {
-        if ctx.section == 0 {
+    /// The value of the first entry matching a section, or the default.
+    fn value_in(&self, section: u64, repeat: u32) -> f64 {
+        if section == 0 {
             return self.default;
         }
         self.values
             .iter()
-            .find(|(p, _)| p.matches(ctx))
+            .find(|(p, _)| p.matches(section, repeat))
             .map_or(self.default, |&(_, v)| v)
+    }
+
+    /// The value at the start of `ctx`, on the way from the previous section's.
+    fn value(&self, ctx: &EvalContext) -> f64 {
+        let value = self.value_in(ctx.section, ctx.repeat);
+        let glide = self.glide * ctx.meter.ticks_per_bar() as f64;
+        let Some(before) = ctx.previous else {
+            return value;
+        };
+        let since = (ctx.start as i64 - before.until) as f64;
+        if since >= glide {
+            return value;
+        }
+        let from = self.value_in(before.section, before.repeat);
+        from + (value - from) * (since / glide).max(0.0)
     }
 }
 
@@ -254,6 +283,7 @@ mod tests {
         let section = |values: &str, default| Section {
             values: parse_values(values).unwrap(),
             default,
+            glide: 0.0,
         };
         let ctx = |name: &str, repeat| EvalContext {
             section: section_key(name),

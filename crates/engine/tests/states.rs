@@ -188,3 +188,74 @@ fn a_player_changes_state() {
     run(&mut player, 1.0);
     assert_eq!(player.state(), Some("Winter"));
 }
+
+/// A note on every beat whose number a Section control sets, gliding over 2 bars.
+fn gliding(mode: &str) -> Engine {
+    let text = project(
+        mode,
+        r#"{"name":"A","bars":3},{"name":"B","bars":1},{"name":"C","bars":2}"#,
+    )
+    .replacen(
+        r#""nodes":["#,
+        r#""nodes":[{"id":"s","type":"section",
+        "params":{"values":"A = 40, B = 80, C = 60","glide":2}},"#,
+        1,
+    )
+    .replacen(
+        r#""wires":["#,
+        r#""wires":[{"from":{"node":"s","port":"control"},
+        "to":{"node":"d","port":"param.note"}},"#,
+        1,
+    );
+    let mut e = Engine::new();
+    let report = e.load(&Project::parse(&text).unwrap());
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
+    e
+}
+
+fn note_numbers(e: &mut Engine, bars: usize, requests: &[(usize, &str)]) -> Vec<u8> {
+    let mut notes = Vec::new();
+    e.play(0.0, 1);
+    for ms in 0..bars * 2000 + 30 {
+        for (_, name) in requests.iter().filter(|r| ms == r.0 * 2000 + 1000) {
+            assert!(e.request_state(name));
+        }
+        for m in e.poll(ms as f64 / 1000.0) {
+            if m.bytes[0] & 0xf0 == 0x90 {
+                notes.push(m.bytes[1]);
+            }
+        }
+    }
+    e.stop();
+    notes
+}
+
+#[test]
+fn a_section_value_glides_from_the_one_before() {
+    // B is one bar long, so its glide goes on through its second pass.
+    let notes = note_numbers(&mut gliding("states"), 6, &[(0, "B")]);
+    assert_eq!(notes[..4], [40; 4]);
+    assert_eq!(
+        notes[4..16],
+        [40, 45, 50, 55, 60, 65, 70, 75, 80, 80, 80, 80]
+    );
+    // The same in a song, as played and as exported.
+    let mut e = gliding("song");
+    let notes = note_numbers(&mut e, 6, &[]);
+    let expected = [
+        [40; 4],
+        [40; 4],
+        [40; 4],
+        [40, 45, 50, 55],
+        [80, 78, 75, 73],
+        [70, 68, 65, 63],
+    ];
+    assert_eq!(notes, expected.concat());
+    let exported = e.song_notes(1, true);
+    let exported: Vec<u8> = exported[0]
+        .notes
+        .iter()
+        .map(|n| n.pitch.step() as u8)
+        .collect();
+    assert_eq!(exported, notes);
+}
