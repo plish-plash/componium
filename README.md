@@ -98,6 +98,8 @@ The examples play through the built-in instruments on your default audio output.
   a rhythm as clicks, through a preview instrument, even while the song plays.
 - Hover a wire to see what it carries: the value on that output, drawn like a preview,
   with its text. Wires into and out of groups show the value from the node that makes it.
+- **File ▾ › Tidy up** (Ctrl+L) lays out the open patch or group in rows, from left to right;
+  undo puts everything back.
 - Edits apply while playing. Ctrl+S saves a `.componium` file, and the current patch is
   also autosaved between sessions.
 
@@ -310,6 +312,7 @@ after its group) and the tempo changes.
 | Group, ungroup | Ctrl+G, Ctrl+Shift+G |
 | Open a group, go back up | Enter (or double-click its header), Esc |
 | Frame everything | F |
+| Tidy up the open patch or group | Ctrl+L |
 | Show or hide the inspector | I |
 | Save, save as, open | Ctrl+S, Ctrl+Shift+S, Ctrl+O |
 | Zoom, pan, select a box | Mouse wheel, drag the background, Shift-drag |

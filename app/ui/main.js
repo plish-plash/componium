@@ -181,6 +181,25 @@ function unplaced(g) {
   return (g?.nodes ?? []).some((n) => typeof n.x !== 'number' || typeof n.y !== 'number' || unplaced(n.graph));
 }
 
+/** Lays out the graph being edited (the song, or the open group) afresh, as one undo step. */
+async function tidyUp() {
+  const g = editor.g;
+  if (!g.nodes.length) return;
+  // As a group's inside, so that the group's own ports get places too.
+  const nodes = g.nodes.map(({ x, y, ...n }) => n);
+  const group = { id: 'g', type: 'group', x: 0, y: 0, graph: { nodes, wires: g.wires } };
+  try {
+    const { graph } = (await api.call('lay_out', { nodes: [group], wires: [] })).nodes[0];
+    if (editor.g !== g) return; // Another graph was opened meanwhile.
+    history.last = 0;
+    editor.moveNodes(graph.nodes, graph.io);
+    history.last = 0;
+    setStatus('Tidied up', true);
+  } catch (e) {
+    setStatus(`Couldn't tidy up: ${e.message ?? e}`);
+  }
+}
+
 async function load(doc, path = null, isDirty = false) {
   if (unplaced(doc)) doc = await api.call('lay_out', doc);
   editor.load(doc);
@@ -888,6 +907,8 @@ async function init() {
     ['Save', null, () => save(false), 'Ctrl+S'],
     ['Save as…', null, () => save(true), 'Ctrl+Shift+S'],
     null,
+    ['Tidy up', 'Lays out the open patch or group in rows, from left to right', tidyUp, 'Ctrl+L'],
+    null,
     ['Export WAV audio…', 'The built-in instruments, rendered faster than real time', () => exportFile('wav')],
     ['Export MIDI file…', 'One track per part, with tempo changes', () => exportFile('midi')],
   ]);
@@ -963,6 +984,9 @@ async function init() {
     } else if (mod && key === 'o') {
       e.preventDefault();
       open();
+    } else if (mod && key === 'l' && !isTyping(e)) {
+      e.preventDefault();
+      tidyUp();
     } else if (mod && (key === 'z' || key === 'y') && !isTyping(e)) {
       e.preventDefault();
       undoRedo(key === 'y' || e.shiftKey);

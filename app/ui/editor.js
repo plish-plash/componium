@@ -701,6 +701,18 @@ export class Editor {
     this.changed(true);
   }
 
+  /** Moves nodes of the current graph to the places of those in `placed`, and its ports to `io`. */
+  moveNodes(placed, io) {
+    for (const { id, x, y } of placed) {
+      const n = this.g.nodes.find((m) => m.id === id);
+      if (n) Object.assign(n, { x, y });
+    }
+    if (this.path.length) this.g.io = structuredClone(io);
+    this.renderAll();
+    this.frame();
+    this.changed(false);
+  }
+
   /** Shows or hides a parameter of a node inside this group on the group node. */
   toggleExposed(key) {
     const list = this.g.exposed ?? (this.g.exposed = []);
