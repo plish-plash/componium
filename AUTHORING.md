@@ -12,7 +12,7 @@ You can't see the canvas or hear the sound from a file, so check each step by re
 componium-cli check patch.componium                   # what is wrong; fix this first
 componium-cli describe patch.componium --section B    # what each part plays, and the harmony
 componium-cli probe patch.componium mel.notes --bar 9 # the value on one wire
-componium-cli render patch.componium out.wav          # levels: the mix, each part, each bar
+componium-cli render patch.componium out.wav          # levels: the mix, each part, each band and bar
 ```
 
 (`cargo run --release -p componium-cli --` in place of `componium-cli` runs it from here.)
@@ -167,6 +167,12 @@ Changing the key in one place moves everything.
 - Compare the parts by loudness (LUFS) in `render`. The leading part should be the loudest or
   close to it. In the examples, parts sit between about −20 and −33 LUFS, and mixes at −18 to −21
   with peaks under −1 dBFS.
+- The octave band table in `render` shows which parts share a frequency range. Compare down a
+  column, not along a row: levels normally fall towards the high bands. Where a part is well
+  above the lead in the lead's strongest bands, it may cover it: lower it, move it an octave,
+  filter it, or thin it out. Parts that play at different moments don't cover each other.
+- `render --spectrum --solo node` shows every bar's bands, to check that a filter sweep or a
+  buildup really opens up.
 - Low parts measure louder than they seem on small speakers, and higher up the strings cut
   through; the balance is the first thing to have checked by ear.
 - Keep bass and deep drums near the centre, and spread the rest: `pan` 15 to 30 either way.

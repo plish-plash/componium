@@ -31,6 +31,7 @@ struct Options {
     section: Option<String>,
     solo: Option<String>,
     parts: bool,
+    spectrum: bool,
     profile: bool,
 }
 
@@ -46,6 +47,7 @@ fn parse_options(args: &[String], second: Option<&str>) -> Result<Options, Strin
         section: None,
         solo: None,
         parts: true,
+        spectrum: false,
         profile: false,
     };
     let mut positional = Vec::new();
@@ -77,6 +79,7 @@ fn parse_options(args: &[String], second: Option<&str>) -> Result<Options, Strin
             "--section" => o.section = Some(value("--section")?),
             "--solo" => o.solo = Some(value("--solo")?),
             "--no-parts" => o.parts = false,
+            "--spectrum" => o.spectrum = true,
             "--profile" => o.profile = true,
             flag if flag.starts_with("--") => return Err(format!("unknown option '{flag}'")),
             _ => positional.push(a.clone()),
@@ -211,7 +214,8 @@ pub fn cmd_render(args: &[String]) -> CmdResult {
             .transpose()?,
         ..Default::default()
     };
-    let (audio, stats, report) = inspect::levels(&p.engine, p.engine.bpm(), &options, o.parts);
+    let (audio, stats, report) =
+        inspect::levels(&p.engine, p.engine.bpm(), &options, o.parts, o.spectrum);
     let wav = componium_synth::wav::encode_stereo(&audio, options.sample_rate);
     std::fs::write(out, wav).map_err(|e| format!("can't write {out}: {e}"))?;
     println!(

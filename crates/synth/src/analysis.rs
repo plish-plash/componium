@@ -1,6 +1,6 @@
 //! Measurements of rendered audio, so levels and balance can be checked without
 //! listening: peak and true peak, RMS, integrated loudness (ITU-R BS.1770 / EBU R128),
-//! clipping, crest factor, stereo width and a rough spectral balance.
+//! clipping, crest factor, stereo width, spectral centroid and levels by octave band.
 //!
 //! Audio is interleaved stereo, as the rack renders it.
 
@@ -26,8 +26,6 @@ pub struct Levels {
     pub width: f64,
     /// Where the spectrum's energy is centred, in Hz.
     pub centroid: f64,
-    /// Share of the energy below 250 Hz, from 250 Hz to 4 kHz, and above 4 kHz.
-    pub bands: [f64; 3],
 }
 
 /// Decibels of a linear amplitude, floored.
@@ -50,7 +48,6 @@ pub fn analyze(stereo: &[f32], sample_rate: u32) -> Levels {
         mid += (l + r) * (l + r);
         side += (l - r) * (l - r);
     }
-    let (centroid, bands) = spectrum(stereo, sample_rate);
     Levels {
         peak: db(peak),
         true_peak: db(true_peak(stereo).max(peak)),
@@ -63,8 +60,7 @@ pub fn analyze(stereo: &[f32], sample_rate: u32) -> Levels {
         } else {
             0.0
         },
-        centroid,
-        bands,
+        centroid: centroid(stereo, sample_rate),
     }
 }
 
@@ -204,53 +200,84 @@ fn true_peak(stereo: &[f32]) -> f64 {
     peak
 }
 
-/// The spectral centroid and the low / mid / high energy shares, from the average power
-/// spectrum of the mid channel (4096-point frames, Hann window, half overlap).
-fn spectrum(stereo: &[f32], sample_rate: u32) -> (f64, [f64; 3]) {
-    const N: usize = 4096;
-    let mid: Vec<f64> = stereo
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|f| 0.5 * (f[0] as f64 + f[1] as f64))
+/// Samples per spectrum frame; frames overlap by half.
+const FRAME: usize = 4096;
+
+/// Calls `f` with each frame's centre (in stereo frames) and power spectrum, both channels
+/// together. The squared windows of overlapping frames add up to 1, so no moment counts
+/// more than another.
+fn power_spectra(stereo: &[f32], mut f: impl FnMut(usize, &[f64])) {
+    let (audio, _) = stereo.as_chunks::<2>();
+    let window: Vec<f64> = (0..FRAME)
+        .map(|i| (PI * (i as f64 + 0.5) / FRAME as f64).sin())
         .collect();
-    let mut power = vec![0.0f64; N / 2];
-    let window: Vec<f64> = (0..N)
-        .map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / N as f64).cos())
-        .collect();
-    let mut start = 0;
-    let mut buf = vec![(0.0, 0.0); N];
-    while start + N <= mid.len() {
-        for (i, b) in buf.iter_mut().enumerate() {
-            *b = (mid[start + i] * window[i], 0.0);
+    let mut buf = vec![(0.0, 0.0); FRAME];
+    let mut power = vec![0.0; FRAME / 2];
+    for centre in (0..audio.len()).step_by(FRAME / 2) {
+        for (i, (b, w)) in buf.iter_mut().zip(&window).enumerate() {
+            let at = (centre + i).checked_sub(FRAME / 2);
+            let [l, r] = at.and_then(|i| audio.get(i)).copied().unwrap_or([0.0; 2]);
+            *b = (l as f64 * w, r as f64 * w);
         }
+        // One transform for both channels: a bin and its mirror image together hold the
+        // power of left and right.
         fft(&mut buf);
-        for (p, &(re, im)) in power.iter_mut().zip(&buf) {
-            *p += re * re + im * im;
+        for (k, p) in power.iter_mut().enumerate().skip(1) {
+            let ((a, b), (c, d)) = (buf[k], buf[FRAME - k]);
+            *p = a * a + b * b + c * c + d * d;
         }
-        start += N / 2;
+        f(centre, &power);
     }
-    let hz = |bin: usize| bin as f64 * sample_rate as f64 / N as f64;
-    let total: f64 = power.iter().sum();
-    if total <= 0.0 {
-        return (0.0, [0.0; 3]);
+}
+
+/// Where the spectrum's energy is centred, in Hz.
+fn centroid(stereo: &[f32], sample_rate: u32) -> f64 {
+    let (mut total, mut weighted) = (0.0, 0.0);
+    power_spectra(stereo, |_, power| {
+        for (k, p) in power.iter().enumerate() {
+            total += p;
+            weighted += k as f64 * p;
+        }
+    });
+    if total > 0.0 {
+        weighted / total * sample_rate as f64 / FRAME as f64
+    } else {
+        0.0
     }
-    let centroid = power
-        .iter()
-        .enumerate()
-        .map(|(i, p)| hz(i) * p)
-        .sum::<f64>()
-        / total;
-    let mut bands = [0.0; 3];
-    for (i, p) in power.iter().enumerate() {
-        let band = match hz(i) {
-            f if f < 250.0 => 0,
-            f if f < 4000.0 => 1,
-            _ => 2,
+}
+
+/// The octave bands of [`band_powers`], by their centres in Hz. The first also takes
+/// everything below it and the last everything above.
+pub const BANDS: [&str; 8] = ["63", "125", "250", "500", "1k", "2k", "4k", "8k"];
+
+/// The mean square in each octave band (their sum is the square of the [`rms`]), for each
+/// stretch between consecutive `bounds`, which are in stereo frames and ascending. A
+/// stretch shorter than half a spectrum frame (2048) may read as silent.
+pub fn band_powers(stereo: &[f32], sample_rate: u32, bounds: &[usize]) -> Vec<[f64; BANDS.len()]> {
+    let band_of: Vec<usize> = (0..FRAME / 2)
+        .map(|k| {
+            let hz = k as f64 * sample_rate as f64 / FRAME as f64;
+            let octave = (hz.max(1.0) / 62.5).log2().round();
+            octave.clamp(0.0, BANDS.len() as f64 - 1.0) as usize
+        })
+        .collect();
+    let mut out = vec![([0.0; BANDS.len()], 0usize); bounds.len().saturating_sub(1)];
+    power_spectra(stereo, |centre, power| {
+        let after = bounds.partition_point(|&b| b <= centre);
+        let Some((bands, frames)) = after.checked_sub(1).and_then(|i| out.get_mut(i)) else {
+            return;
         };
-        bands[band] += p / total;
-    }
-    (centroid, bands)
+        *frames += 1;
+        for (&band, p) in band_of.iter().zip(power) {
+            bands[band] += p;
+        }
+    });
+    // Each frame stands for half its length of two channels, and the transform scales
+    // power by the frame's length.
+    let scale = (FRAME * FRAME) as f64;
+    out.into_iter()
+        .map(|(bands, frames)| bands.map(|p| p / (scale * frames.max(1) as f64)))
+        .collect()
 }
 
 /// In-place radix-2 FFT of (re, im) pairs; the length must be a power of two.
@@ -330,7 +357,6 @@ mod tests {
         assert!(l.width < 1e-6, "mono");
         assert_eq!(l.clipped, 0);
         assert!((l.centroid - 1000.0).abs() < 30.0, "{}", l.centroid);
-        assert!(l.bands[1] > 0.99);
         let one_side = analyze(&sine(1000.0, -6.0, 2.0, 48_000, false), 48_000);
         assert!(
             (one_side.width - 1.0).abs() < 1e-6,
@@ -355,13 +381,28 @@ mod tests {
     }
 
     #[test]
-    fn bands_split_low_and_high() {
-        let mut low = sine(100.0, -12.0, 1.0, 48_000, true);
-        let high = sine(8000.0, -12.0, 1.0, 48_000, true);
-        for (a, b) in low.iter_mut().zip(&high) {
+    fn bands_hold_the_level_of_what_is_in_them() {
+        // A low and a quieter high sine, then only the high one in the left channel.
+        let sr = 48_000;
+        let mut x = sine(125.0, -12.0, 1.0, sr, true);
+        for (a, b) in x.iter_mut().zip(sine(8000.0, -30.0, 1.0, sr, true)) {
             *a += b;
         }
-        let l = analyze(&low, 48_000);
-        assert!((l.bands[0] - 0.5).abs() < 0.02 && (l.bands[2] - 0.5).abs() < 0.02);
+        x.extend(sine(8000.0, -30.0, 1.0, sr, false));
+        let bands = band_powers(&x, sr, &[0, 48_000, 96_000]);
+        let level = |stretch: usize, band: usize| 10.0 * bands[stretch][band].log10();
+        assert_eq!(bands.len(), 2);
+        assert!((level(0, 1) - -15.0).abs() < 0.3, "{}", level(0, 1));
+        assert!((level(0, 7) - -33.0).abs() < 0.3, "{}", level(0, 7));
+        // Leakage between bands stays more than 50 dB under what causes it.
+        assert!(level(0, 4) < -70.0, "{}", level(0, 4));
+        assert!((level(1, 7) - -36.0).abs() < 0.3, "{}", level(1, 7));
+
+        // Sound that differs between the channels counts in full, and the bands add up.
+        for pair in x.as_chunks_mut::<2>().0 {
+            pair[1] = -pair[0];
+        }
+        let sum: f64 = band_powers(&x, sr, &[0, 96_000])[0].iter().sum();
+        assert!((db(sum.sqrt()) - db(rms(&x))).abs() < 0.2);
     }
 }

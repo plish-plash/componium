@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::fmt::Write;
 
-use componium_synth::analysis::{self, Levels};
+use componium_synth::analysis::{self, Levels, BANDS};
 use componium_theory::{Note, Ticks, PPQ};
 
 use crate::control::Control;
@@ -667,44 +667,94 @@ fn roll(notes: &[&componium_theory::Note], bar: Ticks, bars: u32) -> String {
 fn levels_line(l: &Levels) -> String {
     format!(
         "peak {:.1} dBFS (true {:.1}), RMS {:.1}, loudness {:.1} LUFS, crest {:.1} dB, \
-         width {:.2}, centroid {:.0} Hz, low/mid/high {:.0}/{:.0}/{:.0}%, clipped {}",
-        l.peak,
-        l.true_peak,
-        l.rms,
-        l.lufs,
-        l.crest,
-        l.width,
-        l.centroid,
-        l.bands[0] * 100.0,
-        l.bands[1] * 100.0,
-        l.bands[2] * 100.0,
-        l.clipped
+         width {:.2}, centroid {:.0} Hz, clipped {}",
+        l.peak, l.true_peak, l.rms, l.lufs, l.crest, l.width, l.centroid, l.clipped
     )
 }
 
-/// RMS in dBFS of each bar of interleaved audio whose start is song tick 0.
-fn bar_levels(engine: &Engine, audio: &[f32], sample_rate: u32, bars: u32) -> Vec<f64> {
+/// Where each bar of the song starts in its audio, in stereo frames, and where the last ends.
+fn bar_bounds(engine: &Engine, frames: usize, sample_rate: u32, bars: u32) -> Vec<usize> {
     let bar = engine.meter().ticks_per_bar();
     let total = length(engine, bars).div_ceil(bar);
-    (0..total)
-        .map(|b| {
-            let frame = |t: Ticks| {
-                ((seconds_at(engine, t) * sample_rate as f64) as usize).min(audio.len() / 2)
-            };
-            let (from, to) = (frame(b * bar), frame((b + 1) * bar));
-            analysis::db(analysis::rms(&audio[2 * from..2 * to]))
-        })
+    (0..=total)
+        .map(|b| ((seconds_at(engine, b * bar) * sample_rate as f64) as usize).min(frames))
         .collect()
 }
 
+/// A level in a table: whole decibels, or `-` for silence.
+fn cell(db: f64) -> String {
+    if db < SILENT_DB {
+        "-".to_string()
+    } else {
+        format!("{db:.0}")
+    }
+}
+
+/// One render, measured bar by bar.
+struct Measured {
+    name: String,
+    /// RMS of each bar, in dBFS.
+    rms: Vec<f64>,
+    /// Mean square of each bar in each octave band.
+    bands: Vec<[f64; BANDS.len()]>,
+}
+
+impl Measured {
+    fn new(name: String, audio: &[f32], sample_rate: u32, bounds: &[usize]) -> Measured {
+        Measured {
+            name,
+            rms: bounds
+                .windows(2)
+                .map(|w| analysis::db(analysis::rms(&audio[2 * w[0]..2 * w[1]])))
+                .collect(),
+            bands: analysis::band_powers(audio, sample_rate, bounds),
+        }
+    }
+
+    /// The bands averaged over the bars that aren't silent, so a part that plays in one
+    /// section compares with one that plays throughout.
+    fn average_bands(&self) -> [f64; BANDS.len()] {
+        let mut sum = [0.0; BANDS.len()];
+        let mut bars = 0;
+        for (bands, _) in self.sounding() {
+            bars += 1;
+            for (s, p) in sum.iter_mut().zip(bands) {
+                *s += p;
+            }
+        }
+        sum.map(|s| s / bars.max(1) as f64)
+    }
+
+    /// The bands and index of each bar that isn't silent.
+    fn sounding(&self) -> impl Iterator<Item = (&[f64; BANDS.len()], usize)> {
+        let bars = self.bands.iter().zip(&self.rms).enumerate();
+        bars.filter(|(_, (_, &rms))| rms >= SILENT_DB)
+            .map(|(i, (bands, _))| (bands, i))
+    }
+}
+
+/// A row of band levels (mean squares), under [`band_header`].
+fn band_cells(bands: &[f64; BANDS.len()]) -> String {
+    bands
+        .iter()
+        .map(|p| format!("  {:>4}", cell(analysis::db(p.sqrt()))))
+        .collect()
+}
+
+fn band_header() -> String {
+    BANDS.iter().map(|b| format!("  {b:>4}")).collect()
+}
+
 /// Renders the patch and measures it: the mix, then (with `parts`) each instrument
-/// played alone through the rest of the patch, and every bar's level for each. Returns
+/// played alone through the rest of the patch, with the level of each by octave band and
+/// by bar. `spectrum` adds the mix's (or the solo's) octave bands for every bar. Returns
 /// the mix and the report.
 pub fn levels(
     engine: &Engine,
     bpm: f64,
     options: &RenderOptions,
     parts: bool,
+    spectrum: bool,
 ) -> (Vec<f32>, offline::RenderStats, String) {
     let doc = engine.doc();
     let sr = options.sample_rate;
@@ -716,7 +766,11 @@ pub fn levels(
         .map_or("Mix".to_string(), |s| format!("Solo {s}"));
     let _ = writeln!(out, "{what}: {}", levels_line(&analysis::analyze(&mix, sr)));
 
-    let mut columns = vec![(what.clone(), bar_levels(engine, &mix, sr, options.bars))];
+    let measure = |name: String, audio: &[f32]| {
+        let bounds = bar_bounds(engine, audio.len() / 2, sr, options.bars);
+        Measured::new(name, audio, sr, &bounds)
+    };
+    let mut columns = vec![measure(what.clone(), &mix)];
     if parts && options.solo.is_none() {
         let instruments: Vec<String> = note_parts(engine, options.bars)
             .into_iter()
@@ -739,31 +793,47 @@ pub fn levels(
                 "  {name}: {}",
                 levels_line(&analysis::analyze(&audio, sr))
             );
-            columns.push((name, bar_levels(engine, &audio, sr, options.bars)));
+            columns.push(measure(name, &audio));
         }
+    }
+    let width = |name: &str| name.chars().count().clamp(5, 12);
+    let short = |name: &str| name.chars().take(12).collect::<String>();
+
+    let _ = writeln!(
+        out,
+        "\nRMS by octave band (Hz), over the bars each plays in (dBFS; - is silent):"
+    );
+    let names = columns.iter().map(|c| width(&c.name)).max().unwrap_or(5);
+    let _ = writeln!(out, "  {:names$}{}", "", band_header());
+    for c in &columns {
+        let cells = band_cells(&c.average_bands());
+        let _ = writeln!(out, "  {:names$}{cells}", short(&c.name));
     }
 
     let _ = writeln!(out, "\nRMS per bar (dBFS; - is silent):");
-    let width = |name: &str| name.chars().count().clamp(5, 12);
     let mut header = String::from("  bar");
-    for (name, _) in &columns {
-        let short: String = name.chars().take(12).collect();
-        let _ = write!(header, "  {short:>w$}", w = width(name));
+    for c in &columns {
+        let _ = write!(header, "  {:>w$}", short(&c.name), w = width(&c.name));
     }
     let _ = writeln!(out, "{header}");
-    let rows = columns.first().map_or(0, |c| c.1.len());
+    let rows = columns.first().map_or(0, |c| c.rms.len());
     for b in 0..rows {
         let mut line = format!("  {:>3}", b + 1);
-        for (name, levels) in &columns {
-            let v = levels[b];
-            let cell = if v < SILENT_DB {
-                "-".to_string()
-            } else {
-                format!("{v:.0}")
-            };
-            let _ = write!(line, "  {cell:>w$}", w = width(name));
+        for c in &columns {
+            let _ = write!(line, "  {:>w$}", cell(c.rms[b]), w = width(&c.name));
         }
         let _ = writeln!(out, "{line}");
+    }
+
+    if spectrum {
+        let _ = writeln!(
+            out,
+            "\n{what}, RMS per bar by octave band (Hz; dBFS; silent bars left out):"
+        );
+        let _ = writeln!(out, "  bar{}", band_header());
+        for (bands, b) in columns[0].sounding() {
+            let _ = writeln!(out, "  {:>3}{}", b + 1, band_cells(bands));
+        }
     }
     (mix, stats, out)
 }
@@ -976,7 +1046,7 @@ mod tests {
             tail: 0.5,
             ..Default::default()
         };
-        let (mix, _, text) = levels(&e, 120.0, &options, true);
+        let (mix, _, text) = levels(&e, 120.0, &options, true, false);
         assert!(!mix.is_empty());
         assert!(text.starts_with("Mix: peak"), "{text}");
         assert!(text.contains("\n  a: peak"), "{text}");
@@ -994,6 +1064,40 @@ mod tests {
             assert_eq!(row[2], "-", "{table}");
             assert!(row[1].parse::<f64>().unwrap() > -40.0);
         }
+    }
+
+    #[test]
+    fn levels_show_octave_bands() {
+        let (e, _) = engine(TWO_PARTS);
+        let options = RenderOptions {
+            bars: 2,
+            tail: 0.5,
+            ..Default::default()
+        };
+        let row = |text: &str, name: &str| -> Vec<String> {
+            let line = text
+                .lines()
+                .find(|l| l.split_whitespace().next() == Some(name));
+            let cells = line.unwrap_or_else(|| panic!("no {name}: {text}"));
+            cells.split_whitespace().skip(1).map(String::from).collect()
+        };
+        let (_, _, text) = levels(&e, 120.0, &options, true, false);
+        let table = text.split("RMS by octave band").nth(1).unwrap();
+        // The synth plays C4 to C5 and is all there is in the mix; the drums are silent.
+        let synth = row(table, "a");
+        assert_eq!(synth.len(), BANDS.len());
+        assert_eq!(synth, row(table, "Mix"));
+        let level = |band: usize| synth[band].parse::<f64>().unwrap_or(SILENT_DB);
+        assert!(level(2) > level(0) + 20.0, "{table}");
+        assert_eq!(row(table, "k"), ["-"; BANDS.len()]);
+        assert!(!text.contains("per bar by octave band"));
+
+        let (_, _, text) = levels(&e, 120.0, &options, false, true);
+        let table = text
+            .split("Mix, RMS per bar by octave band")
+            .nth(1)
+            .unwrap();
+        assert_eq!(row(table, "2").len(), BANDS.len(), "{table}");
     }
 
     #[test]

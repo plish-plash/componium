@@ -19,7 +19,8 @@ cargo run --release -p componium-cli -- describe patch.componium        # sectio
                                                                         # broken counterpoint rules; --section B
 cargo run --release -p componium-cli -- probe patch.componium node.port --bar 17  # the value on one output, as text
 cargo run --release -p componium-cli -- render patch.componium out.wav  # (or out.mid) render and measure: the mix, each part
-                                                                        # alone, RMS per bar, live CPU load; --solo node,
+                                                                        # alone, octave bands, RMS per bar, live CPU load;
+                                                                        # --spectrum (bands per bar), --solo node,
                                                                         # --set param=0..1, --profile, --bars, --salt
 cargo run --release -p componium-cli -- edit patch.componium ops.json   # change a patch with a list of operations (crates/engine/src/edit.rs)
 cargo run -q -p componium-cli -- nodes euclid string_synth              # these nodes' ports and settings (all of them: NODES.md)

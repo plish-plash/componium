@@ -25,8 +25,8 @@ PATCHES (.componium files, as the app saves them)
                                Counterpoint nodes broke
   probe <patch> <node[.port]>  the value on one output (a scale, chords, a rhythm, notes or
                                a control) over the 4 bars around --bar
-  render <patch> <out.wav>     render and measure: the mix, each part alone, every bar's
-                               level (or <out.mid> for a MIDI file)
+  render <patch> <out.wav>     render and measure: the mix, each part alone, their levels
+                               by octave band and by bar (or <out.mid> for a MIDI file)
   edit <patch> <ops.json>      change the file with a list of operations ('-' reads them
                                from standard input), all or none, then list its problems
 
@@ -40,6 +40,7 @@ PATCH OPTIONS
   --roll <n>        describe: bars of piano roll per part (default 4, 0 for none)
   --solo <node>     render: only this instrument (a node id; inside a group, its id there)
   --no-parts        render: measure the mix only
+  --spectrum        render: also every bar's level by octave band, of the mix or --solo
   --profile         render: time each sound node
 
 EDIT OPERATIONS

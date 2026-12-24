@@ -402,8 +402,10 @@ instruments whose sound never reaches an Audio out. `describe` prints the sectio
 the harmony every four bars and each part's notes (count per bar, ranges, a text piano
 roll), and the rules Counterpoint nodes broke; `--section B` keeps to one section. `probe` prints the value on one node's output, as hovering over its wire does in the
 editor, for the 4 bars around `--bar`. `render` writes the audio and measures it: peak, true peak, RMS, loudness
-(LUFS), crest, stereo width and spectral balance for the mix and for each part alone,
-plus every bar's level, so balance can be checked without listening.
+(LUFS), crest and stereo width for the mix and for each part alone, their levels by octave band
+(which parts share a frequency range) and every bar's level, so balance can be checked without
+listening. `--spectrum` adds the octave bands of every bar, for sweeps and buildups; with
+`--solo node`, of one part.
 
 The dev server runs the real engine behind the UI but sends no MIDI, which makes it
 handy for working on the editor.
