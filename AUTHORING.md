@@ -16,6 +16,11 @@ componium-cli render patch.componium out.wav          # levels: the mix, each pa
 ```
 
 (`cargo run --release -p componium-cli --` in place of `componium-cli` runs it from here.)
+An agent connected to `componium-cli mcp` has the same commands as tools (`check_patch`,
+`describe_patch`, `probe`, `render`, `edit_patch`), with the options as arguments: `--section B` is
+`"section": "B"`. Without `patch`, they work on the patch open in the app, where the user hears
+each edit, and `play`, `stop` and `set_game_param` control playback.
+
 Unlocked random nodes play differently for each `--salt`, so try a few before judging a patch.
 Numbers can show that a part is silent, clashes or is too loud, but not that it sounds good:
 ask someone to listen.

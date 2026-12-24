@@ -772,12 +772,17 @@ function watchUser() {
   }
 }
 
-/** Waits for the user to finish a drag or a word, then keeps what is typed in a field. */
-async function userPauses(deadline) {
-  while (busy.held || performance.now() - busy.typed < 1500) {
+/** Waits until the user isn't `doing()` something. */
+async function userDone(doing, deadline) {
+  while (doing()) {
     if (Date.now() > deadline) throw new Error('the user is in the middle of a change: try again in a moment');
     await new Promise((r) => setTimeout(r, 50));
   }
+}
+
+/** Waits for the user to finish a drag or a word, then keeps what is typed in a field. */
+async function userPauses(deadline) {
+  await userDone(() => busy.held || performance.now() - busy.typed < 1500, deadline);
   // The new document replaces the fields. Leaving one sets its value.
   const field = document.activeElement;
   if (field && isTyping({ target: field })) field.blur();
@@ -794,6 +799,15 @@ function docRevision() {
 
 async function answerAgent(command, args, deadline) {
   if (command === 'document') return { revision: docRevision(), name: baseName(filePath), doc: editor.doc };
+  if (command === 'set_param') {
+    const name = gameNames.find((n) => sameName(n, args.name));
+    if (!name) throw new Error(`no game parameter '${args.name}'${gameNames.length ? `, only ${gameNames.join(', ')}` : ': the patch has none'}`);
+    // Not in the middle of a drag, which would become two undo steps.
+    await userDone(() => busy.held, deadline);
+    await setGameValue(name, args.value);
+    setStatus(`An AI agent set ${name} to ${args.value}`, true);
+    return null;
+  }
   if (command !== 'replace_document') throw new Error(`unknown request '${command}'`);
   await userPauses(deadline);
   // Whoever asked has been told that it failed.
@@ -1009,7 +1023,7 @@ async function init() {
     ['Export MIDI file…', 'One track per part, with tempo changes', () => exportFile('midi')],
     ...(api.inApp ? [
       null,
-      ['Let AI agents edit this patch', 'Agents on this computer, through componium-cli mcp. Each change is one undo step', toggleAgents, null, 'agents-item'],
+      ['Let AI agents edit this patch', 'Agents on this computer (componium-cli mcp) can read, change and play it. Each change is one undo step', toggleAgents, null, 'agents-item'],
     ] : []),
   ]);
   dropdown('btn-midi', 'midi-menu');

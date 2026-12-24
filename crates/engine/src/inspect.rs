@@ -9,7 +9,7 @@ use componium_synth::analysis::{self, Levels, BANDS};
 use componium_theory::{Note, Ticks, PPQ};
 
 use crate::control::Control;
-use crate::engine::{Engine, Section};
+use crate::engine::{Engine, LoopMode, Section};
 use crate::graph::{
     describe as describe_value, section_key, CompileReport, Enter, GraphDoc, SinkOutput,
 };
@@ -362,6 +362,52 @@ fn section_label(s: &Section) -> String {
         0 | 1 => s.name.clone(),
         n => format!("{}#{n}", s.name),
     }
+}
+
+/// What the transport is doing: where it is, what it loops, what comes next, and the values
+/// of the game parameters.
+pub fn playback(engine: &Engine, now: f64) -> String {
+    let position = engine.position(now);
+    let (bar, beat, _) = engine.meter().position(position.song);
+    let label = |i: usize| engine.sections().get(i).map(section_label);
+    let states = engine.state().is_some();
+    let what = if states { "state" } else { "section" };
+    let mut out = format!(
+        "{} bar {} beat {}",
+        if engine.is_playing() {
+            "playing:"
+        } else {
+            "stopped; the next play starts at"
+        },
+        bar + 1,
+        beat + 1
+    );
+    if let Some(section) = position.section.and_then(label) {
+        let _ = write!(out, ", section {section}");
+    }
+    let _ = write!(out, ", {} bpm", num(position.bpm));
+    if position.bpm != engine.bpm() {
+        let _ = write!(out, " (the song's tempo is {})", num(engine.bpm()));
+    }
+    out.push('\n');
+    if let Some(state) = engine.state() {
+        let _ = writeln!(out, "state: {state} (of {})", engine.states().join(", "));
+    } else {
+        let _ = match engine.loop_mode() {
+            LoopMode::Off => writeln!(out, "loops: nothing"),
+            LoopMode::Song => writeln!(out, "loops: the song"),
+            LoopMode::Section(i) => {
+                writeln!(out, "loops: section {}", label(i).unwrap_or_default())
+            }
+        };
+    }
+    if let Some(next) = engine.cued().and_then(label) {
+        let _ = writeln!(out, "next {what}: {next}, at a bar line");
+    }
+    for (name, value) in engine.params() {
+        let _ = writeln!(out, "game parameter {name}: {}", num(value));
+    }
+    out
 }
 
 /// The index of the section called `name`: "A", or "A#2" for the second time it comes.
@@ -969,6 +1015,44 @@ mod tests {
             text.contains("   C4 |x---....x---....|x---....x---....|"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn playing_from_a_section() {
+        let play = |e: &mut Engine, now: f64, section: &str| {
+            let args = Json::obj(vec![("section", Json::str(section))]);
+            crate::api::handle(e, now, 1, "play", &args).map(|_| playback(e, now))
+        };
+        let (mut e, _) = engine(SECTIONS);
+        let text = playback(&e, 0.0);
+        assert!(
+            text.starts_with("stopped; the next play starts at bar 1"),
+            "{text}"
+        );
+        assert!(play(&mut e, 0.0, "C").unwrap_err().contains("only A, B"));
+        assert!(!e.is_playing());
+        let text = play(&mut e, 0.0, "B").unwrap();
+        assert!(
+            text.starts_with("playing: bar 3 beat 1, section B, 120 bpm\nloops: the song"),
+            "{text}"
+        );
+        // While playing, it moves there at once.
+        let text = play(&mut e, 1.0, "A#2").unwrap();
+        assert!(
+            text.starts_with("playing: bar 7 beat 1, section A#2"),
+            "{text}"
+        );
+
+        // In Perform mode it is cued, and states are requested.
+        e.set_perform(true);
+        let text = play(&mut e, 1.5, "B").unwrap();
+        assert!(text.contains("next section: B, at a bar line"), "{text}");
+        let states = SECTIONS.replace(r#""sections":"#, r#""mode":"states","sections":"#);
+        let (mut e, _) = engine(&states);
+        let text = play(&mut e, 0.0, "A").unwrap();
+        assert!(text.contains("state: A (of A, B)"), "{text}");
+        let text = play(&mut e, 0.5, "B").unwrap();
+        assert!(text.contains("next state: B, at a bar line"), "{text}");
     }
 
     #[test]

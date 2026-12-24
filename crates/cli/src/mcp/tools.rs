@@ -28,6 +28,8 @@ enum Effect {
     Reads,
     /// Writes a new file, or audio over an old render.
     Writes,
+    /// Changes what is heard, or a value that is easily set back.
+    Plays,
     /// Changes the user's work.
     Changes,
 }
@@ -215,6 +217,51 @@ const TOOLS: &[Tool] = &[
             }
             Ok(text)
         },
+    },
+    Tool {
+        name: "playback_status",
+        title: "Playback status",
+        description: "What the Componium app is playing now: the bar, section or state, tempo, \
+            loop, and the game parameters' values.",
+        arguments: &[],
+        required: &[],
+        effect: Effect::Reads,
+        run: |_| app::playback("status", Json::Null),
+    },
+    Tool {
+        name: "play",
+        title: "Play",
+        description: "Plays the patch open in the Componium app, out loud, for the user to hear. \
+            With a section, from its start, also when already playing (at once; at a bar line \
+            among states or in Perform mode).",
+        arguments: &[
+            r#""section": {"type": "string", "description": "A section or state, by name (A#2 for the second A). Left out, it plays from the user's play cursor, or plays on"}"#,
+        ],
+        required: &[],
+        effect: Effect::Plays,
+        run: |args| app::playback("play", args.clone()),
+    },
+    Tool {
+        name: "stop",
+        title: "Stop",
+        description: "Stops playback in the Componium app.",
+        arguments: &[],
+        required: &[],
+        effect: Effect::Plays,
+        run: |_| app::playback("stop", Json::Null),
+    },
+    Tool {
+        name: "set_game_param",
+        title: "Set game parameter",
+        description: "Moves a game parameter of the patch open in the Componium app, as a game \
+            would while it plays, to hear what it changes. The patch keeps the value.",
+        arguments: &[
+            r#""name": {"type": "string", "description": "The parameter, as playback_status names it"}"#,
+            r#""value": {"type": "number", "minimum": 0, "maximum": 1}"#,
+        ],
+        required: &["name", "value"],
+        effect: Effect::Plays,
+        run: |args| app::playback("set_param", args.clone()),
     },
 ];
 

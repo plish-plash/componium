@@ -6,6 +6,7 @@
 use crate::edit;
 use crate::engine::{Engine, LoopMode, MidiMessage};
 use crate::graph::{CompileReport, GraphDoc};
+use crate::inspect;
 use crate::json::Json;
 use crate::nodes::specs;
 use crate::project;
@@ -79,8 +80,18 @@ pub fn handle(
             if let Some(from) = args.get("from").and_then(Json::as_f64) {
                 engine.set_cursor(from.max(0.0) as u32);
             }
-            engine.play(now, salt);
-            Ok(Reply::json(status_json(engine, now)))
+            // A section by name, as `inspect::describe` names them.
+            let midi = match args.get("section").and_then(Json::as_str) {
+                Some(name) => play_section(engine, now, salt, name)?,
+                None => {
+                    engine.play(now, salt);
+                    Vec::new()
+                }
+            };
+            Ok(Reply {
+                json: status_json(engine, now),
+                midi,
+            })
         }
         "set_cursor" => {
             let tick = args
@@ -279,6 +290,30 @@ pub fn handle(
         "report" => Ok(Reply::json(report_json(&engine.report()))),
         other => Err(format!("unknown command '{other}'")),
     }
+}
+
+/// Plays from a section, whether or not something is playing: a state is requested, in
+/// Perform mode the section is cued, and otherwise the song plays from its start at once.
+fn play_section(
+    engine: &mut Engine,
+    now: f64,
+    salt: u64,
+    name: &str,
+) -> Result<Vec<MidiMessage>, String> {
+    let i = inspect::find_section(engine, name)?;
+    let section = &engine.sections()[i];
+    let (name, start) = (section.name.clone(), section.start);
+    let mut midi = Vec::new();
+    if engine.state().is_some() {
+        engine.request_state(&name);
+    } else if engine.performing() {
+        engine.cue(i);
+    } else {
+        midi = engine.stop();
+        engine.set_cursor(start);
+    }
+    engine.play(now, salt);
+    Ok(midi)
 }
 
 pub fn status_json(engine: &Engine, now: f64) -> Json {

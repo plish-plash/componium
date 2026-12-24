@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use componium::inspect;
 use componium::json::Json;
 use componium::link::Host;
 use tauri::{Emitter, Manager};
@@ -69,11 +70,20 @@ impl Agents {
 /// Runs an agent's request.
 fn answer(app: &tauri::AppHandle, command: &str, args: &Json) -> Result<Json, String> {
     let agents = app.state::<Agents>();
+    let shared = app.state::<Arc<Shared>>();
+    // What is playing now, as text. The UI follows by itself.
+    let playback = || {
+        let engine = shared.engine.lock().unwrap();
+        let mut text = inspect::playback(&engine, shared.now());
+        if let Some(error) = shared.audio.status().1 {
+            text.push_str(&format!("no sound: {error}\n"));
+        }
+        Json::Str(text)
+    };
     match command {
         // {revision, name, doc}, and what the engine plays it with.
         "document" => {
             let mut reply = agents.ask_ui(app, command, args)?;
-            let shared = app.state::<Arc<Shared>>();
             let engine = shared.engine.lock().unwrap();
             let params = engine.params();
             let params = params.map(|(name, v)| (name.to_string(), Json::Num(v)));
@@ -86,6 +96,17 @@ fn answer(app: &tauri::AppHandle, command: &str, args: &Json) -> Result<Json, St
         }
         // {revision, doc, label}: refused if the document has changed since that revision.
         "replace_document" => agents.ask_ui(app, command, args),
+        "status" => Ok(playback()),
+        // {section?}
+        "play" | "stop" => {
+            shared.run(command, args)?;
+            Ok(playback())
+        }
+        // {name, value}: as its slider does, since the document keeps the value.
+        "set_param" => {
+            agents.ask_ui(app, command, args)?;
+            Ok(playback())
+        }
         other => Err(format!("the app has no '{other}' for agents")),
     }
 }

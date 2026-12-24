@@ -24,13 +24,18 @@ struct Open {
     params: Vec<(String, f64)>,
 }
 
+fn connect(dir: &Path) -> Result<Client, String> {
+    Client::connect(dir).ok_or_else(|| {
+        "can't reach the patch open in the Componium app: the app isn't running, or 'Let AI \
+         agents edit this patch' is off in its File menu. Ask the user to turn it on"
+            .into()
+    })
+}
+
 impl Open {
     fn get(dir: &Path) -> Result<Open, String> {
-        let client = Client::connect(dir).ok_or(
-            "can't reach the patch open in the Componium app: the app isn't running, or 'Let AI \
-             agents edit this patch' is off in its File menu. Ask the user to turn it on, or give \
-             'patch', the path of a file",
-        )?;
+        let client =
+            connect(dir).map_err(|e| format!("{e}, or give 'patch', the path of a file"))?;
         let mut open = Open {
             client,
             revision: Json::Null,
@@ -77,6 +82,13 @@ fn dir() -> Result<std::path::PathBuf, String> {
 
 pub fn patch(set: &[(String, f64)], salt: Option<u64>) -> Result<Patch, String> {
     Open::get(&dir()?)?.patch(set, salt)
+}
+
+/// Has the app do something about playback, and returns what is then playing.
+pub fn playback(command: &str, args: Json) -> Result<String, String> {
+    let mut client = connect(&dir()?)?;
+    let reply = client.call(command, args)?;
+    Ok(reply.as_str().unwrap_or_default().to_string())
 }
 
 pub fn text() -> Result<String, String> {

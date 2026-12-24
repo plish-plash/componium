@@ -40,7 +40,8 @@ and rhythms to instruments. These tools write and check patches: the one open in
 sees and hears change, or with 'patch', a file. Read authoring_guide before \
 writing one; list_nodes and describe_nodes have every node's exact ports and settings. Work in \
 small steps: edit_patch, then check_patch, describe_patch (what each part plays) and render \
-(levels). The numbers can't show that music sounds good, so ask the user to listen.";
+(levels). The numbers can't show that music sounds good: play it in the app and ask the \
+user.";
 
 pub fn cmd_mcp(args: &[String]) -> CmdResult {
     if let Some(extra) = args.first() {

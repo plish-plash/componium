@@ -417,7 +417,8 @@ claude mcp add componium -- "$PWD/target/release/componium-cli" mcp
 ```
 
 For an agent to work on the patch you have open, turn on *File → Let AI agents edit this patch*
-(off at first, then remembered). You see and hear each change at once, and undo it as one step.
+(off at first, then remembered). You see and hear each change at once, and undo it as one step. The agent can also play a section
+or state, stop, and move the game parameters.
 Saving stays with you. Only programs running as you, on this computer, can connect.
 
 The dev server runs the real engine behind the UI but sends no MIDI, which makes it

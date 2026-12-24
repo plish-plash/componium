@@ -73,6 +73,18 @@ impl Shared {
         self.audio.send(engine.take_audio());
     }
 
+    /// Runs an API command, and sends the sound and MIDI that come of it.
+    fn run(&self, command: &str, args: &Json) -> Result<Json, String> {
+        let reply = {
+            let mut engine = self.engine.lock().unwrap();
+            let reply = api::handle(&mut engine, self.now(), salt(), command, args)?;
+            self.flush_audio(&mut engine);
+            reply
+        };
+        self.send(&reply.midi);
+        Ok(reply.json)
+    }
+
     /// Opens the inputs the routes need and closes the rest. A port that can't be
     /// opened is an error when it was asked for by name.
     fn connect_inputs(self: &Arc<Self>) -> Result<(), String> {
@@ -172,15 +184,7 @@ fn engine(
     } else {
         Json::parse(&args)?
     };
-    let now = state.now();
-    let reply = {
-        let mut engine = state.engine.lock().unwrap();
-        let reply = api::handle(&mut engine, now, salt(), &command, &args)?;
-        state.flush_audio(&mut engine);
-        reply
-    };
-    state.send(&reply.midi);
-    let mut json = reply.json;
+    let mut json = state.run(&command, &args)?;
     if command == "status" {
         if let Json::Obj(fields) = &mut json {
             if let Some(err) = state.midi.lock().unwrap().last_error.clone() {
