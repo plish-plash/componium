@@ -198,7 +198,8 @@ impl Player {
         &self.issues
     }
 
-    /// Starts from the top; the arrangement loops until [`Player::stop`]. During a
+    /// Starts from the top, and the arrangement loops until [`Player::stop`]; with states,
+    /// starts in the one last requested or playing (at first, the first one). During a
     /// fade-out, fades back in instead and carries on.
     pub fn play(&mut self) {
         if self.stop_at.take().is_some() {
@@ -251,6 +252,26 @@ impl Player {
             let bits = volume.clamp(0.0, 1.0).to_bits();
             self.shared.volume.store(bits, Ordering::Relaxed);
         }
+    }
+
+    /// Asks for one of the project's states: the sections of an arrangement in *States*
+    /// mode, by name (case doesn't matter). The project says when it takes over (on a bar
+    /// line at the soonest) and how. It can be called every frame: asking for the state
+    /// that is playing only drops an earlier request. Before [`Player::play`], it is where
+    /// the music starts. Returns whether the project has a state by that name.
+    pub fn request_state(&mut self, name: &str) -> bool {
+        self.engine.request_state(name)
+    }
+
+    /// The state being heard (or, stopped, the one to start in). On the way into one
+    /// through a transition, the one it leads to. `None` if the project has no states.
+    pub fn state(&self) -> Option<&str> {
+        self.engine.state()
+    }
+
+    /// The names of the project's states.
+    pub fn states(&self) -> Vec<&str> {
+        self.engine.states()
     }
 
     /// Sets a game parameter the project's *Game parameter* nodes follow, from 0 to 1
@@ -306,7 +327,11 @@ impl Player {
     fn finish(&mut self) {
         self.stop_at = None;
         self.engine.set_now(self.now());
+        let state = self.engine.state().map(str::to_string);
         self.engine.stop();
+        if let Some(state) = state {
+            self.engine.request_state(&state);
+        }
         self.send();
     }
 

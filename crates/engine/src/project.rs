@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use crate::graph::{GraphDoc, NodeDoc, SectionDoc, WireDoc};
+use crate::graph::{Enter, GraphDoc, NodeDoc, SectionDoc, WireDoc};
 use crate::json::Json;
 use crate::spec::ParamValue;
 
@@ -83,7 +83,7 @@ impl Project {
 }
 
 /// Reads a project's graph, arrangement and game parameters: `{nodes, wires, arrangement?:
-/// {sections: [...]}, game?: {name: value}}`. Positions, titles
+/// {mode?: "states", sections: [...]}, game?: {name: value}}`. Positions, titles
 /// and other editor fields are ignored.
 pub fn parse_project(doc: &Json) -> Result<GraphDoc, String> {
     let mut parts = HashMap::new();
@@ -94,14 +94,26 @@ pub fn parse_project(doc: &Json) -> Result<GraphDoc, String> {
         .into_iter()
         .filter(|w| !is_io(&w.from_node) && !is_io(&w.to_node))
         .collect();
-    let sections = match doc.get("arrangement").and_then(|a| a.get("sections")) {
-        Some(list) => list
-            .as_array()
-            .iter()
-            .map(parse_section)
-            .collect::<Result<_, _>>()?,
-        None => Vec::new(),
+    let arrangement = doc.get("arrangement");
+    let list = arrangement
+        .and_then(|a| a.get("sections"))
+        .map_or(&[][..], Json::as_array);
+    // Sections name each other by id. One that is gone counts as none.
+    let index = |s: &Json, field: &str| {
+        let id = s.get(field).and_then(Json::as_str)?;
+        list.iter()
+            .position(|o| o.get("id").and_then(Json::as_str) == Some(id))
     };
+    let mut sections = Vec::new();
+    for (i, s) in list.iter().enumerate() {
+        sections.push(SectionDoc {
+            then: index(s, "then").filter(|&t| t != i),
+            via: index(s, "via").filter(|&v| v != i),
+            ..parse_section(s)?
+        });
+    }
+    let mode = arrangement.and_then(|a| a.get("mode"));
+    let states = mode.and_then(Json::as_str) == Some("states");
     let game = doc
         .get("game")
         .map(Json::as_object)
@@ -113,6 +125,7 @@ pub fn parse_project(doc: &Json) -> Result<GraphDoc, String> {
         nodes: level.nodes,
         wires,
         sections,
+        states,
         parts,
         game,
     })
@@ -147,6 +160,11 @@ fn parse_section(s: &Json) -> Result<SectionDoc, String> {
         .and_then(Json::as_f64)
         .filter(|b| *b > 0.0)
         .map(|b| b.clamp(20.0, 400.0));
+    let enter = match s.get("enter") {
+        Some(Json::Str(e)) if e == "end" => Enter::End,
+        Some(Json::Num(bars)) if *bars >= 1.0 => Enter::Bars(*bars as u32),
+        _ => Enter::default(),
+    };
     let mut overrides = Vec::new();
     for (node, params) in s.get("overrides").map(Json::as_object).unwrap_or(&[]) {
         for (param, value) in params.as_object() {
@@ -161,6 +179,8 @@ fn parse_section(s: &Json) -> Result<SectionDoc, String> {
         bars: bars as u32,
         bpm,
         overrides,
+        enter,
+        ..Default::default()
     })
 }
 
@@ -438,6 +458,28 @@ mod tests {
         assert!(error("[]").contains("not a Componium project"));
         let hollow = r#"{"nodes":[{"id":"g","type":"group","title":"Lead"}]}"#;
         assert_eq!(error(hollow), "the group 'Lead' (g) has no contents");
+    }
+
+    #[test]
+    fn states_name_each_other_by_id() {
+        let doc = parse(
+            r#"{"nodes":[],"arrangement":{"mode":"states","sections":[
+              {"id":"a","name":"Spring","bars":4,"then":"b"},
+              {"id":"b","name":"Spring","bars":4,"then":"gone","enter":8},
+              {"id":"c","name":"Winter","bars":4,"then":"c","enter":"end","via":"a"}]}}"#,
+        );
+        assert!(doc.states);
+        let s = &doc.sections;
+        assert_eq!(
+            (s[0].then, s[0].enter, s[0].via),
+            (Some(1), Enter::Bars(1), None)
+        );
+        assert_eq!((s[1].then, s[1].enter), (None, Enter::Bars(8)));
+        assert_eq!(
+            (s[2].then, s[2].enter, s[2].via),
+            (None, Enter::End, Some(0))
+        );
+        assert!(!parse(r#"{"nodes":[],"arrangement":{"sections":[]}}"#).states);
     }
 
     #[test]

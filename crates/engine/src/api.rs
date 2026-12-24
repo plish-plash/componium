@@ -106,6 +106,14 @@ pub fn handle(
             engine.cue(section as usize);
             Ok(Reply::json(status_json(engine, now)))
         }
+        "request_state" => {
+            let name = args.get("name").and_then(Json::as_str);
+            let name = name.ok_or("missing name")?;
+            if !engine.request_state(name) {
+                return Err(format!("no state '{name}'"));
+            }
+            Ok(Reply::json(status_json(engine, now)))
+        }
         "song" => {
             let bars = args
                 .get("bars")
@@ -292,6 +300,11 @@ pub fn status_json(engine: &Engine, now: f64) -> Json {
         (
             "cued",
             engine.cued().map_or(Json::Null, |i| Json::Num(i as f64)),
+        ),
+        ("state", engine.state().map_or(Json::Null, Json::str)),
+        (
+            "states",
+            Json::Arr(engine.states().into_iter().map(Json::str).collect()),
         ),
         (
             "solveGeneration",

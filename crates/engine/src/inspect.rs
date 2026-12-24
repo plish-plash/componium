@@ -9,7 +9,7 @@ use componium_synth::analysis::{self, Levels};
 use componium_theory::{Ticks, PPQ};
 
 use crate::engine::Engine;
-use crate::graph::{CompileReport, GraphDoc, SinkOutput};
+use crate::graph::{CompileReport, Enter, GraphDoc, SinkOutput};
 use crate::nodes::{spec_for, Sink};
 use crate::offline::{self, RenderOptions};
 
@@ -134,6 +134,7 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
         total_bars,
         seconds_at(engine, len)
     );
+    let states = engine.states();
     for s in engine.sections() {
         let _ = writeln!(
             out,
@@ -144,6 +145,22 @@ pub fn describe(engine: &Engine, bars: u32, roll_bars: u32) -> String {
             s.end() / bar,
             s.bpm.map_or(String::new(), |b| format!(", {b} bpm"))
         );
+        if !states.is_empty() {
+            let name = |i: usize| &engine.sections()[i].name;
+            let enters = match s.enter {
+                Enter::Bars(1) => "on the next bar".into(),
+                Enter::Bars(n) => format!("on the next {n} bars"),
+                Enter::End => "when the section playing ends".to_string(),
+            };
+            let via = s.via.map_or(String::new(), |v| format!(" via {}", name(v)));
+            let then = s
+                .then
+                .map_or("repeats".into(), |t| format!("then {}", name(t)));
+            let _ = writeln!(out, "    enters {enters}{via}, {then}");
+        }
+    }
+    if !states.is_empty() {
+        let _ = writeln!(out, "  states: {}", states.join(", "));
     }
 
     for (name, value) in engine.params() {

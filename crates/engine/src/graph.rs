@@ -39,6 +39,9 @@ pub struct GraphDoc {
     pub wires: Vec<WireDoc>,
     /// The arrangement, in order. Empty means the graph simply plays from bar 1.
     pub sections: Vec<SectionDoc>,
+    /// The sections are states rather than a song: each plays until another is requested
+    /// (or goes on to its `then`).
+    pub states: bool,
     /// Part name (the title of the top-level group) for nodes inside groups.
     pub parts: HashMap<String, String>,
     /// Game parameters' values, 0 to 1, by name (0 for those not listed).
@@ -54,6 +57,28 @@ pub struct SectionDoc {
     pub bpm: Option<f64>,
     /// Parameter values that differ in this section: (node id, parameter, value), sorted.
     pub overrides: Vec<(String, String, ParamValue)>,
+    /// As a state, the section to go on to after one pass, by index; `None` repeats.
+    pub then: Option<usize>,
+    /// As a state, when it takes over once requested.
+    pub enter: Enter,
+    /// As a state, a section to play once on the way in when it is requested, by index.
+    pub via: Option<usize>,
+}
+
+/// When a requested section takes over from the one playing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Enter {
+    /// At the next multiple of this many bars from the start of the section playing, or at
+    /// its end if that is sooner.
+    Bars(u32),
+    /// When the section playing ends.
+    End,
+}
+
+impl Default for Enter {
+    fn default() -> Enter {
+        Enter::Bars(1)
+    }
 }
 
 impl GraphDoc {

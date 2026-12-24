@@ -20,8 +20,8 @@ use componium_theory::{Chord, Meter, Note, Pitch, Spelling, Ticks, PPQ};
 use crate::audition;
 use crate::game::{GameCtx, GameParams};
 use crate::graph::{
-    describe, section_key, value_view, CompileReport, EvalContext, Graph, GraphDoc, NodeIssue,
-    SinkOutput,
+    describe, section_key, value_view, CompileReport, Enter, EvalContext, Graph, GraphDoc,
+    NodeIssue, SinkOutput,
 };
 use crate::json::Json;
 use crate::live::{LiveCtx, LiveInput, Message};
@@ -192,6 +192,10 @@ pub struct Section {
     pub start: Ticks,
     pub length: Ticks,
     pub bpm: Option<f64>,
+    /// As states: see [`SectionDoc`](crate::graph::SectionDoc).
+    pub then: Option<usize>,
+    pub enter: Enter,
+    pub via: Option<usize>,
     /// Index into [`Song::graphs`].
     graph: usize,
 }
@@ -210,6 +214,8 @@ struct Song {
     racks: Vec<RackDesc>,
     sections: Vec<Section>,
     length: Ticks,
+    /// The sections are states: each plays until another is requested.
+    states: bool,
     /// The names of its game parameters.
     game: Vec<String>,
 }
@@ -241,6 +247,9 @@ impl Song {
                 start,
                 length,
                 bpm: s.bpm,
+                then: s.then,
+                enter: s.enter,
+                via: s.via,
                 graph,
             });
             start += length;
@@ -254,6 +263,7 @@ impl Song {
             racks,
             sections,
             length: start,
+            states: doc.states && !doc.sections.is_empty(),
             game: doc.game_params(),
         }
     }
@@ -262,6 +272,17 @@ impl Song {
         self.sections
             .iter()
             .position(|s| tick >= s.start && tick < s.end())
+    }
+
+    /// The section a state starts with. Sections that are only passed through on the way to
+    /// another aren't states.
+    fn state(&self, name: &str) -> Option<usize> {
+        let key = section_key(name);
+        (0..self.sections.len()).find(|&i| self.sections[i].key == key && self.is_state(i))
+    }
+
+    fn is_state(&self, i: usize) -> bool {
+        self.states && self.sections.iter().all(|s| s.via != Some(i))
     }
 
     fn base(&self) -> &Graph {
@@ -294,6 +315,10 @@ struct Transport {
     /// The lap at `p0`. Laps only go up while playing, so a section returned to is on a new
     /// one, and its random nodes play something new.
     lap: u64,
+    /// While passing through a section on the way to another: the other one.
+    target: Option<usize>,
+    /// The tempo it was entered at, to move to the section's own over the first bar.
+    ramp_from: Option<f64>,
 }
 
 impl Transport {
@@ -359,7 +384,7 @@ pub struct Engine {
     /// The mappings before it that the playhead may still be in, oldest first.
     past_transports: Vec<Transport>,
     loop_mode: LoopMode,
-    /// A section to jump to at the next bar line.
+    /// A section to go to at the next bar line (among states, as its `enter` says).
     cue: Option<usize>,
     /// Song tick where Play starts.
     cursor: Ticks,
@@ -538,6 +563,9 @@ impl Engine {
         if self.cue.is_some_and(gone) {
             self.cue = None;
         }
+        if self.transport.target.is_some_and(gone) {
+            self.transport.target = None;
+        }
         if matches!(self.loop_mode, LoopMode::Section(i) if gone(i)) {
             self.loop_mode = LoopMode::Song;
         }
@@ -566,6 +594,7 @@ impl Engine {
             }
         }
         let range_changed = self.song.length != song.length
+            || self.song.states != song.states
             || self
                 .song
                 .sections
@@ -1524,8 +1553,9 @@ impl Engine {
         self.cursor = (tick.min(max) / bar) * bar;
     }
 
-    /// Jumps to a section at the next bar line and loops it (performance cueing).
-    /// When stopped, playback will start there.
+    /// Jumps to a section at the next bar line and loops it (performance cueing). Among
+    /// states, it is requested as [`Engine::request_state`] does. When stopped, playback
+    /// will start there.
     pub fn cue(&mut self, section: usize) {
         // With a new song waiting for the bar line, its sections are the ones shown.
         let song = self.pending_song.as_ref().unwrap_or(&self.song);
@@ -1535,7 +1565,9 @@ impl Engine {
         if self.playing {
             self.cue = Some(section);
         } else {
-            self.loop_mode = LoopMode::Section(section);
+            if !self.song.states {
+                self.loop_mode = LoopMode::Section(section);
+            }
             self.cursor = self.song.sections[section].start;
         }
     }
@@ -1543,6 +1575,114 @@ impl Engine {
     /// The section waiting to be cued, if any.
     pub fn cued(&self) -> Option<usize> {
         self.cue
+    }
+
+    /// Whether sections play as states: when the project says so, except to play the
+    /// arrangement once through (for exports).
+    fn as_states(&self) -> bool {
+        self.song.states && self.loop_mode != LoopMode::Off
+    }
+
+    /// Asks for a state by name (as section names compare). It takes over when its section
+    /// says, by way of the section it is entered through, if any. Asking for the state that
+    /// is playing changes nothing, except that it drops an earlier request. When stopped,
+    /// playback will start there. Returns whether there is such a state.
+    pub fn request_state(&mut self, name: &str) -> bool {
+        let song = self.pending_song.as_ref().unwrap_or(&self.song);
+        let Some(i) = song.state(name) else {
+            return false;
+        };
+        let key = section_key(name);
+        let is = |i: Option<usize>| {
+            i.and_then(|i| song.sections.get(i))
+                .is_some_and(|s| s.key == key)
+        };
+        if !self.playing {
+            if !is(song.locate(self.cursor)) {
+                self.cursor = song.sections[i].start;
+            }
+        } else if is(self.state_at(&self.transport, self.scheduled_until)) {
+            self.cue = None;
+        } else if !is(self.cue) {
+            self.cue = Some(i);
+        }
+        true
+    }
+
+    /// The section whose state is playing at play tick `p`: while passing through another,
+    /// the one it leads to.
+    fn state_at(&self, transport: &Transport, p: Ticks) -> Option<usize> {
+        transport
+            .target
+            .or_else(|| self.song.locate(transport.map(p)?.0))
+    }
+
+    /// The state heard now (or where playback will start), if the sections are states.
+    pub fn state(&self) -> Option<&str> {
+        let i = if self.playing {
+            let p = self.playhead(self.now) as Ticks;
+            self.state_at(self.transport_at(p), p)
+        } else {
+            self.song.locate(self.cursor)
+        };
+        let name = &self.song.sections.get(i?)?.name;
+        self.song.states.then_some(name)
+    }
+
+    /// The names of the project's states, in order.
+    pub fn states(&self) -> Vec<&str> {
+        let song = self.pending_song.as_ref().unwrap_or(&self.song);
+        let first = |&i: &usize| song.state(&song.sections[i].name) == Some(i);
+        let names = (0..song.sections.len()).filter(first);
+        names.map(|i| song.sections[i].name.as_str()).collect()
+    }
+
+    /// Where playback goes at the bar line at play tick `p`, if not straight on: the
+    /// section, and the one it is on the way to. `ended` is whether the section playing
+    /// has just finished a pass.
+    fn next_section(&mut self, p: Ticks, ended: bool) -> Option<(usize, Option<usize>)> {
+        let states = self.as_states();
+        let (tick, _) = self.transport.map(p)?;
+        let playing = self.song.locate(tick)?;
+        let sections = &self.song.sections;
+        if let Some(i) = self.cue {
+            let local = tick - sections[playing].start;
+            let bar = self.meter.ticks_per_bar();
+            let now = match sections[i].enter {
+                Enter::Bars(n) if states => {
+                    ended || local.is_multiple_of(n.saturating_mul(bar).max(1))
+                }
+                Enter::End if states => ended,
+                _ => true,
+            };
+            if now {
+                self.cue = None;
+                let via = sections[i].via.filter(|&v| states && v != playing);
+                return Some((via.unwrap_or(i), via.and(Some(i))));
+            }
+        }
+        if !states || !ended {
+            return None;
+        }
+        let next = self.transport.target.or(sections[playing].then)?;
+        Some((next, None))
+    }
+
+    /// Goes to a section at the bar line at play tick `p`.
+    fn enter(&mut self, section: usize, target: Option<usize>, p: Ticks) {
+        let tempo = self.tempo_at_tick(p as f64).map(|t| t.bpm);
+        // A new lap, even if the section is the one playing.
+        let lap = self
+            .transport
+            .map(p)
+            .map_or(self.transport.lap, |(_, lap)| lap);
+        if !self.as_states() {
+            self.loop_mode = LoopMode::Section(section);
+        }
+        self.move_to(self.song.sections[section].start, p, lap + 1);
+        self.transport.target = target;
+        self.transport.ramp_from = tempo.filter(|_| self.as_states());
+        self.release_crossing(p);
     }
 
     /// The mapping in effect at play tick `p`.
@@ -1559,13 +1699,19 @@ impl Engine {
     /// if what loops is elsewhere, so playback jumps there).
     fn move_to(&mut self, from: Ticks, p: Ticks, lap: u64) {
         let next = self.make_transport(from, p);
-        let lap = if next.from == from { lap } else { lap + 1 };
+        let goes_on = next.from == from;
+        let lap = if goes_on { lap } else { lap + 1 };
+        let target = self.transport.target.filter(|_| goes_on);
         let heard = self.playhead(self.now) as Ticks;
         self.past_transports.push(self.transport);
         // Keep those since the playhead, and the one it is in.
         let since = self.past_transports.partition_point(|t| t.p0 <= heard);
         self.past_transports.drain(..since.saturating_sub(1));
-        self.transport = Transport { lap, ..next };
+        self.transport = Transport {
+            lap,
+            target,
+            ..next
+        };
     }
 
     fn make_transport(&self, from: Ticks, p0: Ticks) -> Transport {
@@ -1575,11 +1721,13 @@ impl Engine {
                 p0,
                 from,
                 range: None,
-                end: None,
-                lap: 0,
+                ..Transport::default()
             };
         }
         let range = match self.loop_mode {
+            _ if self.as_states() => song
+                .locate(from)
+                .map(|i| (song.sections[i].start, song.sections[i].end())),
             LoopMode::Off => None,
             LoopMode::Song => Some((0, song.length)),
             LoopMode::Section(i) => song.sections.get(i).map(|s| (s.start, s.end())),
@@ -1597,7 +1745,7 @@ impl Engine {
             } else {
                 None
             },
-            lap: 0,
+            ..Transport::default()
         }
     }
 
@@ -1807,19 +1955,16 @@ impl Engine {
     fn schedule_window(&mut self, p: Ticks, len: Ticks) {
         let bar = self.meter.ticks_per_bar();
         if p.is_multiple_of(bar) {
+            let start = |i: usize| self.song.sections[i].start;
+            let ended = p > self.transport.p0
+                && self.transport.map(p).is_some_and(|(tick, _)| {
+                    self.song.locate(tick).is_some_and(|i| tick == start(i))
+                });
             if let Some(song) = self.pending_song.take() {
                 self.install(song, self.time_of(p));
             }
-            if let Some(i) = self.cue.take() {
-                self.loop_mode = LoopMode::Section(i);
-                let start = self.song.sections[i].start;
-                // A new lap, even if the section is the one playing.
-                let lap = self
-                    .transport
-                    .map(p)
-                    .map_or(self.transport.lap, |(_, lap)| lap);
-                self.move_to(start, p, lap + 1);
-                self.release_crossing(p);
+            if let Some((section, target)) = self.next_section(p, ended) {
+                self.enter(section, target, p);
             }
             self.queue_ends(p + bar);
         }
@@ -1841,6 +1986,15 @@ impl Engine {
                 )
             }
             None => (0, s, 0, 0, self.bpm),
+        };
+        // Among states, a new tempo is reached over the first bar.
+        let entered = p - self.transport.p0;
+        let bpm = match self.transport.ramp_from {
+            Some(from) if entered < bar => {
+                let way = (entered + len) as f64 / bar as f64;
+                from + (bpm - from) * way.min(1.0)
+            }
+            _ => bpm,
         };
         // Tempo and sound changes at section boundaries (unless an incoming clock sets the tempo).
         let current = self.tempo_at_tick(p as f64).map_or(self.bpm, |t| t.bpm);
@@ -2800,6 +2954,7 @@ mod tests {
                 .iter()
                 .map(|(n, p, v)| (n.to_string(), p.to_string(), v.clone()))
                 .collect(),
+            ..Default::default()
         }
     }
 

@@ -36,7 +36,7 @@ pub use componium_theory as theory;
 
 pub use engine::{Engine, LoopMode, MidiMessage, Position, Section, DEFAULT_PORT};
 pub use graph::{
-    module_id, section_key, CompileReport, EvalContext, Graph, GraphDoc, NodeDoc, NodeIssue,
+    module_id, section_key, CompileReport, Enter, EvalContext, Graph, GraphDoc, NodeDoc, NodeIssue,
     SectionDoc, SinkOutput, WireDoc,
 };
 pub use nodes::{solve_generation, spec_for, specs, Sink};
