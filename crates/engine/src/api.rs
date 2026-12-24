@@ -7,6 +7,7 @@ use crate::engine::{Engine, LoopMode, MidiMessage};
 use crate::graph::{CompileReport, GraphDoc};
 use crate::json::Json;
 use crate::nodes::specs;
+use crate::project;
 use crate::spec::{ParamKind, ParamValue, PortSpec, PortType};
 
 /// Result of one command: the JSON reply and any MIDI to send right away.
@@ -52,6 +53,8 @@ pub fn handle(
             }
             Ok(Reply::json(report_json(&report)))
         }
+        // The text to save for a document.
+        "project_text" => Ok(Reply::json(Json::Str(project::to_text(args)))),
         "set_param" => {
             let name = args
                 .get("name")

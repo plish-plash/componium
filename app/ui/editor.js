@@ -63,19 +63,19 @@ function pcOfName(name) {
 
 /** An empty group graph. */
 export function emptyGraph() {
-  return { nodes: [], wires: [], inputs: [], outputs: [], exposed: [], labels: {}, io: { in: { x: 0, y: 0 }, out: { x: 700, y: 0 } } };
+  return { nodes: [], wires: [], exposed: [], labels: {}, inputs: [], outputs: [], io: { in: { x: 0, y: 0 }, out: { x: 700, y: 0 } } };
 }
 
 /** Fills in missing fields of a node list (recursively for groups). */
 function normalizeNodes(nodes) {
   return (nodes ?? []).map((n) => {
-    const out = { id: String(n.id), type: n.type, x: n.x ?? 0, y: n.y ?? 0, params: { ...(n.params ?? {}) } };
+    const title = n.type === 'group' ? { title: n.title ?? 'Group' } : {};
+    const out = { id: String(n.id), type: n.type, ...title, x: n.x ?? 0, y: n.y ?? 0, params: { ...(n.params ?? {}) } };
     if (n.pins) {
       out.pins = { params: [...(n.pins.params ?? [])] };
       if (typeof n.pins.preview === 'boolean') out.pins.preview = n.pins.preview;
     }
     if (n.type === 'group') {
-      out.title = n.title ?? 'Group';
       out.graph = normalizeGraph(n.graph);
     }
     return out;
@@ -91,10 +91,10 @@ function normalizeGraph(g) {
   return {
     nodes: normalizeNodes(g?.nodes),
     wires: normalizeWires(g?.wires),
-    inputs: (g?.inputs ?? []).map((p) => ({ name: p.name, type: p.type })),
-    outputs: (g?.outputs ?? []).map((p) => ({ name: p.name, type: p.type })),
     exposed: [...(g?.exposed ?? [])],
     labels: { ...(g?.labels ?? {}) },
+    inputs: (g?.inputs ?? []).map((p) => ({ name: p.name, type: p.type })),
+    outputs: (g?.outputs ?? []).map((p) => ({ name: p.name, type: p.type })),
     io: { in: { x: g?.io?.in?.x ?? base.io.in.x, y: g?.io?.in?.y ?? 0 }, out: { x: g?.io?.out?.x ?? base.io.out.x, y: g?.io?.out?.y ?? 0 } },
   };
 }

@@ -35,6 +35,11 @@ fn every_bundled_patch_compiles_cleanly() {
     assert!(files.len() > 1, "found {files:?}");
     for file in &files {
         let json = read_json(file);
+        let text = std::fs::read_to_string(patches_dir().join(file)).unwrap();
+        assert!(
+            text.replace("\r\n", "\n") == project::to_text(&json),
+            "{file} isn't laid out as the app saves it (open and save it there)"
+        );
         let project = Project::from_json(&json).unwrap_or_else(|e| panic!("{file}: {e}"));
         let mut engine = Engine::new();
         let report = engine.load(&project);

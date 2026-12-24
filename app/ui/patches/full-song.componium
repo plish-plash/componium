@@ -147,45 +147,11 @@
   ],
   "arrangement": {
     "sections": [
-      {
-        "id": "s1",
-        "name": "Intro",
-        "bars": 8,
-        "bpm": null,
-        "overrides": {
-          "drums/k": {"pattern": "X.......X......."},
-          "drums/s": {"pattern": "................"},
-          "drums/h": {"pattern": "....x.......x..."},
-          "mix": {"level_b": -60}
-        }
-      },
+      {"id": "s1", "name": "Intro", "bars": 8, "bpm": null, "overrides": {"drums/k": {"pattern": "X.......X......."}, "drums/s": {"pattern": "................"}, "drums/h": {"pattern": "....x.......x..."}, "mix": {"level_b": -60}}},
       {"id": "s2", "name": "A", "bars": 16, "bpm": null, "overrides": {}},
-      {
-        "id": "s3",
-        "name": "B",
-        "bars": 16,
-        "bpm": null,
-        "overrides": {
-          "key": {"root": "Ab", "scale": "Major"},
-          "drums/k": {"pattern": "X..xX...X..xX.x."},
-          "drums/s": {"pattern": "....X..x....X.xx"},
-          "drums/h": {"pattern": "xxxxxxxXxxxxxxxX"},
-          "bass/r": {"hits": 7}
-        }
-      },
+      {"id": "s3", "name": "B", "bars": 16, "bpm": null, "overrides": {"key": {"root": "Ab", "scale": "Major"}, "drums/k": {"pattern": "X..xX...X..xX.x."}, "drums/s": {"pattern": "....X..x....X.xx"}, "drums/h": {"pattern": "xxxxxxxXxxxxxxxX"}, "bass/r": {"hits": 7}}},
       {"id": "s4", "name": "A", "bars": 16, "bpm": null, "overrides": {}},
-      {
-        "id": "s5",
-        "name": "Outro",
-        "bars": 8,
-        "bpm": 96,
-        "overrides": {
-          "drums/k": {"pattern": "X.......X......."},
-          "drums/s": {"pattern": "................"},
-          "drums/h": {"pattern": "....x.......x..."},
-          "pads/syn": {"cutoff": 700}
-        }
-      }
+      {"id": "s5", "name": "Outro", "bars": 8, "bpm": 96, "overrides": {"drums/k": {"pattern": "X.......X......."}, "drums/s": {"pattern": "................"}, "drums/h": {"pattern": "....x.......x..."}, "pads/syn": {"cutoff": 700}}}
     ]
   }
 }

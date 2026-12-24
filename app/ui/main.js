@@ -729,7 +729,7 @@ async function setGameValue(name, value) {
 
 async function save(saveAs) {
   try {
-    const contents = JSON.stringify(editor.doc, null, 2);
+    const contents = await api.call('project_text', editor.doc);
     const path = await api.saveProject(contents, saveAs || !api.inApp ? null : filePath);
     if (!path) return;
     filePath = path;

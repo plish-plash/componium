@@ -76,8 +76,10 @@ impl Json {
     }
 }
 
+/// Compact, or with a space after each comma and colon as `{:#}`.
 impl fmt::Display for Json {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let comma = if f.alternate() { ", " } else { "," };
         match self {
             Json::Null => f.write_str("null"),
             Json::Bool(b) => write!(f, "{b}"),
@@ -94,9 +96,9 @@ impl fmt::Display for Json {
                 f.write_char('[')?;
                 for (i, v) in a.iter().enumerate() {
                     if i > 0 {
-                        f.write_char(',')?;
+                        f.write_str(comma)?;
                     }
-                    write!(f, "{v}")?;
+                    fmt::Display::fmt(v, f)?;
                 }
                 f.write_char(']')
             }
@@ -104,10 +106,11 @@ impl fmt::Display for Json {
                 f.write_char('{')?;
                 for (i, (k, v)) in o.iter().enumerate() {
                     if i > 0 {
-                        f.write_char(',')?;
+                        f.write_str(comma)?;
                     }
                     write_str(f, k)?;
-                    write!(f, ":{v}")?;
+                    f.write_str(if f.alternate() { ": " } else { ":" })?;
+                    fmt::Display::fmt(v, f)?;
                 }
                 f.write_char('}')
             }
@@ -323,6 +326,9 @@ mod tests {
         assert_eq!(v.get("b").unwrap().as_str().unwrap(), "x\"y\\z\n é 🎵");
         let again = Json::parse(&v.to_string()).unwrap();
         assert_eq!(v, again);
+        assert_eq!(v, Json::parse(&format!("{v:#}")).unwrap());
+        let v = Json::parse(r#"{"a":[1,"b"],"c":{}}"#).unwrap();
+        assert_eq!(format!("{v:#}"), r#"{"a": [1, "b"], "c": {}}"#);
         assert!(Json::parse("[1,]").is_err());
         assert!(Json::parse("{\"a\":1} x").is_err());
     }

@@ -8,6 +8,7 @@
 //! section overrides and audio modules all address inner nodes by that path.
 
 use std::collections::HashMap;
+use std::fmt::Write as _;
 
 use crate::graph::{Enter, GraphDoc, NodeDoc, SectionDoc, WireDoc};
 use crate::json::Json;
@@ -80,6 +81,50 @@ impl Project {
             seed: locked.then(|| seed.unwrap_or(0.0).max(0.0) as u64),
         })
     }
+}
+
+/// The text of a project file: one line for each node, wire and section, so that files are
+/// short and their diffs show what changed. Groups are spread over lines, as the project is.
+pub fn to_text(doc: &Json) -> String {
+    let mut out = String::new();
+    write_lines(&mut out, doc, 0);
+    out.push('\n');
+    out
+}
+
+/// Writes an object with each field on a line of its own.
+fn write_lines(out: &mut String, object: &Json, depth: usize) {
+    let fields = object.as_object();
+    if fields.is_empty() {
+        let _ = write!(out, "{object:#}");
+        return;
+    }
+    let pad = "  ".repeat(depth + 1);
+    out.push('{');
+    for (i, (key, value)) in fields.iter().enumerate() {
+        let comma = if i > 0 { "," } else { "" };
+        let _ = write!(out, "{comma}\n{pad}{:#}: ", Json::str(key.as_str()));
+        match key.as_str() {
+            "graph" | "arrangement" => write_lines(out, value, depth + 1),
+            "nodes" | "wires" | "sections" if !value.as_array().is_empty() => {
+                out.push('[');
+                for (i, item) in value.as_array().iter().enumerate() {
+                    let comma = if i > 0 { "," } else { "" };
+                    let _ = write!(out, "{comma}\n{pad}  ");
+                    if item.get("graph").is_some() {
+                        write_lines(out, item, depth + 2);
+                    } else {
+                        let _ = write!(out, "{item:#}");
+                    }
+                }
+                let _ = write!(out, "\n{pad}]");
+            }
+            _ => {
+                let _ = write!(out, "{value:#}");
+            }
+        }
+    }
+    let _ = write!(out, "\n{}}}", "  ".repeat(depth));
 }
 
 /// Reads a project's graph, arrangement and game parameters: `{nodes, wires, arrangement?:
