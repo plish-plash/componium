@@ -15,7 +15,7 @@ use crate::graph::{
 };
 use crate::nodes::{spec_for, Fault, Sink};
 use crate::offline::{self, RenderOptions};
-use crate::spec::PortType;
+use crate::spec::{NodeSpec, ParamKind, ParamValue, PortType};
 use crate::value::Value;
 
 /// Below this a bar counts as silent, in dBFS.
@@ -69,8 +69,74 @@ fn note_parts(engine: &Engine, bars: u32) -> Vec<SinkOutput> {
         .collect()
 }
 
-/// Everything that looks wrong: the compile report's issues, parts that never play,
-/// outputs that go nowhere, and instruments whose sound never reaches an Audio out.
+/// What is wrong with a value given to setting `name` of a node of kind `spec`, if
+/// anything. The engine plays on with the default, or the nearest value in range.
+fn setting_problem(spec: &NodeSpec, name: &str, value: &ParamValue) -> Option<String> {
+    let Some(p) = spec.params.iter().find(|p| p.name == name) else {
+        return Some(format!("{} has no setting '{name}'", spec.kind));
+    };
+    match (p.kind, value) {
+        (
+            ParamKind::Number { min, max, .. } | ParamKind::LogNumber { min, max, .. },
+            ParamValue::Number(n),
+        ) => (*n < min || *n > max).then(|| format!("{name} is {n}, outside {min} to {max}")),
+        (ParamKind::Choice { options, .. }, ParamValue::Text(t)) => (!options
+            .contains(&t.as_str()))
+        .then(|| format!("{name} can't be '{t}', only {}", options.join(", "))),
+        (ParamKind::Bool { .. }, ParamValue::Bool(_)) => None,
+        (ParamKind::Number { .. } | ParamKind::LogNumber { .. }, _) => {
+            Some(format!("{name} should be a number"))
+        }
+        (ParamKind::Bool { .. }, _) => Some(format!("{name} should be true or false")),
+        (_, ParamValue::Text(_)) => None,
+        _ => Some(format!("{name} should be text")),
+    }
+}
+
+/// Mistakes in the document itself that the engine passes over: settings and section
+/// overrides that don't exist or can't have their value, and inputs with several wires.
+fn document_problems(doc: &GraphDoc) -> Vec<String> {
+    let mut problems = Vec::new();
+    for n in &doc.nodes {
+        // An unknown kind is an issue in the compile report.
+        let Some(spec) = spec_for(&n.kind) else {
+            continue;
+        };
+        let mut params: Vec<_> = n.params.iter().collect();
+        params.sort_by_key(|(name, _)| *name);
+        for (name, value) in params {
+            if let Some(what) = setting_problem(spec, name, value) {
+                problems.push(format!("{}: {what}", n.id));
+            }
+        }
+    }
+    for s in &doc.sections {
+        for (node, name, value) in &s.overrides {
+            let Some(n) = doc.nodes.iter().find(|n| n.id == *node) else {
+                problems.push(format!("section {}: no node '{node}' to change", s.name));
+                continue;
+            };
+            let what = spec_for(&n.kind).and_then(|spec| setting_problem(spec, name, value));
+            if let Some(what) = what {
+                problems.push(format!("section {}: {node}: {what}", s.name));
+            }
+        }
+    }
+    let mut wired = HashSet::new();
+    for w in &doc.wires {
+        if !wired.insert((&w.to_node, &w.to_port)) {
+            problems.push(format!(
+                "{}: more than one wire into '{}'",
+                w.to_node, w.to_port
+            ));
+        }
+    }
+    problems
+}
+
+/// Everything that looks wrong: the compile report's issues, mistakes in the document that
+/// the engine passes over, parts that never play, outputs that go nowhere, and instruments
+/// whose sound never reaches an Audio out.
 pub fn check(engine: &Engine, report: &CompileReport, bars: u32) -> Vec<String> {
     let doc = engine.doc();
     let mut problems: Vec<String> = report
@@ -78,6 +144,7 @@ pub fn check(engine: &Engine, report: &CompileReport, bars: u32) -> Vec<String> 
         .iter()
         .map(|i| format!("{}: {}", i.node, i.message))
         .collect();
+    problems.extend(document_problems(doc));
     let parts = note_parts(engine, bars);
     for p in &parts {
         if p.notes.is_empty() {
@@ -748,6 +815,31 @@ mod tests {
             !problems.iter().any(|p| p.starts_with("a:")),
             "{problems:?}"
         );
+    }
+
+    #[test]
+    fn check_finds_settings_the_engine_ignores() {
+        let patch = r#"{"nodes":[
+            {"id":"s","type":"scale","params":{"scale":"dorian","rot":"D"}},
+            {"id":"a","type":"poly_synth","params":{"level":99,"cutoff":"high"}},
+            {"id":"o","type":"audio_out","params":{}}],
+          "wires":[{"from":{"node":"a","port":"audio"},"to":{"node":"o","port":"audio"}},
+            {"from":{"node":"a","port":"audio"},"to":{"node":"o","port":"audio"}}],
+          "arrangement":{"sections":[{"name":"A","bars":1,
+            "overrides":{"gone":{"x":1},"s":{"root":"H"}}}]}}"#;
+        let (e, report) = engine(patch);
+        let problems = check(&e, &report, 1).join("\n");
+        for expected in [
+            "s: scale has no setting 'rot'",
+            "s: scale can't be 'dorian', only Major, ",
+            "a: level is 99, outside -40 to 6",
+            "a: cutoff should be a number",
+            "section A: no node 'gone' to change",
+            "section A: s: root can't be 'H', only C, ",
+            "o: more than one wire into 'audio'",
+        ] {
+            assert!(problems.contains(expected), "{expected}: {problems}");
+        }
     }
 
     #[test]

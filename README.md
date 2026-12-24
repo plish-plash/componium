@@ -392,7 +392,7 @@ cargo run -p componium-cli -- nodes euclid             # a node's ports and sett
 cargo run -p componium-cli -- prog --key "C major" --out demo.mid "ii7 V7 Imaj7 -"
 ```
 
-`check` lists problems: issues, parts that never play, outputs nothing uses, and
+`check` lists problems: issues, settings that don't exist or are out of range, parts that never play, outputs nothing uses, and
 instruments whose sound never reaches an Audio out. `describe` prints the sections,
 the harmony every four bars and each part's notes (count per bar, ranges, a text piano
 roll), and the rules Counterpoint nodes broke; `--section B` keeps to one section. `probe` prints the value on one node's output, as hovering over its wire does in the

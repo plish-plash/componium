@@ -14,7 +14,7 @@ cargo check --manifest-path app/Cargo.toml                              # the de
 cargo run --manifest-path app/Cargo.toml                                # run the desktop app
 cargo run -p componium --example dev_server                             # editor in a browser at http://127.0.0.1:8765 (real engine, no MIDI/audio)
 cargo run --release -p componium --example game -- patch.componium out.wav  # play it as a game would (runtime.rs), with a stall and a fade
-cargo run --release -p componium-cli -- check patch.componium           # issues, parts that never play, loose outputs, sound not reaching Audio out
+cargo run --release -p componium-cli -- check patch.componium           # issues, bad settings, parts that never play, loose outputs, sound not reaching Audio out
 cargo run --release -p componium-cli -- describe patch.componium        # sections, harmony, each part's notes per bar and a text piano roll,
                                                                         # broken counterpoint rules; --section B
 cargo run --release -p componium-cli -- probe patch.componium node.port --bar 17  # the value on one output, as text
